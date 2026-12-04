@@ -96,3 +96,12 @@ figure,page,pdf_page_index,projection,kind,label,x_px,y_px,c1,v1,c2,v2,compositi
 11,114,45,cmas_di_C3A_S_M,point,enstatite,535.5,830,,,,,enstatite,2.0,apex of the ENSTATITE arrow,validate
 11,114,45,cmas_di_C3A_S_M,point,anorthite,962,2624.5,,,,,anorthite,1.0,filled dot at ANORTHITE,validate
 11,114,45,cmas_di_C3A_S_M,point,Di-Py join,932.5,1991.5,,,,,pyrope,1.5,open circle marked 'All diopside-pyrope join': from diopside the whole join projects onto pyrope's point,validate
+4B,86,17,cmas_ol_CS_MS_A,tick,CS 50,399.5,1942,CS,50,A,0,,0.5,base scale; auto-detected tick,validate
+4B,86,17,cmas_ol_CS_MS_A,tick,CS 40,665.5,1942,CS,40,A,0,,0.5,,validate
+4B,86,17,cmas_ol_CS_MS_A,tick,CS 30,933.5,1942,CS,30,A,0,,0.5,,validate
+4B,86,17,cmas_ol_CS_MS_A,tick,CS 20,1200.5,1942,CS,20,A,0,,0.5,,validate
+4B,86,17,cmas_ol_CS_MS_A,tick,CS 10,1467.5,1942,CS,10,A,0,,0.5,,validate
+4B,86,17,cmas_ol_CS_MS_A,tick,A 10,1603,1709.5,CS,0,A,10,,1.5,MS-A edge; unlabelled tick read at 6x zoom; values as labelled on panel A,validate
+4B,86,17,cmas_ol_CS_MS_A,tick,A 20,1470,1476.5,CS,0,A,20,,1.5,,validate
+4B,86,17,cmas_ol_CS_MS_A,tick,A 30,1336.5,1242,CS,0,A,30,,1.5,,validate
+4B,86,17,cmas_ol_CS_MS_A,point,pyrope,1401.5,1355.5,,,,,pyrope,2.0,apex of the PYROPE arrow on the MS-A edge,validate

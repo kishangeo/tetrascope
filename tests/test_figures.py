@@ -59,8 +59,8 @@ def test_mean_agreement_per_figure():
 
 def test_coverage():
     res = scored()
-    assert sorted({r["figure"] for r in res}) == ["10", "11", "4A", "4C", "5", "9"]
-    assert len(res) == 44
+    assert sorted({r["figure"] for r in res}) == ["10", "11", "4A", "4B", "4C", "5", "9"]
+    assert len(res) == 45
     assert sum(r["natural"] for r in res) == 11
 
 

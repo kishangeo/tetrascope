@@ -182,7 +182,8 @@ Three panes: input on the left, diagrams in the middle, an inspector on the righ
   on the projection line (olivine, when projecting from olivine) does not move
   the point, and the caption says so.
 * **O'Hara (1968) phase boundaries**: the 1 atm and 10 kb boundaries of his
-  Fig. 4A and the 30 kb solid-solution limits and three-phase triangles of his
+  Fig. 4A, the 15 kb boundaries of Fig. 4B, the 20 and 30 kb boundaries of
+  Fig. 4C, and the 30 kb solid-solution limits and three-phase triangles of his
   Fig. 9, digitised from 300 dpi renders and converted with each figure's own
   tick calibration (`data/ohara_1968_curves.csv`, with provenance). They are
   positions in the diagram, not compositions, so they are drawn only in the
@@ -323,7 +324,7 @@ presets have condition numbers below 20.
 | `test_labels_js` | no label overlaps on crowded diagrams |
 | `test_cli` | one-line errors and exit codes, CSV line numbers, strict and lenient column handling, the CSV template |
 | `test_cloud_js` | sign-in/sync logic: Firestore encoding, RockMin `isValidSavedSample` schema for awkward inputs, merge, SDK pins |
-| `test_figures` | 44 points digitised from O'Hara's Figs 4A, 4C, 5, 9, 10, 11, incl. 11 natural basalts (below), with two negative controls and the documented Fig. 5 discrepancy |
+| `test_figures` | 45 points digitised from O'Hara's Figs 4A, 4B, 4C, 5, 9, 10, 11, incl. 11 natural basalts (below), with two negative controls and the documented Fig. 5 discrepancy |
 | `test_e2e` | Chromium end-to-end (14 workflows): first load, manual links, CSV upload (quoted comma), strict headers, groups and per-row settings, share-link round trip, SVG/CSV export, collection across reloads, theme, sign-in loading under the Content-Security-Policy, offline reload with QR (runs when `npm install` has been done) |
 
 `test_published` also checks the provenance file: every transcribed cell has a
@@ -353,7 +354,7 @@ was under-weighted); both are fixed and covered by tests. Now:
   undersaturation: the deciding mineral is below 1 wt% in both norms (e.g.
   0.33 wt% Ne computed vs none printed).
 
-### Agreement with O'Hara's own figures (Figs 4A, 4C, 5, 9, 10, 11)
+### Agreement with O'Hara's own figures (Figs 4A, 4B, 4C, 5, 9, 10, 11)
 
 Points were digitised from 300-dpi renders of O'Hara's figures
 (`data/ohara_1968_digitised.csv`, method and provenance in the matching
@@ -376,13 +377,14 @@ read in O'Hara's coordinates and compared with the engine
 | figure | projection | points (natural) | tick-fit RMS | mean abs. diff | max abs. diff |
 | --- | --- | --- | --- | --- | --- |
 | 4A | from olivine into CS-MS-A | 8 (6) | 0.02 wt% | 0.19 wt% | 0.53 wt% |
+| 4B | from olivine into CS-MS-A | 1 | 0.02 wt% | 0.14 wt% | 0.14 wt% |
 | 4C | from olivine into CS-MS-A | 3 (2) | 0.02 wt% | 0.25 wt% | 0.25 wt% |
 | 5 | from opx into M2S-C2S3-A2S3 | 5 (3) | 0.09 wt% | 0.21 wt% | 0.24 wt% |
 | 9 | from olivine into CS-MS-A | 12 | 0.01 wt% | 0.17 wt% | 0.33 wt% |
 | 10 | from enstatite into M2S-C2S3-A2S3 | 12 | 0.06 wt% | 0.23 wt% | 0.45 wt% |
 | 11 | from diopside into C3A-SiO2-MgO | 4 | 0.05 wt% | 0.16 wt% | 0.17 wt% |
 
-**44 points, all within 0.53 wt%; the 11 natural-rock points all within
+**45 points, all within 0.53 wt%; the 11 natural-rock points all within
 0.25 wt%.** The differences have mixed signs and are the size of
 hand-plotting on a 1968 drawing (0.5 wt% is about 1.3 mm on the printed
 page). Two negative controls show the comparison has teeth: plotting in

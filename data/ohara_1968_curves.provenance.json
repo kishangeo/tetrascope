@@ -5,7 +5,9 @@
   "doi": "10.1016/0012-8252(68)90147-5",
   "figures": {
    "4A": "printed p. 86 (PDF page index 17), upper panel: 1 atm and 10 kb boundaries in the projection from olivine into CS-MS-A",
-   "9": "printed p. 108 (PDF page index 39): 30 kb solid-solution limits ABC and DEF, triangles GHE and BHE, probable natural boundary E'H'"
+   "9": "printed p. 108 (PDF page index 39): 30 kb solid-solution limits ABC and DEF, triangles GHE and BHE, probable natural boundary E'H'",
+   "4B": "printed p. 86 (PDF page index 17), lower panel: 15 kb boundaries (solid); its light broken 10 kb lines repeat Fig. 4A and are not digitised again",
+   "4C": "printed p. 87 (PDF page index 18): 20 and 30 kb boundaries (solid); its light broken 15 kb lines repeat Fig. 4B and are not digitised again"
   }
  },
  "digitisation": {
@@ -14,7 +16,9 @@
   "raster": "each page rendered at 300 dpi with PyMuPDF, the same raster as data/ohara_1968_digitised.csv; origin top-left",
   "vertices": "curves read as polylines at 2x zoom: end points, junctions, invariant points and enough intermediate vertices to follow the curvature; shared vertices (invariant points B, E, H) are given identical pixel positions in every curve that meets there",
   "uncertainty": "3 px per vertex (about 0.1 wt %), dominated by line width and curvature between vertices",
-  "calibration": "converted to O'Hara's coordinates (wt% CS, MS, A) by the least-squares affine map fitted only to the printed ticks of the same figure (tools/figure_check.calibrate); done in tools/build_definitions.py"
+  "calibration": "converted to O'Hara's coordinates (wt% CS, MS, A) by the least-squares affine map fitted only to the printed ticks of the same figure (tools/figure_check.calibrate); done in tools/build_definitions.py",
+  "fig4B_calibration": "Fig. 4B had no tick rows before; its base-scale ticks were located automatically (the method reproduces the Fig. 4A ticks to 0.0 px) and its three unlabelled ticks on the MS-A edge read at 6x zoom and assigned A = 10, 20, 30 wt% as labelled on panel A (data/ohara_1968_digitised.csv). The PYROPE arrow then reads within 0.14 wt% of pyrope.",
+  "date_4B_4C": "2026-12-04"
  },
  "kinds": {
   "boundary": "field boundary (Fig. 4A)",
@@ -26,10 +30,15 @@
   "Fig 4A, 1 atm cpx/plag": "taken to run from the 1atm label through the thick segment past OT' to the 1 atm invariant point B beside 1955/77",
   "Fig 4A, 10 kb plag/sp": "the short branch rising from the 10 kb cpx/plag curve towards the label plag",
   "Fig 9, line J-H": "not digitised; J is not explained in the caption",
-  "Fig 9, garnet join": "the horizontal line marked GARNETS is drawn at constant A in the original; not digitised"
+  "Fig 9, garnet join": "the horizontal line marked GARNETS is drawn at constant A in the original; not digitised",
+  "Fig 4C, label 15kb at lower left": "belongs to the end of the light broken 15 kb line from the upper B through point 75, not to the solid line reaching the 30 kb point B; that solid line is read as the 30 kb cpx / gt boundary",
+  "Fig 4C, pair of lines below the points B": "the left line descends from the 20 kb point B and the right line from the 30 kb point B; both are read as cpx / opx boundaries at their pressures",
+  "Fig 4C, curve labelled gr.": "branches from the 20 kb cpx boundary and is read as the 20 kb sp / gt boundary",
+  "field names": "fields taken from the labels cpx, opx, sp, gr. printed around each invariant point; O'Hara labels the fields, not the curves"
  },
  "not_digitised": {
-  "Fig 4B, 4C": "pressure-labelled curves in panel B are partly schematic (dashed, labels in brackets)",
-  "Thermal divide plag-di-olivine": "a construction line, not a phase boundary"
+  "Thermal divide plag-di-olivine": "a construction line, not a phase boundary",
+  "Fig 4B and 4C light broken lines": "repeat the boundaries of the previous panel (10 kb in 4B, 15 kb in 4C), already digitised there",
+  "Fig 4B and 4C olivine-garnet peridotite-enstatite-liquid control plane": "a construction line, not a phase boundary"
  }
 }

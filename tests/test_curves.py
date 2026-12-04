@@ -16,7 +16,7 @@ TOL = 0.25   # wt%: 3 px reading uncertainty at ~24 px per wt%, plus tick RMS
 
 
 def test_all_in_olivine_projection():
-    assert len(CURVES) == 12
+    assert len(CURVES) == 23
     for c in CURVES.values():
         assert c["projection"] == "cmas_ol_CS_MS_A"
         for v in c["vertices"]:
@@ -40,6 +40,18 @@ def test_invariant_points_shared():
     b10 = CURVES["4A:kb10_cpx_plag"]["vertices"][-1]
     for cid in ("4A:kb10_sp_opx", "4A:kb10_cpx_opx"):
         assert same(CURVES[cid]["vertices"][0], b10)
+    b15 = CURVES["4B:kb15_cpx_sp"]["vertices"][-1]
+    for cid in ("4B:kb15_sp_opx", "4B:kb15_cpx_opx"):
+        assert same(CURVES[cid]["vertices"][0], b15)
+    b20 = CURVES["4C:kb20_cpx_sp"]["vertices"][-1]
+    for cid in ("4C:kb20_sp_opx", "4C:kb20_cpx_opx"):
+        assert same(CURVES[cid]["vertices"][0], b20)
+    j = CURVES["4C:kb20_cpx_gt"]["vertices"][-1]
+    assert same(CURVES["4C:kb20_cpx_sp"]["vertices"][0], j)
+    assert same(CURVES["4C:kb20_sp_gt"]["vertices"][0], j)
+    b30 = CURVES["4C:kb30_cpx_gt"]["vertices"][-1]
+    for cid in ("4C:kb30_gt_opx", "4C:kb30_cpx_opx"):
+        assert same(CURVES[cid]["vertices"][0], b30)
     e = CURVES["9:DEF"]["vertices"][2]
     assert same(CURVES["9:GHE"]["vertices"][2], e)
     assert same(CURVES["9:BHE"]["vertices"][2], e)

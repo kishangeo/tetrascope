@@ -99,7 +99,7 @@ def cmas_liquids():
 
 
 def ohara_curves(figure_check):
-    """Boundary curves of O'Hara (1968) Figs 4A and 9, converted from pixels
+    """Boundary curves of O'Hara (1968) Figs 4A, 4B, 4C and 9, converted from pixels
     with the affine map fitted to the printed ticks of the same figure."""
     from ohara.spaces import PROJECTION_BY_ID
     ticks = figure_check.load()
@@ -120,7 +120,7 @@ def ohara_curves(figure_check):
                            "kind": r["kind"], "vertices": []})
         curves[-1]["vertices"].append(
             [round(float(c[k]), 3) for k in spec["basis"]])
-    return {"title": "Phase boundaries digitised from O'Hara (1968) Figs 4A and 9",
+    return {"title": "Phase boundaries digitised from O'Hara (1968) Figs 4A, 4B, 4C and 9",
             "citation": "O'Hara, M. J. (1968). Earth-Science Reviews 4, 69-133. "
                         "https://doi.org/10.1016/0012-8252(68)90147-5",
             "curves": curves}

@@ -285,7 +285,7 @@ async function projected(page) {
     await page.selectOption("#proj", "cmas_ol_CS_MS_A");
     await page.click('[data-tab="t2d"]');
     await page.click('[data-liq="ohara1968"]');
-    await page.waitForFunction(() => document.querySelectorAll("#svgwrap polyline[stroke-opacity='0.75']").length === 12);
+    await page.waitForFunction(() => document.querySelectorAll("#svgwrap polyline[stroke-opacity='0.75']").length === 23);
     assert(/O'Hara \(1968\) Figs 4A/.test(await page.textContent("#cap2d")), "curve caption missing");
     const other = await page.$$eval("#proj option", (o) => o.map((x) => x.value).find((v) => v !== "cmas_ol_CS_MS_A"));
     await page.selectOption("#proj", other);

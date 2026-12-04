@@ -1034,9 +1034,283 @@
       3.855
      ]
     ]
+   },
+   {
+    "figure": "4B",
+    "id": "4B:kb15_cpx_sp",
+    "kind": "boundary",
+    "name": "15 kb: cpx / sp",
+    "projection": "cmas_ol_CS_MS_A",
+    "vertices": [
+     [
+      30.865,
+      40.865,
+      28.27
+     ],
+     [
+      30.196,
+      42.069,
+      27.735
+     ]
+    ]
+   },
+   {
+    "figure": "4B",
+    "id": "4B:kb15_sp_opx",
+    "kind": "boundary",
+    "name": "15 kb: sp / opx",
+    "projection": "cmas_ol_CS_MS_A",
+    "vertices": [
+     [
+      30.196,
+      42.069,
+      27.735
+     ],
+     [
+      28.977,
+      43.095,
+      27.928
+     ],
+     [
+      27.759,
+      44.12,
+      28.122
+     ]
+    ]
+   },
+   {
+    "figure": "4B",
+    "id": "4B:kb15_cpx_opx",
+    "kind": "boundary",
+    "name": "15 kb: cpx / opx",
+    "projection": "cmas_ol_CS_MS_A",
+    "vertices": [
+     [
+      30.196,
+      42.069,
+      27.735
+     ],
+     [
+      30.593,
+      43.602,
+      25.806
+     ],
+     [
+      31.122,
+      45.644,
+      23.234
+     ],
+     [
+      31.785,
+      47.446,
+      20.769
+     ],
+     [
+      31.821,
+      48.16,
+      20.019
+     ]
+    ]
+   },
+   {
+    "figure": "4C",
+    "id": "4C:kb20_cpx_gt",
+    "kind": "boundary",
+    "name": "20 kb: cpx / gt",
+    "projection": "cmas_ol_CS_MS_A",
+    "vertices": [
+     [
+      30.846,
+      41.78,
+      27.374
+     ],
+     [
+      30.079,
+      43.247,
+      26.674
+     ]
+    ]
+   },
+   {
+    "figure": "4C",
+    "id": "4C:kb20_cpx_sp",
+    "kind": "boundary",
+    "name": "20 kb: cpx / sp",
+    "projection": "cmas_ol_CS_MS_A",
+    "vertices": [
+     [
+      30.079,
+      43.247,
+      26.674
+     ],
+     [
+      28.428,
+      46.809,
+      24.763
+     ]
+    ]
+   },
+   {
+    "figure": "4C",
+    "id": "4C:kb20_sp_gt",
+    "kind": "boundary",
+    "name": "20 kb: sp / gt",
+    "projection": "cmas_ol_CS_MS_A",
+    "vertices": [
+     [
+      30.079,
+      43.247,
+      26.674
+     ],
+     [
+      27.712,
+      44.977,
+      27.312
+     ],
+     [
+      25.179,
+      46.914,
+      27.907
+     ],
+     [
+      22.763,
+      48.968,
+      28.269
+     ]
+    ]
+   },
+   {
+    "figure": "4C",
+    "id": "4C:kb20_sp_opx",
+    "kind": "boundary",
+    "name": "20 kb: sp / opx",
+    "projection": "cmas_ol_CS_MS_A",
+    "vertices": [
+     [
+      28.428,
+      46.809,
+      24.763
+     ],
+     [
+      26.38,
+      48.113,
+      25.507
+     ],
+     [
+      24.172,
+      50.002,
+      25.827
+     ]
+    ]
+   },
+   {
+    "figure": "4C",
+    "id": "4C:kb20_cpx_opx",
+    "kind": "boundary",
+    "name": "20 kb: cpx / opx",
+    "projection": "cmas_ol_CS_MS_A",
+    "vertices": [
+     [
+      28.428,
+      46.809,
+      24.763
+     ],
+     [
+      29.315,
+      47.621,
+      23.064
+     ],
+     [
+      30.192,
+      48.868,
+      20.94
+     ],
+     [
+      30.975,
+      50.209,
+      18.816
+     ],
+     [
+      31.322,
+      51.561,
+      17.118
+     ]
+    ]
+   },
+   {
+    "figure": "4C",
+    "id": "4C:kb30_cpx_gt",
+    "kind": "boundary",
+    "name": "30 kb: cpx / gt",
+    "projection": "cmas_ol_CS_MS_A",
+    "vertices": [
+     [
+      35.012,
+      41.289,
+      23.699
+     ],
+     [
+      31.539,
+      46.566,
+      21.895
+     ],
+     [
+      29.867,
+      49.363,
+      20.77
+     ]
+    ]
+   },
+   {
+    "figure": "4C",
+    "id": "4C:kb30_gt_opx",
+    "kind": "boundary",
+    "name": "30 kb: gt / opx",
+    "projection": "cmas_ol_CS_MS_A",
+    "vertices": [
+     [
+      29.867,
+      49.363,
+      20.77
+     ],
+     [
+      26.722,
+      51.805,
+      21.472
+     ],
+     [
+      23.663,
+      54.333,
+      22.004
+     ]
+    ]
+   },
+   {
+    "figure": "4C",
+    "id": "4C:kb30_cpx_opx",
+    "kind": "boundary",
+    "name": "30 kb: cpx / opx",
+    "projection": "cmas_ol_CS_MS_A",
+    "vertices": [
+     [
+      29.867,
+      49.363,
+      20.77
+     ],
+     [
+      30.408,
+      50.35,
+      19.241
+     ],
+     [
+      31.043,
+      51.84,
+      17.118
+     ]
+    ]
    }
   ],
-  "title": "Phase boundaries digitised from O'Hara (1968) Figs 4A and 9"
+  "title": "Phase boundaries digitised from O'Hara (1968) Figs 4A, 4B, 4C and 9"
  },
  "ohara_1968_figures": {
   "compositions": {
@@ -2591,11 +2865,141 @@
     "v2": "",
     "x_px": "932.5",
     "y_px": "1991.5"
+   },
+   {
+    "c1": "CS",
+    "c2": "A",
+    "composition": "",
+    "figure": "4B",
+    "kind": "tick",
+    "label": "CS 50",
+    "projection": "cmas_ol_CS_MS_A",
+    "status": "validate",
+    "v1": "50",
+    "v2": "0",
+    "x_px": "399.5",
+    "y_px": "1942"
+   },
+   {
+    "c1": "CS",
+    "c2": "A",
+    "composition": "",
+    "figure": "4B",
+    "kind": "tick",
+    "label": "CS 40",
+    "projection": "cmas_ol_CS_MS_A",
+    "status": "validate",
+    "v1": "40",
+    "v2": "0",
+    "x_px": "665.5",
+    "y_px": "1942"
+   },
+   {
+    "c1": "CS",
+    "c2": "A",
+    "composition": "",
+    "figure": "4B",
+    "kind": "tick",
+    "label": "CS 30",
+    "projection": "cmas_ol_CS_MS_A",
+    "status": "validate",
+    "v1": "30",
+    "v2": "0",
+    "x_px": "933.5",
+    "y_px": "1942"
+   },
+   {
+    "c1": "CS",
+    "c2": "A",
+    "composition": "",
+    "figure": "4B",
+    "kind": "tick",
+    "label": "CS 20",
+    "projection": "cmas_ol_CS_MS_A",
+    "status": "validate",
+    "v1": "20",
+    "v2": "0",
+    "x_px": "1200.5",
+    "y_px": "1942"
+   },
+   {
+    "c1": "CS",
+    "c2": "A",
+    "composition": "",
+    "figure": "4B",
+    "kind": "tick",
+    "label": "CS 10",
+    "projection": "cmas_ol_CS_MS_A",
+    "status": "validate",
+    "v1": "10",
+    "v2": "0",
+    "x_px": "1467.5",
+    "y_px": "1942"
+   },
+   {
+    "c1": "CS",
+    "c2": "A",
+    "composition": "",
+    "figure": "4B",
+    "kind": "tick",
+    "label": "A 10",
+    "projection": "cmas_ol_CS_MS_A",
+    "status": "validate",
+    "v1": "0",
+    "v2": "10",
+    "x_px": "1603",
+    "y_px": "1709.5"
+   },
+   {
+    "c1": "CS",
+    "c2": "A",
+    "composition": "",
+    "figure": "4B",
+    "kind": "tick",
+    "label": "A 20",
+    "projection": "cmas_ol_CS_MS_A",
+    "status": "validate",
+    "v1": "0",
+    "v2": "20",
+    "x_px": "1470",
+    "y_px": "1476.5"
+   },
+   {
+    "c1": "CS",
+    "c2": "A",
+    "composition": "",
+    "figure": "4B",
+    "kind": "tick",
+    "label": "A 30",
+    "projection": "cmas_ol_CS_MS_A",
+    "status": "validate",
+    "v1": "0",
+    "v2": "30",
+    "x_px": "1336.5",
+    "y_px": "1242"
+   },
+   {
+    "c1": "",
+    "c2": "",
+    "composition": "pyrope",
+    "figure": "4B",
+    "kind": "point",
+    "label": "pyrope",
+    "projection": "cmas_ol_CS_MS_A",
+    "status": "validate",
+    "v1": "",
+    "v2": "",
+    "x_px": "1401.5",
+    "y_px": "1355.5"
    }
   ],
   "title": "Points digitised from O'Hara (1968) Figs 4, 5, 9 and 10"
  },
  "release_notes": [
+  {
+   "html": "<p>The rest of O'Hara's Fig. 4: his boundaries at 15, 20 and 30 kb. Results for every existing input are unchanged.</p><h5>Added</h5><ul><li><strong>O'Hara (1968) Figs 4B and 4C.</strong> The \"O'Hara 1968 boundaries\" overlay now also draws:</li><li>Fig. 4B: the 15 kb boundaries between the clinopyroxene, spinel and orthopyroxene fields around the 15 kb point B;</li><li>Fig. 4C: at 20 kb, the clinopyroxene, spinel, garnet and orthopyroxene boundaries, and at 30 kb the clinopyroxene, garnet and orthopyroxene boundaries around the 30 kb point B.</li></ul><p>Together with Fig. 4A (1 atm, 10 kb) and Fig. 9 (30 kb), this shows how O'Hara placed the phase fields that coexist with olivine and liquid from 1 atm to 30 kb (O'Hara 1968, <a href=\"https://doi.org/10.1016/0012-8252(68)90147-5\" target=\"_blank\" rel=\"noopener\">https://doi.org/10.1016/0012-8252(68)90147-5</a>). The light broken lines in Figs 4B and 4C repeat the previous panel and are not drawn twice.</p><h5>Data and checks</h5><ul><li>Fig. 4B had no calibration before. Its base-scale ticks were found automatically (the same method reproduces the Fig. 4A ticks exactly) and its unlabelled ticks on the MS\u2013A edge read at 6\u00d7 zoom. The PYROPE arrow then plots 0.14 wt % from pyrope, so the figure check now covers 45 points.</li><li><code>data/ohara_1968_curves.provenance.json</code> records how each Fig. 4C line was assigned to a pressure and a pair of phase fields.</li><li>The tests now also check that the boundaries meet at the 15, 20 and 30 kb points B, and that the browser draws all 23 curves.</li></ul>",
+   "version": "0.7.0"
+  },
   {
    "html": "<p>O'Hara's own phase boundaries in his projection, and the version and release notes in the workbench. Results for every existing input are unchanged.</p><h5>Added</h5><ul><li><strong>O'Hara (1968) phase boundaries.</strong> Boundary curves digitised from O'Hara (1968, <a href=\"https://doi.org/10.1016/0012-8252(68)90147-5\" target=\"_blank\" rel=\"noopener\">https://doi.org/10.1016/0012-8252(68)90147-5</a>) can be drawn in the projection from olivine into CS\u2013MS\u2013A (Overlays \u2192 O'Hara 1968 boundaries):</li><li>Fig. 4A: the 1 atm and 10 kb boundaries between the clinopyroxene, plagioclase, spinel and orthopyroxene fields around the invariant points B;</li><li>Fig. 9: at 30 kb, the limits of clinopyroxene (ABC) and orthopyroxene (DEF) solid solution, the triangles GHE and BHE, and the probable boundary E\u2032H\u2032 in natural compositions.</li></ul><p>The curves are read from the figures, not computed, so they appear only in a diagram with the same projection points and basis. Hover a line for its name and figure.</p><ul><li><strong>Version and What's new.</strong> The header shows the version; clicking it (or What's new in the footer) lists the changes of the latest releases. A dot marks a version you have not opened yet.</li></ul><h5>Data and checks</h5><ul><li><code>data/ohara_1968_curves.csv</code> holds the pixel positions of each curve vertex on 300 dpi renders of the PDF pages, and <code>data/ohara_1968_curves.provenance.json</code> describes how they were read. Each figure is converted with the affine map fitted to its own printed ticks, as in the existing figure check (tick-fit RMS 0.54 px for Fig. 4A and 0.34 px for Fig. 9, about 0.02 wt %).</li><li>New tests: the end points C, D and F of Fig. 9 fall on the edges of the triangle, the three 1 atm curves and the four 10 kb curves each meet at one invariant point, and the browser draws the curves only in the matching projection.</li></ul>",
    "version": "0.6.0"
@@ -2607,10 +3011,6 @@
   {
    "html": "<p>Three new tools for judging how robust a result is and where a magma is heading, and a new home: the source is now at <a href=\"https://github.com/kishangeo/tetrascope\" target=\"_blank\" rel=\"noopener\">https://github.com/kishangeo/tetrascope</a> and the workbench at <a href=\"https://tetrascope.vercel.app/app/\" target=\"_blank\" rel=\"noopener\">https://tetrascope.vercel.app/app/</a>. Results for every existing input are unchanged.</p><h5>Added</h5><ul><li><strong>Analytical uncertainty (Monte Carlo).</strong> Each oxide is varied at random (1\u03c3 as a per cent of its value, default 2 %, 300 draws, fixed seed) and every draw is recomputed. The diagrams show the cloud of draws and, in ternary diagrams, its 95 % confidence ellipse. The inspector gives the mean and 1\u03c3 of each projected component and how often each Yoder &amp; Tilley group occurs among the draws, so a sample close to a dividing plane is easy to recognise.</li><li><strong>Fractionation vectors.</strong> Arrows from the sample to the liquid left after removing 10 wt % (adjustable) of olivine Fo\u2088\u2088, clinopyroxene Wo\u2084\u2085En\u2084\u2085Fs\u2081\u2080, orthopyroxene En\u2088\u2085, plagioclase An\u2087\u2080 or magnetite, in the 3-D view and the projected diagrams. A mineral that is the projection point does not move the projected position, and the caption says so.</li><li><strong>Fe\u00b3\u207a/\u03a3Fe from oxygen fugacity.</strong> Computes the iron oxidation ratio of a melt from temperature, pressure and \u0394QFM with the model of Kress &amp; Carmichael (1991, <a href=\"https://doi.org/10.1007/BF00307328\" target=\"_blank\" rel=\"noopener\">https://doi.org/10.1007/BF00307328</a>) and the QFM buffer of Frost (1991, <a href=\"https://doi.org/10.1515/9781501508684-004\" target=\"_blank\" rel=\"noopener\">https://doi.org/10.1515/9781501508684-004</a>). In the workbench it is under the Fe\u00b3\u207a/\u03a3Fe field; on the command line <code>--dqfm 0 --temperature 1200 [--pressure 1]</code> replaces <code>--fe-ratio</code> and the value used is listed in the assumptions. The Python and browser engines give identical results.</li></ul><h5>Changed</h5><ul><li>Repository, citation metadata, canonical links and share links point to the new addresses. Hosting is configured for Vercel (<code>vercel.json</code>).</li><li>CI runs the test matrix on Ubuntu 24.04, which still provides Python 3.9.</li></ul><h5>Tests</h5><p>New checks for the redox model (reference value, monotonic in fO\u2082, Python and JavaScript identical, command-line option) and a browser workflow for the overlays. 84 Python checks and 15 browser workflows pass.</p>",
    "version": "0.4.0"
-  },
-  {
-   "html": "<p>Bug fixes, two petrological additions, security hardening and a redesigned workbench. Results for ordinary basalts are unchanged; the new norm phases and the Fe\u2013Mg weight option only act on the rocks and settings they are meant for.</p><h5>Fixed</h5><ul><li><strong>Not-detected values.</strong> Laboratory entries such as <code>n.d.</code>, <code>bdl</code>, <code>tr.</code>, <code>nil</code>, <code>-</code> and <code>&lt;0.01</code> are read as zero and reported, instead of rejecting the whole analysis. Values in columns the model does not use (SrO, BaO, ZrO\u2082 \u2026) are no longer read at all.</li><li><strong>Duplicate oxides.</strong> The same oxide given twice (for example <code>SiO2</code> and <code>sio2</code>) is now an error; it used to be added up silently. Water and CO\u2082 columns (H\u2082O\u207a, H\u2082O\u207b, LOI) are still summed.</li><li><strong>Classification.</strong> A quartz-normative rock without normative hypersthene is now classified as oversaturated instead of \"unclassified\". An analysis with no CMAS components is reported as undefined instead of being given a subvolume.</li><li><strong>Projection point.</strong> A composition that coincides with the projection point is refused with a clear message instead of being plotted.</li><li><strong>Norm notes.</strong> \"Albite converted to nepheline\" and \"orthoclase converted to leucite\" are no longer listed when nothing was converted.</li><li><strong>Collection.</strong> Local saves and cloud sync keep the same 500 compositions (local saves used to cut the list to 200). The CSV export includes each composition's Fe\u00b3\u207a/\u03a3Fe, feldspar treatment and vertex weights, and *Plot all* uses each composition's own settings. A composition deleted while offline or signed out is no longer brought back by the next sync.</li><li><strong>Results table.</strong> When every row of a CSV fails, the reasons are now shown.</li><li><strong>CSV.</strong> Leading <code>#</code> comment lines are skipped and duplicate column names are rejected, in both the workbench and the command line.</li><li><strong>Small fixes.</strong> \"Copy\" reports failure correctly, the 3-D view handles interrupted touches and stops spinning in hidden tabs or with reduced motion.</li></ul><h5>Added</h5><ul><li><strong>Peralkaline norm.</strong> Na\u2082O in excess of Al\u2082O\u2083 now forms acmite (NaFeSi\u2082O\u2086) with Fe\u2082O\u2083, before magnetite, and then sodium metasilicate (Na\u2082SiO\u2083), as in the classic CIPW scheme.</li><li><strong>Fe\u2013Mg vertex weights (option).</strong> The basalt tetrahedron can use the sample's own Fe\u2013Mg diopside and olivine weights instead of the fixed Mg end-members (<code>--vertex-weights femg</code> on the command line). For iron-rich basalts this moves the point a few per cent towards Ol; the default is unchanged.</li><li><strong>Per-row CSV settings.</strong> Optional columns <code>fe_ratio</code>, <code>plag_mode</code> and <code>vertex_weights</code> set those options row by row (workbench and command line); <code>group</code> and <code>color</code> colour the points.</li></ul><h5>Workbench</h5><ul><li>A three-pane layout with a neutral palette: input, diagrams and an inspector.</li><li>Input in three modes (single sample, batch CSV, collection). An oxide sheet with chemical subscripts, a live anhydrous total, Fe\u00b3\u207a/\u03a3Fe presets for typical MORB, OIB and arc basalts, and results that update as you type.</li><li>3-D view with hidden edges drawn dashed, hover labels and a *View from* button that looks from the projection phase towards the target plane.</li><li>2-D diagrams with a faint grid, ticks every 10 % on all edges, a haloed sample marker and colours by dataset group.</li><li>A single inspector: classification badge, warnings as callouts, projected position, CMAS and Di\u2013Ol\u2013Ne\u2013Qz percentages, a two-column CIPW norm and a collapsible list of assumptions.</li><li>Keyboard-accessible file upload, drag and drop, and a layout that works on phones.</li></ul><h5>Security</h5><ul><li>A Content-Security-Policy that allows only the app's own scripts and Google sign-in; the build refuses to run if the policy and the page's inline script disagree.</li><li>CSV exports protect against spreadsheet formula injection.</li><li>Tighter Firestore rules (only known fields, bounded sizes, no public test collection). <strong>The site owner must publish <code>firestore.rules</code> in the Firebase console for this to take effect.</strong></li></ul><h5>Tests</h5><p>The browser and Python engines agree on 1116 cases \u00d7 15 projections (both vertex-weight options, peralkaline rocks, not-detected tokens and malformed input). The browser suite runs 14 workflows.</p>",
-   "version": "0.3.2"
   }
  ],
  "tilley_yoder_schairer": {

@@ -749,7 +749,7 @@ function draw2D() {
   if (state.liq && state.liq.length) cap += " Diamonds: experimental liquids in CMAS, projected like any composition (hover for assemblage, P, T and source)."
     + " Lines join successive compositions in each series; between invariant points the real boundary curves need not be straight.";
   if (state.curves) cap += state.curves.match.length
-    ? " Grey lines: phase boundaries digitised from O'Hara (1968) Figs 4A (1 atm, 10 kb) and 9 (30 kb); solid = field boundary, thick = solid-solution limit, dotted = tie triangle, dashed = probable boundary in natural compositions. Hover a line for its name."
+    ? " Grey lines: phase boundaries digitised from O'Hara (1968) Figs 4A (1 atm, 10 kb), 4B (15 kb), 4C (20 and 30 kb) and 9 (30 kb, synthetic solid solutions); solid = field boundary, thick = solid-solution limit, dotted = tie triangle, dashed = probable boundary in natural compositions. Hover a line for its name."
     : " O'Hara (1968) boundaries are drawn only in the projection from olivine into CS–MS–A.";
   var hidden = items.filter(function (i) { return !i.placed; }).length;
   if (hidden) cap += " " + hidden + " label(s) omitted to avoid overlaps; hover the points.";
@@ -1242,7 +1242,7 @@ function figureValidation() {
   if (!F) return { bad: 0, html: "" };
   var byFig = {}, order = [];
   F.rows.forEach(function (r) { if (!byFig[r.figure]) { byFig[r.figure] = []; order.push(r.figure); } byFig[r.figure].push(r); });
-  var bad = 0, h = '<h4 style="margin:14px 0 4px">C. Positions digitised from O’Hara (1968) Figs 4A, 4C, 5, 9, 10, 11</h4>'
+  var bad = 0, h = '<h4 style="margin:14px 0 4px">C. Positions digitised from O’Hara (1968) Figs 4A, 4B, 4C, 5, 9, 10, 11</h4>'
     + '<div class="muted">Each figure is calibrated only from its own printed tick marks; the plotted diopside, pyrope and '
     + 'diopside-pyrope mixtures (labelled by wt% pyrope), and natural basalts whose analyses are in the Yoder & Tilley (1962) '
     + 'and Tilley, Yoder & Schairer (1963, 1964) tables, are then read in O’Hara’s coordinates. The Fig. 5 “1921” point is a '
@@ -1403,7 +1403,7 @@ document.querySelectorAll("[data-doc]").forEach(function (b) { b.addEventListene
 var TODAY = new Date().toISOString().slice(0, 10);
 // keep TOOL_VERSION equal to pyproject.toml (tools/build_definitions.py checks it);
 // TOOL_DOI is the Zenodo concept DOI, which resolves to the latest version
-var TOOL_VERSION = "0.6.0", TOOL_DOI = "10.5281/zenodo.24820778";
+var TOOL_VERSION = "0.7.0", TOOL_DOI = "10.5281/zenodo.24820778";
 var TOOL_CITE = "Tiwari, K. (2026). TetraScope: O'Hara projection workbench (version " + TOOL_VERSION + ") [Software]. Zenodo. https://doi.org/" + TOOL_DOI;
 /* Version badge and What's new (release notes bundled by tools/build_definitions.py) */
 (function () {

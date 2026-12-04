@@ -41,3 +41,38 @@ figure,curve,name,kind,seq,x_px,y_px,uncertainty_px,note
 9,BHE,30 kb: opx-cpx-liquid triangle (BHE),tie,4,763,788,3,B
 9,EH_nat,30 kb: probable E'H' in natural compositions,natural,1,782,668,3,H'
 9,EH_nat,30 kb: probable E'H' in natural compositions,natural,2,1390,917,3,E'
+4B,kb15_cpx_sp,15 kb: cpx / sp,boundary,1,535,1282.5,3,end of the drawn line
+4B,kb15_cpx_sp,15 kb: cpx / sp,boundary,2,560,1295,3,15 kb invariant point B
+4B,kb15_sp_opx,15 kb: sp / opx,boundary,1,560,1295,3,15 kb invariant point B
+4B,kb15_sp_opx,15 kb: sp / opx,boundary,2,590,1290.5,3,
+4B,kb15_sp_opx,15 kb: sp / opx,boundary,3,620,1286,3,end at the label 15kb
+4B,kb15_cpx_opx,15 kb: cpx / opx,boundary,1,560,1295,3,15 kb invariant point B
+4B,kb15_cpx_opx,15 kb: cpx / opx,boundary,2,575,1340,3,
+4B,kb15_cpx_opx,15 kb: cpx / opx,boundary,3,595,1400,3,
+4B,kb15_cpx_opx,15 kb: cpx / opx,boundary,4,610,1457.5,3,
+4B,kb15_cpx_opx,15 kb: cpx / opx,boundary,5,619,1475,3,end of the drawn line
+4C,kb20_cpx_gt,20 kb: cpx / gt,boundary,1,550,328.5,3,end of the drawn line
+4C,kb20_cpx_gt,20 kb: cpx / gt,boundary,2,580,345,3,junction with the gt curve
+4C,kb20_cpx_sp,20 kb: cpx / sp,boundary,1,580,345,3,junction with the gt curve
+4C,kb20_cpx_sp,20 kb: cpx / sp,boundary,2,650,390,3,20 kb invariant point B
+4C,kb20_sp_gt,20 kb: sp / gt,boundary,1,580,345,3,junction on the cpx boundary
+4C,kb20_sp_gt,20 kb: sp / gt,boundary,2,635,330,3,
+4C,kb20_sp_gt,20 kb: sp / gt,boundary,3,695,316,3,
+4C,kb20_sp_gt,20 kb: sp / gt,boundary,4,755,307.5,3,end at the label gr.
+4C,kb20_sp_opx,20 kb: sp / opx,boundary,1,650,390,3,20 kb invariant point B
+4C,kb20_sp_opx,20 kb: sp / opx,boundary,2,695,372.5,3,
+4C,kb20_sp_opx,20 kb: sp / opx,boundary,3,750,365,3,end at the label 20kb
+4C,kb20_cpx_opx,20 kb: cpx / opx,boundary,1,650,390,3,20 kb invariant point B
+4C,kb20_cpx_opx,20 kb: cpx / opx,boundary,2,649,430,3,
+4C,kb20_cpx_opx,20 kb: cpx / opx,boundary,3,654,480,3,left line of the pair below B
+4C,kb20_cpx_opx,20 kb: cpx / opx,boundary,4,661.5,530,3,
+4C,kb20_cpx_opx,20 kb: cpx / opx,boundary,5,675,570,3,end of the drawn line
+4C,kb30_cpx_gt,30 kb: cpx / gt,boundary,1,487.5,415,3,end of the drawn line
+4C,kb30_cpx_gt,30 kb: cpx / gt,boundary,2,605,457.5,3,
+4C,kb30_cpx_gt,30 kb: cpx / gt,boundary,3,665,484,3,30 kb invariant point B
+4C,kb30_gt_opx,30 kb: gt / opx,boundary,1,665,484,3,30 kb invariant point B
+4C,kb30_gt_opx,30 kb: gt / opx,boundary,2,740,467.5,3,
+4C,kb30_gt_opx,30 kb: gt / opx,boundary,3,815,455,3,end at the label 30kb
+4C,kb30_cpx_opx,30 kb: cpx / opx,boundary,1,665,484,3,30 kb invariant point B
+4C,kb30_cpx_opx,30 kb: cpx / opx,boundary,2,671,520,3,right line of the pair below B
+4C,kb30_cpx_opx,30 kb: cpx / opx,boundary,3,682.5,570,3,end of the drawn line
