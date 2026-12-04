@@ -219,6 +219,20 @@
   .copytsv{font:600 10px/1 inherit;font-family:inherit;padding:2px 5px;border:1px solid var(--line);border-radius:4px;background:transparent;color:var(--muted);cursor:pointer}
   .copytsv:hover{color:var(--ink);border-color:var(--faint)}
   .helptip{text-decoration:underline dotted;text-underline-offset:2px;cursor:help}
+  .helpbubble{position:fixed;z-index:60;background:var(--ink);color:var(--panel);font-size:12px;line-height:1.45;padding:7px 10px;
+              border-radius:8px;box-shadow:var(--shadow);pointer-events:none}
+  .inspector{margin:8px 0 4px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--sunk);font-size:12.5px;line-height:1.5}
+  .inspector .insp-head{display:flex;align-items:center;gap:6px}
+  .inspector .insp-head b{font-size:13.5px}
+  .inspector .insp-head button{margin-left:auto;padding:0 8px;font-size:16px;line-height:22px}
+  .inspector .insp-ox{margin-top:2px}
+  #tabout tr[data-i]{cursor:pointer}
+  #tabout tr.hl td{background:var(--sunk)}
+  #tabout tr[aria-selected="true"] td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
+  #tabout .sw{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:middle}
+  .legend .lgtitle{font-weight:600}
+  #svgwrap [data-i]{cursor:pointer}
+  #cv:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
   .kv{display:flex;justify-content:space-between;font-family:var(--mono);font-size:12.5px;font-variant-numeric:tabular-nums}
   .callout{border-radius:7px;padding:6px 9px;margin-top:8px;font-size:12.5px;background:var(--warn-bg);color:var(--warn)}
   .callout.bad{background:var(--bad-bg);color:var(--bad)}
@@ -389,6 +403,11 @@
       <div id="csvReport" class="muted" style="margin-top:8px" role="status"></div>
       <label class="check"><input type="checkbox" id="csvLenient"> Lenient import: ignore unrecognised columns</label>
       <label class="check"><input type="checkbox" id="showDataLabels"> Label dataset points on the diagram</label>
+      <div id="colorByRow" class="hidden" style="margin-top:6px">
+        <label for="colorBy">Colour points by</label>
+        <select id="colorBy"></select>
+        <div class="muted" style="font-size:12px;margin-top:2px">Text columns (suite, locality) get one colour each; numeric columns are split into six equal bands.</div>
+      </div>
       <div class="row">
         <a class="btn ghost sm" id="dlTemplate" href="tetrascope_template.csv" download="tetrascope_template.csv">CSV template</a>
         <button class="btn ghost sm" id="csvGuideToggle" aria-expanded="false" aria-controls="csvGuide">Column guide</button>
@@ -404,7 +423,8 @@
           <li><b>Iron</b>: FeO and Fe<sub>2</sub>O<sub>3</sub>, <i>or</i> total iron as <b>FeOT</b> (also FeO*, Fe2O3T), not both in one row.</li>
           <li><b>Not detected</b>: blank, n.d., bdl, tr., nil, - or &lt;0.01 are all read as zero (and reported).</li>
           <li><b>Optional per-row settings</b>: <code>fe_ratio</code> (Fe<sup>3+</sup>/&Sigma;Fe), <code>plag_mode</code> (plag or ab),
-            <code>vertex_weights</code> (mg or femg). <b>group</b> colours the points by group on the diagrams.</li>
+            <code>vertex_weights</code> (mg or femg). <b>Colour points by</b> any column (e.g. <b>group</b>, <b>suite</b>, <b>locality</b>, an oxide) or Mg#;
+            a <b>color</b> column sets colours directly.</li>
           <li><b>Descriptive columns</b> (label, sample, rock, locality, source, notes, total, &hellip;) are skipped.
             Unused components (SrO, BaO, SO<sub>3</sub>, F, Cl, ZrO<sub>2</sub> &hellip;) are excluded without being read.
             Any other unknown column (a typo such as Si02) stops the import unless lenient import is ticked.</li>
@@ -478,10 +498,11 @@
         </details>
       </div>
     </div>
+    <div id="inspector" class="inspector hidden" role="region" aria-label="Selected composition" aria-live="polite"></div>
 
     <div id="t3d" role="tabpanel">
       <div class="stage">
-        <canvas id="cv" aria-label="3-D tetrahedron, drag to rotate"></canvas>
+        <canvas id="cv" tabindex="0" aria-label="3-D tetrahedron. Drag or use the arrow keys to rotate, plus and minus to zoom, R to reset, V to view from the projection phase."></canvas>
         <div class="hud bl">
           <label class="check"><input type="checkbox" id="showplanes" checked> Dividing planes</label>
           <label class="check"><input type="checkbox" id="showline" checked> Projection line</label>
@@ -489,7 +510,9 @@
         </div>
         <div class="hud tr">
           <button id="viewProj" title="Turn the tetrahedron so that you look from the projection phase towards the target plane">View from <span id="viewProjKey">Ol</span></button>
-          <button id="viewReset" title="Reset the view">Reset</button>
+          <button id="zoomOut" title="Zoom out (minus key)" aria-label="Zoom out">&minus;</button>
+          <button id="zoomIn" title="Zoom in (plus key)" aria-label="Zoom in">+</button>
+          <button id="viewReset" title="Reset rotation and zoom (R)">Reset</button>
         </div>
         <div class="tip hidden" id="tip3d"></div>
       </div>
@@ -695,6 +718,8 @@ Yoder, H. S. & Tilley, C. E. (1962). Origin of basalt magmas: an experimental st
 <script src="csv.js"></script>
 <script src="cloud.js"></script>
 <script src="labels.js"></script>
+<script src="colors.js"></script>
+<script src="png.js"></script>
 <script src="ui.js"></script>
 </body>
 </html>

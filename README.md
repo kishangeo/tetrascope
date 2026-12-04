@@ -162,11 +162,17 @@ Three panes: input on the left, diagrams in the middle, an inspector on the righ
   dashed, the two dividing planes, the reference phases, the sample, the
   dataset and the projection line; hover a point for its name; *View from*
   turns the tetrahedron so that you look from the projection phase towards the
-  target plane.
+  target plane. Keyboard: arrow keys rotate, + and − zoom, R resets.
+* **Linked selection**: hover or click a point in the 3-D view or the
+  projected diagram, or a row of the results table, and the same composition is
+  highlighted in all three; a click pins it in an inspector (oxides, Mg#,
+  group, position, projection coefficient).
 * **Projected diagram**: any preset, or a custom projection from one point onto a
   plane (ternary) or from two points onto a join (binary). Faint grid, ticks
-  every 10 % on all edges, labels placed without overlaps. Datasets with a
-  `group` column are coloured by group with a legend. Export as SVG, PNG or CSV;
+  every 10 % on all edges, labels placed without overlaps. Dataset points are
+  coloured by any column (*Colour points by*: group, suite, locality, an oxide)
+  or Mg#, as categories or six equal-width bands, with the legend in exports
+  too. Export as SVG, PNG or CSV;
   figure presets set the width for journal columns (85, 120, 175 mm), the PNG
   resolution (300-1200 dpi, written into the file), a white or transparent
   background, and whether labels and legend are included.

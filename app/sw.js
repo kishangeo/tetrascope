@@ -2,10 +2,11 @@
  * GENERATED from tools/sw.template.js by tools/build_definitions.py - do not
  * edit app/sw.js by hand. The cache name embeds the package version and a hash
  * of every cached file, so any change to the app invalidates old caches. */
-const CACHE = 'ohara-workbench-0.9.4-50fb8e06a4fd';
+const CACHE = 'ohara-workbench-0.10.0-1e73fc8a8fc8';
 const SHELL = [
   "./",
   "./cloud.js",
+  "./colors.js",
   "./config.js",
   "./csv.js",
   "./datasets.js",
@@ -16,6 +17,7 @@ const SHELL = [
   "./manifest.webmanifest",
   "./manual.html",
   "./ohara.js",
+  "./png.js",
   "./tetrascope-icon.svg",
   "./tetrascope-logo.svg",
   "./tetrascope_template.csv",

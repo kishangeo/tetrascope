@@ -277,7 +277,7 @@ function runProjection() {
   state.dataRes = state.dataset.map(function (d) {
     var r = null, err = null;
     try { r = O.projectSpec(d.comp, spec); } catch (e) { err = e.message; }
-    return { label: d.label, comp: d.comp, res: r, err: err, rep: d.rep, group: d.group, color: d.color };
+    return { label: d.label, comp: d.comp, res: r, err: err, rep: d.rep, group: d.group, color: d.color, meta: d.meta };
   });
   state.mc = monteCarlo(spec);
   state.fx = fractionationVectors(spec);
@@ -471,10 +471,56 @@ function renderMC() {
   el.innerHTML = h;
 }
 
+// ------------------------------------------------------- help bubbles
+/* .helptip[data-tip]: shown on hover, keyboard focus or tap; Esc, blur, a
+   tap elsewhere or scrolling hides it. One shared bubble, role=tooltip. */
+var bubble = document.createElement("div"), bubbleFor = null, bubbleSticky = false;
+bubble.id = "helpbubble"; bubble.className = "helpbubble hidden"; bubble.setAttribute("role", "tooltip");
+document.body.appendChild(bubble);
+function showHelp(el, sticky) {
+  bubble.textContent = el.getAttribute("data-tip"); bubble.classList.remove("hidden");
+  var r = el.getBoundingClientRect(), w = Math.min(320, window.innerWidth - 32);
+  bubble.style.width = w + "px";
+  bubble.style.left = Math.max(16, Math.min(r.left, window.innerWidth - 16 - w)) + "px";
+  var top = r.bottom + 6, bh = bubble.offsetHeight;
+  if (top + bh > window.innerHeight - 8) top = Math.max(8, r.top - 6 - bh);
+  bubble.style.top = top + "px";
+  if (bubbleFor && bubbleFor !== el) bubbleFor.removeAttribute("aria-describedby");
+  el.setAttribute("aria-describedby", "helpbubble"); bubbleFor = el; bubbleSticky = !!sticky;
+}
+function hideHelp() {
+  bubble.classList.add("hidden");
+  if (bubbleFor) bubbleFor.removeAttribute("aria-describedby");
+  bubbleFor = null; bubbleSticky = false;
+}
+function helpEl(t) { return t && t.closest ? t.closest(".helptip[data-tip]") : null; }
+document.addEventListener("mouseover", function (e) { var h = helpEl(e.target); if (h && h !== bubbleFor) showHelp(h, false); });
+document.addEventListener("mouseout", function (e) {
+  var h = helpEl(e.target); if (h && h === bubbleFor && !bubbleSticky && !h.contains(e.relatedTarget)) hideHelp();
+});
+document.addEventListener("focusin", function (e) { var h = helpEl(e.target); if (h) showHelp(h, false); });
+document.addEventListener("focusout", function (e) { if (helpEl(e.target) === bubbleFor) hideHelp(); });
+document.addEventListener("click", function (e) {
+  var h = helpEl(e.target);
+  if (h) { if (h === bubbleFor && bubbleSticky) hideHelp(); else showHelp(h, true); }
+  else if (bubbleFor) hideHelp();
+});
+document.addEventListener("keydown", function (e) {
+  var h = helpEl(e.target);
+  if (e.key === "Escape" && bubbleFor) hideHelp();
+  else if (h && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); if (bubbleFor === h) hideHelp(); else showHelp(h, true); }
+});
+// scrolling (including the scroll that brings a focused label into view) moves the bubble with its label
+window.addEventListener("scroll", function () {
+  if (!bubbleFor) return;
+  if (document.contains(bubbleFor)) showHelp(bubbleFor, bubbleSticky); else hideHelp();
+}, true);
+
 // -------------------------------------------------------------- rendering
 function renderAll() {
+  hideHelp();
   renderClass(); renderWarnings(); renderProj(); renderMC(); renderComp(); renderAssume(); renderTable();
-  draw3D(); draw2D();
+  draw3D(); draw2D(); renderInspector();
 }
 function groupNumber(g) { var m = /^(\d)\./.exec(g || ""); return m ? m[1] : "0"; }
 function renderClass() {
@@ -509,12 +555,12 @@ function renderProj() {
     h += '<tr><td>' + chemHTML(k) + '</td><td class="n">' + fmt(r.components[k], 3) + '</td><td class="n">' + fmt(r.formulaUnits[k], 4) + '</td></tr>';
   });
   h += '</table><div class="sub">Plot x = ' + fmt(r.xy[0], 4) + ', y = ' + fmt(r.xy[1], 4)
-    + ' (unit-side ' + (r.diagram === "ternary" ? "triangle" : "join") + ') &middot; <span class="helptip" tabindex="0" title="'
+    + ' (unit-side ' + (r.diagram === "ternary" ? "triangle" : "join") + ') &middot; <span class="helptip" tabindex="0" role="button" data-tip="'
     + esc("How strongly errors in the analysis are amplified by solving for the projection. Near 1-10: well conditioned. Above "
       + O.COND_WARN + ": the projection points and plane are nearly dependent and the result is flagged as unreliable.")
     + '">condition number</span> ' + fmt(r.conditionNumber, 1) + '</div>';
   r.projectionLine.forEach(function (l) {
-    h += '<div class="sub helptip" tabindex="0" style="margin-top:2px" title="' + esc("Amount of the projection phase (formula units per 100 g)"
+    h += '<div class="sub helptip" tabindex="0" role="button" style="margin-top:2px" data-tip="' + esc("Amount of the projection phase (formula units per 100 g)"
       + " added to or subtracted from the sample to reach the plane. Negative: the phase is added, i.e. the sample lies on the far side of the plane"
       + " from that phase. Its size says how far the sample is from the plane, not how good the result is.") + '">' + esc(l) + '</div>';
   });
@@ -568,8 +614,8 @@ function renderAssume() {
 }
 function resultRows() {
   var rows = [];
-  if (state.res) rows.push({ label: state.comp.label, rep: state.rep, res: state.res, group: "" });
-  state.dataRes.forEach(function (d) { if (d.res) rows.push({ label: d.label, rep: d.rep, res: d.res, group: d.group || "" }); });
+  if (state.res) rows.push({ i: -1, label: state.comp.label, rep: state.rep, res: state.res, group: "" });
+  state.dataRes.forEach(function (d, i) { if (d.res) rows.push({ i: i, label: d.label, rep: d.rep, res: d.res, group: dataTag(d), color: dataColor(d) }); });
   return rows;
 }
 function renderTable() {
@@ -578,40 +624,154 @@ function renderTable() {
     + ' dataset composition(s) cannot be shown in this projection: ' + esc(skipped[0].err) + '</div>' : "";
   if (!rows.length) { el.innerHTML = '<div class="muted">Nothing calculated yet.</div>' + note; return; }
   var keys = Object.keys(rows[0].res.components), groups = rows.some(function (r) { return r.group; });
-  var h = '<table><tr><th>Sample</th>' + (groups ? '<th>Group</th>' : "") + keys.map(function (k) { return '<th class="n">' + chemHTML(k) + '</th>'; }).join("")
+  var h = '<table><tr><th>Sample</th>' + (groups ? '<th>' + esc(colorLabel()) + '</th>' : "") + keys.map(function (k) { return '<th class="n">' + chemHTML(k) + '</th>'; }).join("")
     + '<th class="n">x</th><th class="n">y</th><th>Yoder &amp; Tilley group</th></tr>';
   rows.forEach(function (r) {
-    h += '<tr><td>' + esc(r.label) + '</td>' + (groups ? '<td>' + esc(r.group) + '</td>' : "")
+    h += '<tr data-i="' + r.i + '" tabindex="0"><td>' + esc(r.label) + '</td>'
+      + (groups ? '<td>' + (r.i >= 0 ? '<span class="sw" style="background:' + esc(r.color) + '"></span>' : "") + esc(r.group) + '</td>' : "")
       + keys.map(function (k) { return '<td class="n">' + fmt(r.res.components[k], 2) + '</td>'; }).join("")
       + '<td class="n">' + fmt(r.res.xy[0], 4) + '</td><td class="n">' + fmt(r.res.xy[1], 4) + '</td><td>' + esc(r.rep.ytGroup.split(" (")[0]) + '</td></tr>';
   });
   el.innerHTML = h + '</table>' + note;
+  markTable();
 }
 
-// --------------------------------------------------------- dataset groups
-var GROUP_LIGHT = ["#1f5fbf", "#0f8a6c", "#8e44ad", "#b8860b", "#c0392b", "#2c7fb8", "#5b7f1d", "#d35400"];
-var GROUP_DARK = ["#6ea8ff", "#45d1a5", "#c493e6", "#f0c45a", "#ff8a7a", "#7cc4f0", "#a7d46b", "#ffa45c"];
-function groupList() {
-  var seen = [];
-  state.dataRes.forEach(function (d) { if (d.group && seen.indexOf(d.group) < 0) seen.push(d.group); });
-  return seen;
+// --------------------------------------------------------- dataset colours
+/* state.colorBy: "" one colour | "__color" the CSV colour column |
+   "__mg" Mg# | any CSV column (text -> categories, numbers -> 6 bands) */
+var COLORS = window.OharaColors, scaleCache = null;
+function mgNumber(comp) {
+  var mg = (comp.oxides.MgO || 0) / 40.304, fe = (comp.oxides.FeO || 0) / 71.844;
+  return mg + fe > 0 ? 100 * mg / (mg + fe) : "";
+}
+function colorValue(d) {
+  var c = state.colorBy;
+  if (c === "__mg") return mgNumber(d.comp);
+  if (!c || c === "__color") return d.group || "";
+  return d.meta && d.meta[c] !== undefined && d.meta[c] !== null ? d.meta[c] : "";
+}
+function colorLabel() {
+  return state.colorBy === "__mg" ? "Mg#" : !state.colorBy || state.colorBy === "__color" ? "Group" : state.colorBy;
+}
+function dataTag(d) {
+  var v = colorValue(d);
+  return typeof v === "number" ? v.toFixed(1) : String(v);
+}
+function colorScale() {
+  if (!state.colorBy || state.colorBy === "__color" || !COLORS) return null;
+  var dark = effectiveTheme() === "dark";
+  if (scaleCache && scaleCache.ds === state.dataset && scaleCache.by === state.colorBy && scaleCache.dark === dark) return scaleCache.s;
+  scaleCache = { ds: state.dataset, by: state.colorBy, dark: dark, s: COLORS.scale(state.dataset.map(colorValue), dark) };
+  return scaleCache.s;
 }
 function dataColor(d) {
-  if (d.color) return d.color;
-  if (!d.group) return cssVar("--data");
-  var pal = effectiveTheme() === "dark" ? GROUP_DARK : GROUP_LIGHT;
-  return pal[groupList().indexOf(d.group) % pal.length];
+  var sc = colorScale();
+  if (sc) return sc.colorOf(colorValue(d));
+  if (state.colorBy === "__color" && d.color) return d.color;
+  return cssVar("--data");
 }
 function legendHTML() {
   var h = '<span><span class="sw" style="background:var(--sample)"></span>Sample</span>';
-  var groups = groupList();
-  if (groups.length) groups.forEach(function (g) {
-    var d = state.dataRes.filter(function (x) { return x.group === g; })[0];
-    h += '<span><span class="sw" style="background:' + esc(dataColor(d)) + '"></span>' + esc(g) + '</span>';
-  });
-  else if (state.dataRes.length) h += '<span><span class="sw" style="background:var(--data)"></span>Dataset</span>';
+  if (state.dataRes.length) {
+    var sc = colorScale();
+    if (sc) {
+      h += '<span class="lgtitle">' + esc(colorLabel()) + (sc.type === "num" ? " (equal bands)" : "") + ':</span>';
+      sc.entries.forEach(function (e) { h += '<span><span class="sw" style="background:' + esc(e.color) + '"></span>' + esc(e.label) + '</span>'; });
+    } else if (state.colorBy === "__color") {
+      var seen = {};
+      state.dataRes.forEach(function (d) {
+        var c = dataColor(d); if (seen[c]) return; seen[c] = 1;
+        h += '<span><span class="sw" style="background:' + esc(c) + '"></span>' + esc(d.group || "Dataset") + '</span>';
+      });
+    } else h += '<span><span class="sw" style="background:var(--data)"></span>Dataset</span>';
+  }
   return h + '<span><span class="sw" style="background:var(--ref)"></span>Reference phases</span>';
 }
+function fillColorBy(columns, hasColor, groupKey) {
+  var sel = $("colorBy"), opts = [["", "One colour"]];
+  if (hasColor) opts.push(["__color", "Colour column of the file"]);
+  opts.push(["__mg", "Mg# (molar, Fe\u00b2\u207a)"]);
+  columns.forEach(function (c) { opts.push([c, c]); });
+  sel.innerHTML = opts.map(function (o) { return '<option value="' + esc(o[0]) + '">' + esc(o[1]) + '</option>'; }).join("");
+  state.colorBy = hasColor ? "__color" : groupKey || "";
+  sel.value = state.colorBy;
+  $("colorByRow").classList.toggle("hidden", !state.dataset.length);
+}
+
+// ------------------------------------------------------- linked selection
+/* One highlighted composition across the 3-D view, the projected diagram
+   and the results table: i = index into state.dataRes, -1 = the sample.
+   Hover highlights; a click pins it and opens the inspector. */
+state.hover = null; state.pin = null;
+function hlIndex() { return state.hover !== null ? state.hover : state.pin; }
+function hlRow(i) {
+  if (i === -1) return state.comp ? { label: state.comp.label, comp: state.comp, rep: state.rep, res: state.res, err: state.err, sample: true } : null;
+  return i === null ? null : state.dataRes[i] || null;
+}
+function setHover(i) {
+  if (i === undefined) i = null;
+  if (i === state.hover) return;
+  state.hover = i; applyHL(false);
+}
+function togglePin(i) { state.pin = state.pin === i ? null : i; state.hover = null; applyHL(true); }
+function ring2D() {
+  var old = $("hlring"); if (old) old.remove();
+  var i = hlIndex(), svg = document.querySelector("#svgwrap svg");
+  if (i === null || !svg) return;
+  var pt = svg.querySelector('[data-i="' + i + '"]'); if (!pt) return;
+  var c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+  c.id = "hlring"; c.setAttribute("cx", pt.getAttribute("cx")); c.setAttribute("cy", pt.getAttribute("cy"));
+  c.setAttribute("r", i === -1 ? 11 : 9); c.setAttribute("fill", "none"); c.setAttribute("stroke", cssVar("--ink"));
+  c.setAttribute("stroke-width", "2"); c.setAttribute("pointer-events", "none");
+  svg.appendChild(c);
+}
+function markTable() {
+  var i = hlIndex();
+  document.querySelectorAll("#tabout tr[data-i]").forEach(function (tr) {
+    var on = Number(tr.dataset.i) === i;
+    tr.classList.toggle("hl", on); tr.setAttribute("aria-selected", Number(tr.dataset.i) === state.pin ? "true" : "false");
+  });
+}
+function renderInspector() {
+  var el = $("inspector"), i = state.pin, row = i === null ? null : hlRow(i);
+  if (!row) { el.classList.add("hidden"); el.innerHTML = ""; if (i !== null) state.pin = null; return; }
+  var ox = row.comp.oxides, oxs = OXIDE_FIELDS.filter(function (k) { return ox[k] > 0; })
+    .map(function (k) { return chemHTML(k) + "&nbsp;" + fmt(ox[k], 2); }).join(" &middot; ");
+  var tag = row.sample ? "sample" : dataTag(row), mg = mgNumber(row.comp);
+  var h = '<div class="insp-head"><b>' + esc(row.label) + '</b>' + (tag ? ' <span class="muted">[' + esc(tag) + ']</span>' : "")
+    + '<button class="btn ghost sm" id="inspClose" aria-label="Clear the selection">&times;</button></div>';
+  h += '<div>' + esc(row.rep.ytGroup) + (mg !== "" ? ' &middot; Mg# ' + fmt(mg, 1) : "") + '</div>';
+  if (row.res) {
+    h += '<div>Plot x = ' + fmt(row.res.xy[0], 4) + ', y = ' + fmt(row.res.xy[1], 4) + ' &middot; '
+      + Object.keys(row.res.components).map(function (k) { return chemHTML(k) + " " + fmt(row.res.components[k], 1) + " %"; }).join(", ") + '</div>';
+    (row.res.projectionLine || []).forEach(function (l) { h += '<div class="muted">' + esc(l) + '</div>'; });
+  } else h += '<div class="warn">Not in this projection' + (row.err ? ": " + esc(row.err) : "") + '</div>';
+  h += '<div class="muted insp-ox">' + oxs + ' <span class="muted">(wt %, as used)</span></div>';
+  el.innerHTML = h; el.classList.remove("hidden");
+}
+function applyHL(pinChanged) {
+  ring2D(); markTable(); draw3D();
+  if (pinChanged) renderInspector();
+}
+$("inspector").addEventListener("click", function (e) { if (e.target.closest("#inspClose")) togglePin(state.pin); });
+document.addEventListener("keydown", function (e) {
+  if (e.key === "Escape" && state.pin !== null && !document.querySelector("dialog[open]")) togglePin(state.pin);
+});
+(function () {
+  var wrap = $("svgwrap"), tab = $("tabout");
+  function idx(t) { var el = t.closest && t.closest("[data-i]"); return el ? Number(el.dataset.i) : null; }
+  wrap.addEventListener("mouseover", function (e) { setHover(idx(e.target)); });
+  wrap.addEventListener("mouseleave", function () { setHover(null); });
+  wrap.addEventListener("click", function (e) { var i = idx(e.target); if (i !== null) togglePin(i); });
+  tab.addEventListener("mouseover", function (e) { setHover(idx(e.target)); });
+  tab.addEventListener("mouseleave", function () { setHover(null); });
+  tab.addEventListener("click", function (e) { var i = idx(e.target); if (i !== null) togglePin(i); });
+  tab.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    var i = idx(e.target); if (i === null) return;
+    e.preventDefault(); togglePin(i);
+  });
+})();
 
 // -------------------------------------------------------------------- 2-D
 var SVG_W = 640, SVG_H = 650, PAD = 74, TOP = 96;
@@ -709,14 +869,15 @@ function draw2D() {
   });
 
   var showDataLabels = $("showDataLabels").checked;
-  state.dataRes.forEach(function (d) {
+  state.dataRes.forEach(function (d, di) {
     if (!d.res) return;
     var p = binary ? P(d.res.xy[0], 0) : P(d.res.xy[0], d.res.xy[1]);
     if (!inView(p)) { offDiagram.push(d.label); return; }
     var col = dataColor(d);
     markers.push({ x: p[0], y: p[1], r: 4.5 });
-    s.push('<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="4.5" fill="' + esc(col)
-      + '" fill-opacity="0.85" stroke="' + panel + '" stroke-width="0.8"><title>' + esc(d.label + (d.group ? " [" + d.group + "]" : "") + ": "
+    var tag = dataTag(d);
+    s.push('<circle data-i="' + di + '" cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="4.5" fill="' + esc(col)
+      + '" fill-opacity="0.85" stroke="' + panel + '" stroke-width="0.8"><title>' + esc(d.label + (tag ? " [" + tag + "]" : "") + ": "
       + Object.keys(d.res.components).map(function (k) { return k + " " + d.res.components[k].toFixed(1); }).join(", ")) + '</title></circle>');
     if (showDataLabels) items.push({ x: p[0], y: p[1], text: shortLabel(d.label), size: 10, r: 4.5, priority: 2, fill: col });
     else reserved.push({ x0: p[0] - 5.5, y0: p[1] - 5.5, x1: p[0] + 5.5, y1: p[1] + 5.5 });
@@ -777,7 +938,7 @@ function draw2D() {
     var sp = binary ? P(state.res.xy[0], 0) : P(state.res.xy[0], state.res.xy[1]);
     if (inView(sp)) {
       markers.push({ x: sp[0], y: sp[1], r: 7 });
-      s.push('<circle cx="' + sp[0].toFixed(1) + '" cy="' + sp[1].toFixed(1) + '" r="6.5" fill="' + cSample
+      s.push('<circle data-i="-1" cx="' + sp[0].toFixed(1) + '" cy="' + sp[1].toFixed(1) + '" r="6.5" fill="' + cSample
         + '" stroke="' + panel + '" stroke-width="2.2"><title>' + esc(state.comp.label) + '</title></circle>');
       items.push({ x: sp[0], y: sp[1], text: state.comp.label, size: 12.5, r: 7, priority: 10, required: true, fill: cSample, weight: 600 });
     } else offDiagram.unshift(state.comp.label + " (sample)");
@@ -808,11 +969,13 @@ function draw2D() {
   });
   s.push('</svg>');
   wrap.innerHTML = s.join("");
+  ring2D();
   $("legend2d").innerHTML = legendHTML() + liqLegend()
     + (state.curves && state.curves.match.length ? '<span><span class="sw" style="background:var(--ink);opacity:.75"></span>O&rsquo;Hara (1968) boundaries, ' + esc(curvePressures().join(", ")) + '</span>' : "");
 
   var cap = (spec.source ? spec.source + ". " : "") + "Grey points are the reference phases of the system in this projection (hover for names)."
-    + (binary ? "" : " Each edge is graduated in per cent of the vertex it runs towards.");
+    + (binary ? "" : " Each edge is graduated in per cent of the vertex it runs towards.")
+    + (state.dataRes.length ? " Click a point to inspect it; it is highlighted in every view." : "");
   if (state.mc && state.mc.pts) cap += " Small dots: " + state.mc.n + " Monte Carlo draws with each oxide varied by " + (state.mc.sig * 100).toFixed(1)
     + " % (1σ, relative)" + (binary ? "." : "; dashed ellipse: 95 % confidence region.");
   if (state.fx && state.fx.length) {
@@ -847,6 +1010,7 @@ function shortLabel(l) { l = String(l); return l.length > 22 ? l.slice(0, 21) + 
 // -------------------------------------------------------------------- 3-D
 var cv = $("cv"), ctx = cv.getContext("2d");
 var DEFAULT_ROT = { x: -0.45, y: 0.7 }, CENTRE = [0.5, 0.29, 0.2], EYE = 3.2;
+state.zoom = 1;
 var hits3d = [];
 function resize() {
   var r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
@@ -861,7 +1025,7 @@ function rot(p) {
   return [x1, y * cx - z1 * sx, y * sx + z1 * cx];
 }
 function proj3(p) {
-  var r = rot(p), w = cv.clientWidth, h = cv.clientHeight, sc = Math.min(w, h) * 0.62, d = EYE / (EYE - r[2]);
+  var r = rot(p), w = cv.clientWidth, h = cv.clientHeight, sc = Math.min(w, h) * 0.62 * state.zoom, d = EYE / (EYE - r[2]);
   return [w / 2 + r[0] * sc * d, h / 2 - r[1] * sc * d];
 }
 function rgba(triplet, a) { return "rgba(" + triplet + "," + a + ")"; }
@@ -947,11 +1111,13 @@ function draw3D() {
     });
   });
   var cSample = cssVar("--sample");
-  state.dataRes.forEach(function (d) {
+  var hl = hlIndex(), ringAt = null;
+  state.dataRes.forEach(function (d, di) {
     var xyz = space === "cmas" ? d.rep.xyzCmas : d.rep.xyzBasalt; if (!xyz) return;
-    var p = proj3(xyz); ctx.fillStyle = dataColor(d); ctx.globalAlpha = 0.88;
+    var p = proj3(xyz), tag = dataTag(d); ctx.fillStyle = dataColor(d); ctx.globalAlpha = 0.88;
     ctx.beginPath(); ctx.arc(p[0], p[1], 4, 0, 6.3); ctx.fill(); ctx.globalAlpha = 1;
-    hits3d.push({ x: p[0], y: p[1], text: d.label + (d.group ? " [" + d.group + "]" : "") });
+    hits3d.push({ x: p[0], y: p[1], i: di, text: d.label + (tag ? " [" + tag + "]" : "") });
+    if (di === hl) ringAt = [p, 9];
   });
   if (state.rep) {
     var sx = space === "cmas" ? state.rep.xyzCmas : state.rep.xyzBasalt;
@@ -990,35 +1156,64 @@ function draw3D() {
       ctx.beginPath(); ctx.arc(sp[0], sp[1], 6, 0, 6.3); ctx.fill(); ctx.stroke();
       ctx.fillStyle = ink; ctx.font = "600 12px Segoe UI, sans-serif";
       ctx.fillText(state.comp.label, sp[0] + 9, sp[1] - 8);
-      hits3d.push({ x: sp[0], y: sp[1], text: state.comp.label + " (sample)" });
+      hits3d.push({ x: sp[0], y: sp[1], i: -1, text: state.comp.label + " (sample)" });
+      if (hl === -1) ringAt = [sp, 11];
     }
+  }
+  if (ringAt) {
+    ctx.strokeStyle = ink; ctx.lineWidth = 2; ctx.setLineDash([]);
+    ctx.beginPath(); ctx.arc(ringAt[0][0], ringAt[0][1], ringAt[1], 0, 6.3); ctx.stroke();
   }
   $("cap3d").textContent = (space === "cmas"
     ? "CMAS tetrahedron C-M-A-S with the critical plane of silica undersaturation (Di-Ol-An) and the plane of silica saturation (Di-Hy-An)."
     : "Yoder & Tilley basalt tetrahedron Di-Ol-Ne-Qz with the critical plane of silica undersaturation (Cpx-Ol-Pl) and the plane of silica saturation (Cpx-Opx-Pl).")
-    + " Hidden edges are dashed. Drag to rotate; hover a point for its name.";
+    + " Hidden edges are dashed. Drag or use the arrow keys to rotate, + and − to zoom, R to reset; hover a point for its name, click it to inspect.";
   $("legend3d").innerHTML =
     '<span><span class="sw" style="background:' + rgba(planeCols[0], 0.7) + '"></span>Critical plane of undersaturation</span>'
     + '<span><span class="sw" style="background:' + rgba(planeCols[1], 0.7) + '"></span>Plane of silica saturation</span>' + legendHTML() + liqLegend();
   if (state.spec) $("viewProjKey").textContent = state.spec.points[0];
 }
-var drag = null;
-cv.addEventListener("pointerdown", function (e) { drag = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); $("tip3d").classList.add("hidden"); });
+var drag = null, moved = 0;
+function hit3d(e) {
+  var r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, best = null, bd = 64;
+  hits3d.forEach(function (h) { var d = (h.x - x) * (h.x - x) + (h.y - y) * (h.y - y); if (d < bd) { bd = d; best = h; } });
+  return best;
+}
+cv.addEventListener("pointerdown", function (e) { drag = [e.clientX, e.clientY]; moved = 0; cv.setPointerCapture(e.pointerId); $("tip3d").classList.add("hidden"); });
 cv.addEventListener("pointermove", function (e) {
   if (drag) {
+    moved += Math.abs(e.clientX - drag[0]) + Math.abs(e.clientY - drag[1]);
     state.rotY += (e.clientX - drag[0]) * 0.01; state.rotX += (e.clientY - drag[1]) * 0.01;
     drag = [e.clientX, e.clientY]; draw3D(); return;
   }
-  var r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, best = null, bd = 64;
-  hits3d.forEach(function (h) { var d = (h.x - x) * (h.x - x) + (h.y - y) * (h.y - y); if (d < bd) { bd = d; best = h; } });
-  var tip = $("tip3d");
+  var best = hit3d(e), tip = $("tip3d");
+  setHover(best && best.i !== undefined ? best.i : null);
   if (!best) { tip.classList.add("hidden"); return; }
   tip.textContent = best.text; tip.style.left = best.x + "px"; tip.style.top = best.y + "px"; tip.classList.remove("hidden");
 });
-function endDrag() { drag = null; }
+function endDrag(e) {
+  // a press that did not rotate the view is a click: pin the point under it
+  if (drag && e && e.type === "pointerup" && moved < 4) { var best = hit3d(e); if (best && best.i !== undefined) togglePin(best.i); }
+  drag = null;
+}
 cv.addEventListener("pointerup", endDrag);
 cv.addEventListener("pointercancel", endDrag);
-cv.addEventListener("pointerleave", function () { $("tip3d").classList.add("hidden"); });
+cv.addEventListener("pointerleave", function () { $("tip3d").classList.add("hidden"); setHover(null); });
+/* keyboard: arrows rotate, + and - zoom, R or 0 resets, V views from the projection phase */
+function zoom3d(f) { state.zoom = Math.min(3, Math.max(0.5, state.zoom * f)); draw3D(); }
+cv.addEventListener("keydown", function (e) {
+  var k = e.key, step = e.shiftKey ? 0.25 : 0.08;
+  if (k === "ArrowLeft") state.rotY -= step; else if (k === "ArrowRight") state.rotY += step;
+  else if (k === "ArrowUp") state.rotX -= step; else if (k === "ArrowDown") state.rotX += step;
+  else if (k === "+" || k === "=") { e.preventDefault(); zoom3d(1.15); return; }
+  else if (k === "-" || k === "_") { e.preventDefault(); zoom3d(1 / 1.15); return; }
+  else if (k === "r" || k === "R" || k === "0") { e.preventDefault(); $("viewReset").click(); return; }
+  else if (k === "v" || k === "V") { e.preventDefault(); viewFromProjection(); return; }
+  else return;
+  e.preventDefault(); $("spin").checked = false; draw3D();
+});
+$("zoomIn").addEventListener("click", function () { zoom3d(1.15); });
+$("zoomOut").addEventListener("click", function () { zoom3d(1 / 1.15); });
 /* turn the tetrahedron so the line from the projection phase to the centre
  * of the target plane points straight into the screen */
 function viewFromProjection() {
@@ -1034,7 +1229,7 @@ function viewFromProjection() {
   $("spin").checked = false; draw3D();
 }
 $("viewProj").addEventListener("click", viewFromProjection);
-$("viewReset").addEventListener("click", function () { state.rotX = DEFAULT_ROT.x; state.rotY = DEFAULT_ROT.y; draw3D(); });
+$("viewReset").addEventListener("click", function () { state.rotX = DEFAULT_ROT.x; state.rotY = DEFAULT_ROT.y; state.zoom = 1; draw3D(); });
 var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 if (reduceMotion) $("spin").disabled = true;
 setInterval(function () {
@@ -1059,13 +1254,18 @@ function loadRecords(records, name) {
         feRatio: o.feRatio !== undefined ? o.feRatio : opts.feRatio,
         plagMode: o.plagMode || opts.plagMode, vertexWeights: o.vertexWeights || opts.vertexWeights,
         lenient: $("csvLenient").checked });
-      state.dataset.push({ label: label, comp: c, rep: O.report(c), group: rec.group || "", color: rec.color || "" });
+      state.dataset.push({ label: label, comp: c, rep: O.report(c), group: rec.group || "", color: rec.color || "",
+                           meta: rec.meta || rec.oxides || {} });
     } catch (e) {
       if (e.name !== "InputError") throw e;
       skipped.push((rec.line ? "line " + rec.line : label) + ": " + e.message);
     }
   });
   state.datasetName = name;
+  state.pin = null; state.hover = null;
+  var cols = records.columns || records.reduce(function (acc, r) {
+    Object.keys(r.oxides || {}).forEach(function (k) { if (acc.indexOf(k) < 0) acc.push(k); }); return acc; }, []);
+  fillColorBy(cols, !!records.hasColor, records.groupKey || "");
   $("csvReport").innerHTML = esc(name) + ": " + state.dataset.length + " plotted"
     + (skipped.length ? ', <span class="warn">' + skipped.length + " skipped</span><ul>"
       + skipped.slice(0, 8).map(function (s) { return "<li>" + esc(s) + "</li>"; }).join("")
@@ -1092,7 +1292,7 @@ function recordsFromCSV(text) {
     throw new Error("unrecognised column" + (bad.length > 1 ? "s " : " ") + bad.map(function (b) {
       return "'" + b[0] + "'" + (b[1] ? " (did you mean " + b[1] + "?)" : ""); }).join(", ")
       + ". Rename the column" + (bad.length > 1 ? "s" : "") + ", or tick “lenient import” to ignore them.");
-  return parsed.records.map(function (r) {
+  var out = parsed.records.map(function (r) {
     var ox = {}, opts = {}, err = null;
     use.forEach(function (h) { if (r[h] !== undefined && String(r[h]).trim() !== "") ox[h] = r[h]; });
     if (feKey && String(r[feKey]).trim() !== "") {
@@ -1102,12 +1302,19 @@ function recordsFromCSV(text) {
     if (plagKey && String(r[plagKey]).trim() !== "") opts.plagMode = String(r[plagKey]).trim();
     if (vwKey && String(r[vwKey]).trim() !== "") opts.vertexWeights = String(r[vwKey]).trim();
     var color = colorKey ? String(r[colorKey]).trim() : "";
-    var rec = { label: labelKey ? r[labelKey] : null, oxides: ox, line: r.__line, opts: opts,
+    var rec = { label: labelKey ? r[labelKey] : null, oxides: ox, line: r.__line, opts: opts, meta: r,
                 group: groupKey ? String(r[groupKey]).trim() : "", color: COLOR_RE.test(color) ? color : "" };
     if (r.__extra) rec.error = r.__extra + " more field(s) than the header (unquoted comma?)";
     else if (err) rec.error = err;
     return rec;
   });
+  // every column can colour the points, except the label and the colour itself
+  out.columns = parsed.header.filter(function (h) { return h !== labelKey && h !== colorKey; });
+  out.hasColor = !!colorKey;
+  // default colouring: the group column, else the first suite-like column
+  out.groupKey = groupKey || col(["suite", "series", "unit", "formation", "rock type", "rock", "lithology", "type",
+                                  "locality", "location", "region", "province", "volcano", "site"]) || "";
+  return out;
 }
 function importText(text, name) {
   try { loadRecords(recordsFromCSV(text), name); }
@@ -1138,7 +1345,11 @@ $("csvFile").addEventListener("change", function () { importFile(this.files && t
     importFile(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]);
   });
 })();
-$("dropcsv").addEventListener("click", function () { state.dataset = []; $("csvReport").textContent = ""; runProjection(); });
+$("dropcsv").addEventListener("click", function () {
+  state.dataset = []; state.pin = null; state.hover = null; $("csvReport").textContent = "";
+  $("colorByRow").classList.add("hidden"); runProjection(); renderInspector();
+});
+$("colorBy").addEventListener("change", function () { state.colorBy = this.value; renderAll(); });
 $("loadYT").addEventListener("click", function () {
   loadRecords(DATA.yoder_tilley_1962.rows.map(function (r) { return { label: r.label, oxides: r.oxides }; }),
               "Yoder & Tilley (1962) Table 2");
@@ -1495,7 +1706,7 @@ document.querySelectorAll("[data-doc]").forEach(function (b) { b.addEventListene
 var TODAY = new Date().toISOString().slice(0, 10);
 // keep TOOL_VERSION equal to pyproject.toml (tools/build_definitions.py checks it);
 // TOOL_DOI is the Zenodo concept DOI, which resolves to the latest version
-var TOOL_VERSION = "0.9.4", TOOL_DOI = "10.5281/zenodo.24820778";
+var TOOL_VERSION = "0.10.0", TOOL_DOI = "10.5281/zenodo.24820778";
 var TOOL_CITE = "Tiwari, K. (2026). TetraScope: O'Hara projection workbench (version " + TOOL_VERSION + ") [Software]. Zenodo. https://doi.org/" + TOOL_DOI;
 /* Version badge and What's new (release notes bundled by tools/build_definitions.py) */
 (function () {
@@ -1685,8 +1896,9 @@ function exportFigure(o) {
   root.setAttribute("data-theme", "light");
   try {
     draw2D();
-    if (o.legend) Array.prototype.forEach.call($("legend2d").querySelectorAll(".sw"), function (sw) {
-      legend.push({ c: getComputedStyle(sw).backgroundColor, t: sw.parentNode.textContent.trim() });
+    if (o.legend) Array.prototype.forEach.call($("legend2d").querySelectorAll(".sw, .lgtitle"), function (sw) {
+      if (sw.classList.contains("lgtitle")) legend.push({ c: null, t: sw.textContent.trim() });
+      else legend.push({ c: getComputedStyle(sw).backgroundColor, t: sw.parentNode.textContent.trim() });
     });
     var svg = document.querySelector("#svgwrap svg");
     svg = svg ? svg.cloneNode(true) : null;
@@ -1697,6 +1909,7 @@ function exportFigure(o) {
   if (!svg) return null;
   var vb = svg.viewBox.baseVal, w = vb.width, h = vb.height;
   if (!o.labels) Array.prototype.forEach.call(svg.querySelectorAll(".plabel"), function (g) { g.remove(); });
+  var ring = svg.querySelector("#hlring"); if (ring) ring.remove();     // the on-screen selection is not part of a figure
   var bg = svg.querySelector("rect.bg");
   if (bg) { if (o.bg === "transparent") bg.remove(); else bg.setAttribute("fill", "#ffffff"); }
   if (legend.length) {
@@ -1709,8 +1922,9 @@ function exportFigure(o) {
       r.setAttribute("x", x); r.setAttribute("y", y + 4); r.setAttribute("width", 10); r.setAttribute("height", 10);
       r.setAttribute("rx", 2); r.setAttribute("fill", it.c);
       var t = document.createElementNS(NS, "text");
-      t.setAttribute("x", x + 15); t.setAttribute("y", y + 13); t.textContent = it.t;
-      g.appendChild(r); g.appendChild(t);
+      t.setAttribute("x", it.c ? x + 15 : x); t.setAttribute("y", y + 13); t.textContent = it.t;
+      if (it.c) g.appendChild(r); else t.setAttribute("font-weight", "600");
+      g.appendChild(t);
     });
     svg.appendChild(g);
     h = y0 + Math.ceil(legend.length / per) * rowH + 6;
@@ -1722,29 +1936,7 @@ function exportFigure(o) {
   else { svg.setAttribute("width", w); svg.setAttribute("height", h); }
   return { svg: new XMLSerializer().serializeToString(svg), w: w, h: h, mm: mm };
 }
-/* PNG files carry their resolution in a pHYs chunk (pixels per metre);
-   without it Word and journals assume 72 or 96 dpi. */
-var CRC_TABLE = (function () {
-  var t = [];
-  for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
-  return t;
-})();
-function crc32(bytes) {
-  var c = 0xffffffff;
-  for (var i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-}
-function pngWithDpi(buf, dpi) {
-  var src = new Uint8Array(buf), ppm = Math.round(dpi / 0.0254);
-  var chunk = new Uint8Array(21), dv = new DataView(chunk.buffer);
-  dv.setUint32(0, 9); chunk.set([0x70, 0x48, 0x59, 0x73], 4);      // length 9, "pHYs"
-  dv.setUint32(8, ppm); dv.setUint32(12, ppm); chunk[16] = 1;      // x, y, unit = metre
-  dv.setUint32(17, crc32(chunk.subarray(4, 17)));
-  var at = 8 + 25;                                                   // signature + IHDR chunk
-  var out = new Uint8Array(src.length + 21);
-  out.set(src.subarray(0, at)); out.set(chunk, at); out.set(src.subarray(at), at + 21);
-  return out;
-}
+var pngWithDpi = window.OharaPNG.withDpi;
 function figureName(ext) {
   var o = exportOptions();
   return "ohara_projection" + (o.width === "screen" ? "" : "_" + o.width + "mm") + (ext === "png" ? "_" + o.dpi + "dpi" : "") + "." + ext;

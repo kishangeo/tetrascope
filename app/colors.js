@@ -1,0 +1,67 @@
+/* TetraScope - colour scales for dataset points.
+ * Author: Kishan Tiwari
+ *
+ * scale(values, dark) -> {type, entries: [{label, color}], colorOf(value)}
+ *   text values    -> "cat": up to 12 colours in order of first appearance,
+ *                     the rest share a grey "other" entry
+ *   numeric values -> "num": 6 equal-width bands between min and max
+ *   empty values   -> a grey "no value" entry in both cases
+ * Bands rather than a continuous ramp keep the legend a list of swatches,
+ * identical on screen and in exported figures. No DOM access: testable in Node. */
+(function (root) {
+  "use strict";
+  var CAT_LIGHT = ["#1f5fbf", "#0f8a6c", "#8e44ad", "#b8860b", "#c0392b", "#2c7fb8",
+                   "#5b7f1d", "#d35400", "#7f3c8d", "#11a579", "#e73f74", "#3969ac"];
+  var CAT_DARK = ["#6ea8ff", "#45d1a5", "#c493e6", "#f0c45a", "#ff8a7a", "#7cc4f0",
+                  "#a7d46b", "#ffa45c", "#d39ce0", "#4fd8b0", "#ff86ad", "#8fb3f0"];
+  // perceptually ordered (viridis-like), dark enough on white / light enough on black
+  var SEQ_LIGHT = ["#2c115f", "#3e4a89", "#26828e", "#35a56b", "#7fa82b", "#c98f06"];
+  var SEQ_DARK = ["#9d8cf5", "#6aa8e0", "#3fc1c0", "#5fd38d", "#b7dd55", "#fde725"];
+  var GREY_LIGHT = "#9aa3ad", GREY_DARK = "#6b7480";
+  var MAX_CAT = 12, BANDS = 6;
+  var NUM_RE = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
+
+  function blank(v) { return v === null || v === undefined || String(v).trim() === ""; }
+  function isNum(v) { return typeof v === "number" ? isFinite(v) : NUM_RE.test(String(v).trim()); }
+  function short(x, span) {                  // enough digits to tell neighbouring bands apart
+    var d = span > 0 ? Math.max(0, Math.min(4, 1 - Math.floor(Math.log10(span / BANDS)))) : 2;
+    return x.toFixed(d);
+  }
+
+  function scale(values, dark) {
+    var grey = dark ? GREY_DARK : GREY_LIGHT, present = values.filter(function (v) { return !blank(v); });
+    var anyBlank = present.length < values.length;
+    var numeric = present.length > 0 && present.every(isNum);
+    var entries = [], colorOf;
+    if (numeric) {
+      var nums = present.map(Number), lo = Math.min.apply(null, nums), hi = Math.max.apply(null, nums);
+      var seq = dark ? SEQ_DARK : SEQ_LIGHT, span = hi - lo;
+      if (span === 0) entries.push({ label: short(lo, 0), color: seq[2] });
+      else for (var b = 0; b < BANDS; b++)
+        entries.push({ label: short(lo + span * b / BANDS, span) + "–" + short(lo + span * (b + 1) / BANDS, span), color: seq[b] });
+      colorOf = function (v) {
+        if (blank(v) || !isNum(v)) return grey;
+        if (span === 0) return seq[2];
+        return seq[Math.min(BANDS - 1, Math.max(0, Math.floor((Number(v) - lo) / span * BANDS)))];
+      };
+      if (anyBlank) entries.push({ label: "no value", color: grey });
+      return { type: "num", min: lo, max: hi, entries: entries, colorOf: colorOf };
+    }
+    var pal = dark ? CAT_DARK : CAT_LIGHT, order = [], index = {};
+    present.forEach(function (v) { var k = String(v).trim(); if (!(k in index)) { index[k] = order.length; order.push(k); } });
+    var keep = order.length > MAX_CAT ? MAX_CAT - 1 : order.length;
+    order.slice(0, keep).forEach(function (k, i) { entries.push({ label: k, color: pal[i] }); });
+    if (order.length > keep) entries.push({ label: "other (" + (order.length - keep) + ")" + (anyBlank ? " or no value" : ""), color: grey });
+    if (anyBlank && !(order.length > keep)) entries.push({ label: "no value", color: grey });
+    colorOf = function (v) {
+      if (blank(v)) return grey;
+      var i = index[String(v).trim()];
+      return i !== undefined && i < keep ? pal[i] : grey;
+    };
+    return { type: "cat", entries: entries, colorOf: colorOf };
+  }
+
+  var api = { scale: scale, MAX_CAT: MAX_CAT, BANDS: BANDS };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  else root.OharaColors = api;
+})(this);

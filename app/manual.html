@@ -431,9 +431,22 @@ collection, offline use) are tested in Chromium.</p>
       template</i>). One analysis per row, header row of oxide names in wt%; a <code>label</code> column names the points;
       descriptive columns (rock, locality, notes, total &hellip;) are ignored; give either FeO + Fe<sub>2</sub>O<sub>3</sub> or total iron
       as <code>FeOT</code>; blank = not analysed. Lines starting with <code>#</code> at the top are comments. Optional columns
-      <code>fe_ratio</code>, <code>plag_mode</code> and <code>vertex_weights</code> set those options row by row, and a <code>group</code>
-      column colours the points by group (a <code>color</code> column can set the colour). Quoted fields and semicolon- or
+      <code>fe_ratio</code>, <code>plag_mode</code> and <code>vertex_weights</code> set those options row by row. Quoted fields and semicolon- or
       tab-separated files work. Rows that fail are listed with their line numbers; the rest are plotted.</li>
+  <li><b>Colour points by</b> (Batch CSV) picks the column that colours the dataset points in the 3-D view, the projected
+      diagram, the results table and exported figures. Text columns such as <code>group</code>, <code>suite</code>,
+      <code>series</code>, <code>formation</code> or <code>locality</code> get one colour per value (up to 12; the rest share a
+      grey &ldquo;other&rdquo;); numeric columns, any oxide and Mg# (molar Mg/(Mg + Fe<sup>2+</sup>) after the iron split)
+      are divided into six equal-width bands. Blank cells are grey. A <code>color</code> column sets the colours directly.
+      By default the points are coloured by <code>group</code>, or else by the first suite-like column.</li>
+  <li><b>Linked selection</b>: hovering a point in the 3-D view or the projected diagram, or a row of the results table,
+      highlights the same composition in all three. Clicking it (or Enter on a table row) pins it and opens an inspector
+      with its oxides, Mg#, Yoder &amp; Tilley group, projected position and the coefficient of the projection phase;
+      &times; or Esc clears it. The highlight ring is never part of an exported figure.</li>
+  <li><b>3-D view by keyboard</b>: click or Tab to the tetrahedron, then use the arrow keys to rotate (Shift for larger
+      steps), + and &minus; to zoom, R to reset and V to look from the projection phase. The &minus; and + buttons zoom too.</li>
+  <li><b>Explanations</b>: dotted-underlined terms (condition number, coefficient) show their explanation on hover,
+      keyboard focus or a tap; Esc or a tap elsewhere closes it.</li>
   <li><b>Built-in data</b>: Yoder &amp; Tilley's Table 2 and a set of reference compositions and end members.</li>
   <li><b>My collection</b> keeps compositions in this browser; export it as CSV. Where the site offers it, <b>Sign in</b>
       with a Google account keeps the collection in your account as well, so it follows you to other browsers (and to

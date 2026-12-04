@@ -344,6 +344,70 @@ async function projected(page) {
     assert(await page.getAttribute('[data-tab="t3d"]', "aria-selected") === "true", "Home did not select the first tab");
   });
 
+  await test("batch colouring by suite and Mg#; selection linked across 3-D, diagram, table and inspector", async (page) => {
+    await ready(page);
+    await page.click('[data-mode="dataset"]');
+    await page.click("#pasteBox summary");
+    await page.fill("#csv", "label,suite,SiO2,Al2O3,FeO,MgO,CaO,Na2O\nA1,Kilauea,49.5,13.5,11,9,10.5,2.3\n" +
+      "A2,Kilauea,50.2,13.9,10.8,8,10.9,2.4\nB1,Etna,47.8,16.5,9.7,6,10.4,3.6\nB2,Etna,48.5,17,9.2,5,10,3.9\nC1,,50,14,10,7,11,2.5");
+    await page.click("#loadcsv");
+    await page.waitForFunction(() => /5 plotted/.test(document.getElementById("csvReport").textContent));
+    assert(await page.inputValue("#colorBy") === "suite", "suite column not the default colouring");
+    await page.click('[data-tab="t2d"]');
+    const leg = await page.textContent("#legend2d");
+    assert(/suite:/.test(leg) && /Kilauea/.test(leg) && /Etna/.test(leg) && /no value/.test(leg), "suite legend: " + leg);
+    const fills = await page.$$eval("#svgwrap circle[data-i]", (els) => els.filter((e) => e.dataset.i !== "-1").map((e) => e.getAttribute("fill")));
+    assert(fills[0] === fills[1] && fills[2] === fills[3] && fills[0] !== fills[2] && fills[4] !== fills[0], "suite colours: " + fills);
+    await page.selectOption("#colorBy", "__mg");
+    assert(/Mg# \(equal bands\):/.test(await page.textContent("#legend2d")), "Mg# legend missing");
+    // export: legend heading kept as text, no selection ring
+    // click a point: ring in the diagram, row selected in the table, inspector open
+    await page.click('#svgwrap circle[data-i="2"]');
+    assert(await page.locator("#hlring").count() === 1, "no highlight ring");
+    assert(/^B1/.test(await page.textContent("#inspector")), "inspector: " + await page.textContent("#inspector"));
+    assert(/Plot x = /.test(await page.textContent("#inspector")), "inspector lacks the position");
+    await page.click('[data-tab="ttab"]');
+    assert(await page.getAttribute('#tabout tr[data-i="2"]', "aria-selected") === "true", "table row not selected");
+    const dl = page.waitForEvent("download");
+    await page.click('[data-tab="t2d"]');
+    await page.click("#dlsvg");
+    const svg = require("fs").readFileSync(await (await dl).path(), "utf8");
+    assert(!/hlring/.test(svg) && /Mg# \(equal bands\):/.test(svg), "export: ring present or legend heading missing");
+    // hovering a table row moves the ring; Esc clears the pin
+    await page.click('[data-tab="ttab"]');
+    await page.hover('#tabout tr[data-i="0"]');
+    assert(await page.evaluate(() => document.querySelector('#tabout tr[data-i="0"]').classList.contains("hl")), "hover not highlighted");
+    await page.keyboard.press("Escape");
+    assert(await page.locator("#inspector").isHidden(), "Esc did not clear the selection");
+    // keyboard on a table row pins it
+    await page.focus('#tabout tr[data-i="1"]');
+    await page.keyboard.press("Enter");
+    assert(/^A2/.test(await page.textContent("#inspector")), "Enter on a row did not select it");
+  });
+
+  await test("3-D view by keyboard, zoom buttons, and help bubbles on focus", async (page) => {
+    await ready(page);
+    const snap = () => page.evaluate(() => document.getElementById("cv").toDataURL());
+    const before = await snap();
+    await page.focus("#cv");
+    await page.keyboard.press("ArrowLeft");
+    const rotated = await snap();
+    assert(rotated !== before, "arrow key did not rotate");
+    await page.keyboard.press("+");
+    assert(await snap() !== rotated, "+ did not zoom");
+    await page.keyboard.press("r");
+    assert(await snap() === before, "R did not reset rotation and zoom");
+    await page.click("#zoomIn");
+    assert(await snap() !== before, "zoom button did nothing");
+    // help label: keyboard focus shows the explanation, Escape hides it
+    await page.focus("#projout .helptip");
+    assert(await page.locator("#helpbubble").isVisible(), "help bubble not shown on focus");
+    assert(/amplified/.test(await page.textContent("#helpbubble")), "help text wrong");
+    assert(await page.getAttribute("#projout .helptip", "aria-describedby") === "helpbubble", "not linked to the bubble");
+    await page.keyboard.press("Escape");
+    assert(await page.locator("#helpbubble").isHidden(), "Escape did not hide the bubble");
+  });
+
   await test("overlays: uncertainty cloud, fractionation arrows and fO2-derived iron ratio", async (page) => {
     await ready(page);
     await page.click("#mcOn");

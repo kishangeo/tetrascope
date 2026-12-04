@@ -790,7 +790,24 @@
   "vertex_weights",
   "color",
   "colour",
-  "symbol"
+  "symbol",
+  "suite",
+  "series",
+  "unit",
+  "formation",
+  "member",
+  "lithology",
+  "region",
+  "province",
+  "volcano",
+  "site",
+  "age",
+  "period",
+  "category",
+  "class",
+  "mg#",
+  "mg_number",
+  "phase"
  ],
  "_metadata_columns": "CSV columns (case-insensitive) that describe a sample rather than hold an oxide; loaders skip them without complaint. The first of label/sample/sample name/name/id/no is used as the sample label."
 }
