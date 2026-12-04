@@ -17,14 +17,14 @@ authors:
     website: https://kishangeo.github.io/
 version: 0.4.0
 date-released: 2026-12-04
-doi: 10.5281/zenodo.22930791
+doi: 10.5281/zenodo.24820778
 identifiers:
   - type: doi
-    value: 10.5281/zenodo.22930791
+    value: 10.5281/zenodo.24820778
     description: All versions (resolves to the latest release)
   - type: doi
-    value: 10.5281/zenodo.22930792
-    description: Version 0.3.0
+    value: 10.5281/zenodo.24823051
+    description: Version 0.4.0
 repository-code: https://github.com/kishangeo/tetrascope
 url: https://tetrascope.vercel.app/app/
 license: MIT
