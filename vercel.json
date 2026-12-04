@@ -5,7 +5,7 @@
   "buildCommand": "",
   "outputDirectory": ".",
   "cleanUrls": false,
-  "trailingSlash": false,
+  "trailingSlash": true,
   "redirects": [
     { "source": "/", "destination": "/app/", "permanent": false }
   ],
