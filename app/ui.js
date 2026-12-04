@@ -508,12 +508,12 @@ function renderProj() {
     h += '<tr><td>' + chemHTML(k) + '</td><td class="n">' + fmt(r.components[k], 3) + '</td><td class="n">' + fmt(r.formulaUnits[k], 4) + '</td></tr>';
   });
   h += '</table><div class="sub">Plot x = ' + fmt(r.xy[0], 4) + ', y = ' + fmt(r.xy[1], 4)
-    + ' (unit-side ' + (r.diagram === "ternary" ? "triangle" : "join") + ') &middot; <span class="tip" tabindex="0" title="'
+    + ' (unit-side ' + (r.diagram === "ternary" ? "triangle" : "join") + ') &middot; <span class="helptip" tabindex="0" title="'
     + esc("How strongly errors in the analysis are amplified by solving for the projection. Near 1-10: well conditioned. Above "
       + O.COND_WARN + ": the projection points and plane are nearly dependent and the result is flagged as unreliable.")
     + '">condition number</span> ' + fmt(r.conditionNumber, 1) + '</div>';
   r.projectionLine.forEach(function (l) {
-    h += '<div class="sub tip" tabindex="0" style="margin-top:2px" title="' + esc("Amount of the projection phase (formula units per 100 g)"
+    h += '<div class="sub helptip" tabindex="0" style="margin-top:2px" title="' + esc("Amount of the projection phase (formula units per 100 g)"
       + " added to or subtracted from the sample to reach the plane. Negative: the phase is added, i.e. the sample lies on the far side of the plane"
       + " from that phase. Its size says how far the sample is from the plane, not how good the result is.") + '">' + esc(l) + '</div>';
   });
@@ -1493,7 +1493,7 @@ document.querySelectorAll("[data-doc]").forEach(function (b) { b.addEventListene
 var TODAY = new Date().toISOString().slice(0, 10);
 // keep TOOL_VERSION equal to pyproject.toml (tools/build_definitions.py checks it);
 // TOOL_DOI is the Zenodo concept DOI, which resolves to the latest version
-var TOOL_VERSION = "0.9.2", TOOL_DOI = "10.5281/zenodo.24820778";
+var TOOL_VERSION = "0.9.3", TOOL_DOI = "10.5281/zenodo.24820778";
 var TOOL_CITE = "Tiwari, K. (2026). TetraScope: O'Hara projection workbench (version " + TOOL_VERSION + ") [Software]. Zenodo. https://doi.org/" + TOOL_DOI;
 /* Version badge and What's new (release notes bundled by tools/build_definitions.py) */
 (function () {

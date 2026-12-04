@@ -77,6 +77,9 @@ async function projected(page) {
     await ready(page);
     assert(await page.locator("#classout b").count() === 1, "classification missing");
     assert((await projected(page)).length >= 9, "projection table missing");
+    // help labels stay in the text flow (v0.8.0 shared a class with the floating 3-D hover box)
+    const helpPos = await page.$$eval(".helptip", (els) => els.map((e) => getComputedStyle(e).position));
+    assert(helpPos.length >= 2 && helpPos.every((p) => p === "static"), "help labels float: " + helpPos);
     for (const tab of ["t2d", "ttab", "tval"]) {
       await page.click('[data-tab="' + tab + '"]');
       assert(await page.locator("#" + tab).isVisible(), tab + " not shown");
