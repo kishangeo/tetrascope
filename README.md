@@ -1,6 +1,6 @@
 # TetraScope
 
-**O'Hara projection workbench** - live at <https://tetrascope.github.io/app/>
+**O'Hara projection workbench** - live at <https://tetrascope.vercel.app/app/>
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.22930791.svg)](https://doi.org/10.5281/zenodo.22930791)
 
@@ -429,12 +429,12 @@ Setup (once, by the site owner):
    `authDomain`, `projectId` and `appId` into `firebase` in `app/config.js`.
 2. Authentication -> Sign-in method -> enable **Google**.
 3. Authentication -> Settings -> **Authorized domains** -> add
-   `tetrascope.github.io` (and `localhost` for testing).
+   `tetrascope.vercel.app` (and `localhost` for testing).
 4. Firestore: use RockMin ID's `firestore.rules` (they already allow
    `users/{uid}/savedSamples` for the signed-in owner and create-only
    `feedback`). A new project needs a Firestore database created first.
 5. Google Cloud console -> APIs & Services -> Credentials -> restrict the
-   web API key to `https://tetrascope.github.io/*` (and your RockMin ID
+   web API key to `https://tetrascope.vercel.app/*` (and your RockMin ID
    domain if shared).
 6. Commit `app/config.js`, run `python tools/build_definitions.py`, push.
 

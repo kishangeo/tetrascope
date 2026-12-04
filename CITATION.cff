@@ -25,8 +25,8 @@ identifiers:
   - type: doi
     value: 10.5281/zenodo.22930792
     description: Version 0.3.0
-repository-code: https://github.com/tetrascope/tetrascope.github.io
-url: https://tetrascope.github.io/app/
+repository-code: https://github.com/kishangeo/tetrascope
+url: https://tetrascope.vercel.app/app/
 license: MIT
 keywords:
   - petrology

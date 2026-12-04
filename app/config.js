@@ -16,7 +16,7 @@
  *           but restrict the key to your domains in the Google Cloud console.
  */
 window.OHARA_CONFIG = {
-  appUrl: "https://tetrascope.github.io/app/",
+  appUrl: "https://tetrascope.vercel.app/app/",
   // Firebase project tetrascope-6868e (web app config; not a secret - the key
   // is restricted to this site's domains in the Google Cloud console)
   firebase: {
