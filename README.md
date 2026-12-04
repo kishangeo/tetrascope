@@ -236,7 +236,12 @@ hint - `Si02` gives "did you mean SiO2?" - because silently dropping it would
 give a wrong result. Descriptive CSV columns (label, rock, locality, total,
 ...) are skipped automatically; others can be skipped with `--ignore-columns`
 (globs allowed) or, deliberately, with `--lenient` / the "lenient import"
-checkbox, which ignores unknown columns and lists them in the assumptions.
+checkbox, which ignores unknown columns and lists them in the assumptions. In
+the workbench, a file with unknown columns (dropped anywhere on the page or
+chosen) opens a column check instead: every column with its first values and
+how it will be read, and a guess for each unknown one (units such as `(wt%)`,
+`_wt` or `%` are ignored, `Si02` becomes SiO2), which can be changed to another
+oxide, the sample label, or descriptive.
 
 Blank values are ignored, and the laboratory tokens for "not detected"
 (`n.d.`, `bdl`, `tr.`, `nil`, `-`, `<0.01`) are read as zero and reported.

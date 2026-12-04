@@ -252,6 +252,15 @@
   .dlg-head h3{margin:0;font-size:15px}
   .dlg-body{padding:14px 16px;overflow:auto;max-height:calc(100vh - 140px)}
   .dlg-body .btn{width:100%}
+  #dlgMap{width:min(720px,calc(100vw - 32px))}
+  .maptable{width:100%;border-collapse:collapse;font-size:12.5px}
+  .maptable th,.maptable td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+  .maptable td:nth-child(2){max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .maptable tr.unk td{background:color-mix(in srgb,var(--warn) 12%,transparent)}
+  .maptable select{width:100%;min-width:150px}
+  .dropoverlay{position:fixed;inset:0;z-index:90;pointer-events:none;display:flex;align-items:center;justify-content:center;
+               background:color-mix(in srgb,var(--accent) 14%,transparent);border:3px dashed var(--accent)}
+  .dropoverlay div{background:var(--panel);color:var(--ink);padding:14px 20px;border-radius:12px;font-weight:600;box-shadow:var(--shadow)}
   .dlg-close{background:none;border:none;color:var(--muted);cursor:pointer;font-size:20px;line-height:1;width:auto}
   .stars{display:flex;gap:4px}
   .stars button{background:none;border:none;cursor:pointer;font-size:24px;line-height:1;color:var(--line);padding:0 2px;width:auto}
@@ -393,7 +402,7 @@
       <h2 class="sec">Dataset</h2>
       <button class="btn ghost" id="loadYT" style="width:100%">Load Yoder &amp; Tilley (1962) Table 2</button>
       <label class="drop" id="dropzone" for="csvFile">
-        <b>Drop a CSV or TSV file here</b><span>or click to browse</span>
+        <b>Drop a CSV or TSV file here (or anywhere on the page)</b><span>or click to browse</span>
         <input type="file" id="csvFile" accept=".csv,.tsv,.txt,text/csv" class="sr-only">
       </label>
       <details class="paste" id="pasteBox"><summary>Paste raw CSV</summary>
@@ -427,7 +436,8 @@
             a <b>color</b> column sets colours directly.</li>
           <li><b>Descriptive columns</b> (label, sample, rock, locality, source, notes, total, &hellip;) are skipped.
             Unused components (SrO, BaO, SO<sub>3</sub>, F, Cl, ZrO<sub>2</sub> &hellip;) are excluded without being read.
-            Any other unknown column (a typo such as Si02) stops the import unless lenient import is ticked.</li>
+            Any other column (a typo such as Si02, or units such as "SiO2 (wt%)") opens a <b>column check</b> with a guess
+            for each; lenient import skips that step and ignores them.</li>
           <li>Comma, semicolon or tab separated; text containing commas must be in "double quotes".</li>
         </ul>
       </div>
@@ -632,6 +642,19 @@
   </div>
 </dialog>
 
+<dialog id="dlgMap" aria-labelledby="mapTitle">
+  <div class="dlg-head"><h3 id="mapTitle">Check the columns</h3><button class="dlg-close" data-close aria-label="Cancel">&times;</button></div>
+  <div class="dlg-body">
+    <p class="muted" id="mapIntro" style="margin-top:0"></p>
+    <div class="tablewrap" id="mapBody"></div>
+    <div class="bad" id="mapErr" role="alert" style="margin-top:6px"></div>
+    <div class="row" style="margin-top:10px;gap:8px">
+      <button class="btn" id="mapGo" style="width:auto">Import</button>
+      <button class="btn ghost" data-close style="width:auto">Cancel</button>
+    </div>
+  </div>
+</dialog>
+<div id="dropOverlay" class="dropoverlay hidden" aria-hidden="true"><div>Drop a CSV or TSV file to plot it as a dataset</div></div>
 <dialog id="dlgNews" aria-labelledby="newsTitle">
   <div class="dlg-head"><h3 id="newsTitle">What's new</h3><button class="dlg-close" data-close aria-label="Close">&times;</button></div>
   <div class="dlg-body" id="newsBody"></div>

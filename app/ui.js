@@ -1275,10 +1275,37 @@ function loadRecords(records, name) {
 var METADATA = O.DEFS.metadata_columns.map(function (c) { return c.toLowerCase(); });
 var LABEL_COLS = ["label", "sample", "sample name", "name", "id", "no", "no."];
 var COLOR_RE = /^(#[0-9a-f]{3}|#[0-9a-f]{6}|[a-z]{3,20})$/i;
-/* Same column rules as the command line: metadata columns are skipped,
- * any other unknown column stops the import unless "lenient" is ticked. */
-function recordsFromCSV(text) {
-  var parsed = CSV.parseObjects(text), lenient = $("csvLenient").checked;
+/* Column mapping from the preview: {header: target}, target = an oxide
+ * name, "__label", or "__meta" (descriptive: left out of the chemistry,
+ * kept for Colour points by). Returns the renamed table. */
+function mapColumns(parsed, map) {
+  if (!map) return { parsed: parsed, extraMeta: [] };
+  var names = {}, extra = [], header = [], seen = {};
+  parsed.header.forEach(function (h) {
+    var t = map[h], n = h;
+    if (t === "__label") n = "label";
+    else if (t === "__meta") extra.push(h.toLowerCase());
+    else if (t) n = t;
+    names[h] = n; header.push(n);
+  });
+  header.forEach(function (n) {
+    var k = n.toLowerCase();
+    if (seen[k]) throw new Error("two columns are read as " + n + "; choose one of them");
+    seen[k] = 1;
+  });
+  var records = parsed.records.map(function (r) {
+    var o = { __line: r.__line };
+    if (r.__extra) o.__extra = r.__extra;
+    parsed.header.forEach(function (h) { o[names[h]] = r[h]; });
+    return o;
+  });
+  return { parsed: { header: header, records: records }, extraMeta: extra };
+}
+/* Same column rules as the command line: metadata columns are skipped; any
+ * other unknown column opens the mapping preview (error.unknown) unless
+ * "lenient" is ticked or a mapping is given. */
+function recordsFromCSV(text, map) {
+  var mapped = mapColumns(CSV.parseObjects(text), map), parsed = mapped.parsed, lenient = $("csvLenient").checked;
   var lower = parsed.header.map(function (h) { return h.toLowerCase(); });
   function col(names) {
     for (var i = 0; i < names.length; i++) { var j = lower.indexOf(names[i]); if (j >= 0) return parsed.header[j]; }
@@ -1286,12 +1313,15 @@ function recordsFromCSV(text) {
   }
   var labelKey = col(LABEL_COLS), feKey = col(["fe_ratio"]), plagKey = col(["plag_mode"]),
       vwKey = col(["vertex_weights"]), groupKey = col(["group"]), colorKey = col(["color", "colour"]);
-  var use = parsed.header.filter(function (h) { return METADATA.indexOf(h.toLowerCase()) < 0; });
+  var use = parsed.header.filter(function (h) {
+    var k = h.toLowerCase(); return METADATA.indexOf(k) < 0 && mapped.extraMeta.indexOf(k) < 0; });
   var bad = O.unknownColumns(use);
-  if (bad.length && !lenient)
-    throw new Error("unrecognised column" + (bad.length > 1 ? "s " : " ") + bad.map(function (b) {
-      return "'" + b[0] + "'" + (b[1] ? " (did you mean " + b[1] + "?)" : ""); }).join(", ")
-      + ". Rename the column" + (bad.length > 1 ? "s" : "") + ", or tick “lenient import” to ignore them.");
+  if (bad.length && !lenient) {
+    var err = new Error("unrecognised column" + (bad.length > 1 ? "s " : " ") + bad.map(function (b) {
+      return "'" + b[0] + "'" + (b[1] ? " (did you mean " + b[1] + "?)" : ""); }).join(", "));
+    err.unknown = bad;
+    throw err;
+  }
   var out = parsed.records.map(function (r) {
     var ox = {}, opts = {}, err = null;
     use.forEach(function (h) { if (r[h] !== undefined && String(r[h]).trim() !== "") ox[h] = r[h]; });
@@ -1318,10 +1348,81 @@ function recordsFromCSV(text) {
 }
 function importText(text, name) {
   try { loadRecords(recordsFromCSV(text), name); }
-  catch (e) { $("csvReport").innerHTML = '<span class="bad">' + esc(e.message) + '</span>'; }
+  catch (e) {
+    if (e.unknown) { openMapDialog(text, name); return; }
+    $("csvReport").innerHTML = '<span class="bad">' + esc(e.message) + '</span>';
+  }
 }
+
+// --------------------------------------------------- column mapping preview
+var OXIDE_TARGETS = [];
+var TOTAL_IRON = { "FeO*": "total iron as FeO (FeOT)", "Fe2O3*": "total iron as Fe2O3 (Fe2O3T)" };
+Object.keys(O.DEFS.aliases).forEach(function (k) {
+  var v = O.DEFS.aliases[k]; if (OXIDE_TARGETS.indexOf(v) < 0) OXIDE_TARGETS.push(v);
+});
+/* best guess for a header the alias table does not know: drop units such as
+   "(wt%)", "wt.%", "_wt", "[%]", "%", then look the name up again */
+function guessColumn(h) {
+  var k = String(h).toLowerCase().replace(/\s+/g, "")
+    .replace(/\[[^\]]*\]/g, "").replace(/\((wt\.?%?|mass%|m%|%|pct)\)/g, "")
+    .replace(/[_\-.]?(wt\.?%?|mass%|pct|percent|%)$/, "").replace(/[_\-.]+$/, "");
+  if (Object.prototype.hasOwnProperty.call(O.DEFS.aliases, k)) return O.DEFS.aliases[k];
+  var s = O.suggest(k);
+  if (s) return s;
+  if (/^(sample|name|label|id|analysis|spot|point)([_\-.#]?(id|no\.?|nr|name|number|#))?$/.test(k)) return "__label";
+  return "__meta";
+}
+function roleText(h) {
+  var k = h.toLowerCase(), a = O.DEFS.aliases[k.replace(/\s+/g, "")];
+  if (LABEL_COLS.indexOf(k) >= 0) return "sample label";
+  if (k === "fe_ratio" || k === "plag_mode" || k === "vertex_weights") return "setting for this row";
+  if (k === "color" || k === "colour") return "point colour";
+  if (METADATA.indexOf(k) >= 0) return "descriptive";
+  if (typeof a === "string") return TOTAL_IRON[a] ? esc(TOTAL_IRON[a]) : chemHTML(a);
+  return "not used by the model";
+}
+var pendingImport = null;
+function openMapDialog(text, name) {
+  var parsed = CSV.parseObjects(text);
+  var unknown = O.unknownColumns(parsed.header.filter(function (h) { return METADATA.indexOf(h.toLowerCase()) < 0; }))
+    .map(function (b) { return b[0]; });
+  var opts = function (sel) {
+    return [["__meta", "descriptive (not used; can colour points)"], ["__label", "sample label"]]
+      .concat(OXIDE_TARGETS.map(function (o) { return [o, (TOTAL_IRON[o] || o) + " (wt %)"]; }))
+      .map(function (o) { return '<option value="' + esc(o[0]) + '"' + (o[0] === sel ? " selected" : "") + '>' + esc(o[1]) + '</option>'; }).join("");
+  };
+  var h = '<table class="maptable"><tr><th>Column</th><th>First values</th><th>Read as</th></tr>';
+  parsed.header.forEach(function (c, j) {
+    var ex = parsed.records.map(function (r) { return String(r[c] === undefined ? "" : r[c]).trim(); })
+      .filter(Boolean).slice(0, 3).join(", ");
+    var unk = unknown.indexOf(c) >= 0;
+    h += '<tr' + (unk ? ' class="unk"' : "") + '><td><code>' + esc(c) + '</code></td><td class="muted">' + esc(ex) + '</td><td>'
+      + (unk ? '<select data-col="' + j + '" aria-label="Read column ' + esc(c) + ' as">' + opts(guessColumn(c)) + '</select>' : roleText(c))
+      + '</td></tr>';
+  });
+  $("mapBody").innerHTML = h + '</table>';
+  $("mapIntro").textContent = name + ": " + parsed.records.length + " row(s). " + unknown.length + " column(s) are not recognised"
+    + " (highlighted). Choose how to read them; the guesses ignore units such as (wt%).";
+  $("mapErr").textContent = "";
+  pendingImport = { text: text, name: name, header: parsed.header };
+  openDialog("dlgMap");
+}
+$("mapGo").addEventListener("click", function () {
+  if (!pendingImport) return;
+  var map = {};
+  $("mapBody").querySelectorAll("select[data-col]").forEach(function (s) { map[pendingImport.header[+s.dataset.col]] = s.value; });
+  try {
+    var recs = recordsFromCSV(pendingImport.text, map);
+    $("dlgMap").close();
+    loadRecords(recs, pendingImport.name);
+    pendingImport = null;
+  } catch (e) { $("mapErr").textContent = e.message; }
+});
+
 function importFile(f) {
   if (!f) return;
+  if (/\.(xlsx?|ods|numbers)$/i.test(f.name)) { toast("Save the spreadsheet as CSV (comma or tab separated) and use that file"); return; }
+  setMode("dataset");
   var reader = new FileReader();
   reader.onload = function () { importText(String(reader.result), f.name); };
   reader.readAsText(f);
@@ -1340,9 +1441,25 @@ $("csvFile").addEventListener("change", function () { importFile(this.files && t
   ["dragleave", "drop"].forEach(function (ev) {
     dz.addEventListener(ev, function () { dz.classList.remove("over"); });
   });
-  dz.addEventListener("drop", function (e) {
-    e.preventDefault();
-    importFile(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]);
+})();
+/* a file dropped anywhere on the workbench is imported as a dataset */
+(function () {
+  var ov = $("dropOverlay"), depth = 0;
+  function hasFiles(e) {
+    var t = e.dataTransfer && e.dataTransfer.types;
+    return !!t && Array.prototype.indexOf.call(t, "Files") >= 0;
+  }
+  function hide() { depth = 0; ov.classList.add("hidden"); }
+  document.addEventListener("dragenter", function (e) { if (!hasFiles(e)) return; e.preventDefault(); depth++; ov.classList.remove("hidden"); });
+  document.addEventListener("dragover", function (e) { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = "copy"; });
+  document.addEventListener("dragleave", function (e) { if (hasFiles(e) && --depth <= 0) hide(); });
+  document.addEventListener("drop", function (e) {
+    if (!hasFiles(e)) return;
+    e.preventDefault(); hide();
+    var files = e.dataTransfer.files;
+    if (!files || !files.length) return;
+    if (files.length > 1) toast("Several files dropped: importing " + files[0].name);
+    importFile(files[0]);
   });
 })();
 $("dropcsv").addEventListener("click", function () {
@@ -1706,7 +1823,7 @@ document.querySelectorAll("[data-doc]").forEach(function (b) { b.addEventListene
 var TODAY = new Date().toISOString().slice(0, 10);
 // keep TOOL_VERSION equal to pyproject.toml (tools/build_definitions.py checks it);
 // TOOL_DOI is the Zenodo concept DOI, which resolves to the latest version
-var TOOL_VERSION = "0.10.0", TOOL_DOI = "10.5281/zenodo.24820778";
+var TOOL_VERSION = "0.11.0", TOOL_DOI = "10.5281/zenodo.24820778";
 var TOOL_CITE = "Tiwari, K. (2026). TetraScope: O'Hara projection workbench (version " + TOOL_VERSION + ") [Software]. Zenodo. https://doi.org/" + TOOL_DOI;
 /* Version badge and What's new (release notes bundled by tools/build_definitions.py) */
 (function () {

@@ -432,7 +432,13 @@ collection, offline use) are tested in Chromium.</p>
       descriptive columns (rock, locality, notes, total &hellip;) are ignored; give either FeO + Fe<sub>2</sub>O<sub>3</sub> or total iron
       as <code>FeOT</code>; blank = not analysed. Lines starting with <code>#</code> at the top are comments. Optional columns
       <code>fe_ratio</code>, <code>plag_mode</code> and <code>vertex_weights</code> set those options row by row. Quoted fields and semicolon- or
-      tab-separated files work. Rows that fail are listed with their line numbers; the rest are plotted.</li>
+      tab-separated files work. Rows that fail are listed with their line numbers; the rest are plotted.
+      <b>Drop a file anywhere</b> on the workbench to import it. If the file has columns that are not recognised (a typo such
+      as <code>Si02</code>, or laboratory headers with units such as <code>SiO2 (wt%)</code>, <code>MgO_wt</code>,
+      <code>Na2O %</code>), a <b>column check</b> lists every column with its first values and how it will be read, and
+      offers a choice for the unrecognised ones: an oxide, the sample label, or descriptive (left out of the chemistry
+      and available under <i>Colour points by</i>). The guesses ignore units and fix 0/O mix-ups. With <i>lenient import</i>
+      ticked, unrecognised columns are ignored without asking. Spreadsheet files (.xlsx, .ods) need saving as CSV first.</li>
   <li><b>Colour points by</b> (Batch CSV) picks the column that colours the dataset points in the 3-D view, the projected
       diagram, the results table and exported figures. Text columns such as <code>group</code>, <code>suite</code>,
       <code>series</code>, <code>formation</code> or <code>locality</code> get one colour per value (up to 12; the rest share a

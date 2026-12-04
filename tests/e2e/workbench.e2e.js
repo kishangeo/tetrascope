@@ -117,17 +117,54 @@ async function projected(page) {
     assert(/alkali basalt/.test(group), "nephelinite misclassified: " + group);
   });
 
-  await test("CSV with a misspelt oxide header is refused, lenient import accepts it", async (page) => {
+  await test("CSV with a misspelt oxide header opens the column preview; lenient import skips it", async (page) => {
     await ready(page);
     const f = path.join(os.tmpdir(), "ohara_e2e_typo.csv");
     fs.writeFileSync(f, "label,Si02,MgO,CaO\nx,50,20,10\n");
     await page.setInputFiles("#csvFile", f);
-    await page.waitForFunction(() => document.getElementById("csvReport").textContent.length > 0);
-    assert(/did you mean SiO2/.test(await page.textContent("#csvReport")), "no typo hint");
-    await page.click('[data-mode="dataset"]');
+    await page.waitForSelector("#dlgMap[open]");
+    assert(await page.inputValue('#mapBody select[aria-label="Read column Si02 as"]') === "SiO2", "typo not guessed as SiO2");
+    await page.click("#mapGo");
+    await page.waitForFunction(() => /1 plotted/.test(document.getElementById("csvReport").textContent));
+    assert(!(await page.evaluate(() => document.getElementById("dlgMap").open)), "preview left open");
     await page.check("#csvLenient");
     await page.setInputFiles("#csvFile", f);
     await page.waitForFunction(() => /plotted/.test(document.getElementById("csvReport").textContent));
+    assert(!(await page.evaluate(() => document.getElementById("dlgMap").open)), "lenient import still asked");
+  });
+
+  await test("a file dropped anywhere is imported; unit-suffixed headers are mapped in the preview", async (page) => {
+    await ready(page);
+    const csv = "Sample ID,SiO2 (wt%),Al2O3 wt.%,FeOT,MgO_wt,CaO [%],Na2O %,Suite,Mystery\n" +
+                "K1,49.5,13.5,11,9,10.5,2.3,Kilauea,7\nE1,47.8,16.5,9.7,6,10.4,3.6,Etna,8\n";
+    // drop on the 3-D view, not on the Batch CSV box
+    await page.evaluate((text) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File([text], "lab_export.csv", { type: "text/csv" }));
+      const target = document.getElementById("cv");
+      for (const type of ["dragenter", "dragover"]) target.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt }));
+      if (document.getElementById("dropOverlay").classList.contains("hidden")) throw new Error("no drop overlay");
+      target.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt }));
+    }, csv);
+    await page.waitForSelector("#dlgMap[open]");
+    assert(await page.locator("#dropOverlay").isHidden(), "overlay left after drop");
+    const picks = await page.$$eval("#mapBody select", (els) => Object.fromEntries(els.map((e) => [e.getAttribute("aria-label").replace(/^Read column | as$/g, ""), e.value])));
+    const want = { "Sample ID": "__label", "SiO2 (wt%)": "SiO2", "Al2O3 wt.%": "Al2O3", "MgO_wt": "MgO", "CaO [%]": "CaO", "Na2O %": "Na2O", "Mystery": "__meta" };
+    Object.keys(want).forEach((k) => assert(picks[k] === want[k], k + " read as " + picks[k] + ": " + JSON.stringify(picks)));
+    assert(!("FeOT" in picks) && !("Suite" in picks), "recognised columns offered for mapping");
+    // two columns onto one oxide is refused in the dialog
+    await page.selectOption('#mapBody select[aria-label="Read column Mystery as"]', "SiO2");
+    await page.click("#mapGo");
+    assert(/two columns are read as SiO2/.test(await page.textContent("#mapErr")), "duplicate target accepted");
+    await page.selectOption('#mapBody select[aria-label="Read column Mystery as"]', "__meta");
+    await page.click("#mapGo");
+    await page.waitForFunction(() => /lab_export\.csv: 2 plotted/.test(document.getElementById("csvReport").textContent));
+    assert(await page.getAttribute('[data-mode="dataset"]', "aria-selected") === "true", "Batch CSV not shown");
+    assert(await page.inputValue("#colorBy") === "Suite", "suite not the default colouring");
+    const opts = await page.$$eval("#colorBy option", (els) => els.map((e) => e.value));
+    assert(opts.includes("Mystery"), "descriptive column not offered for colouring");
+    await page.click('[data-tab="ttab"]');
+    assert(/K1/.test(await page.textContent("#tabout")) && /E1/.test(await page.textContent("#tabout")), "labels from Sample ID missing");
   });
 
   await test("share link reproduces composition, options and diagram", async (page, context) => {
