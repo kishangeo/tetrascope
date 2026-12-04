@@ -13,20 +13,47 @@ components. Two documented treatments are offered:
   'ab'   - Yoder & Tilley's simple-system reading: Ab recast as Ne + 2Qz,
          An and Or omitted.
 
-Fe-Ti-Cr oxides, apatite, wollastonite, larnite, leucite and kalsilite lie
-outside the tetrahedron; each exclusion is reported as an assumption.
+Fe-Ti-Cr oxides, apatite, wollastonite, larnite, leucite, kalsilite, acmite
+and sodium metasilicate lie outside the tetrahedron; each exclusion is
+reported as an assumption.
+
+Vertex weights (converting formula units to weight per cent):
+
+  'mg' (default) - fixed weights of the Mg end-members diopside CaMgSi2O6 and
+         forsterite Mg2SiO4 for every sample (the generalised tetrahedron).
+  'femg' - the sample's own Fe-Mg diopside and olivine, using its normative
+         Mg/(Mg+Fe), as in the weight-per-cent CIPW norm. Moves iron-rich
+         basalts towards Ol by a few per cent.
 """
 from __future__ import annotations
 
 import numpy as np
 
+from .components import NORM_MW
 from .spaces import BASALT_W
 
+VERTEX_WEIGHTS = ("mg", "femg")
 
-def tetra_from_norm(norm, plag_mode="plag"):
-    """Return (vector(Di,Ol,Ne,Qz) in wt units, mole dict, notes)."""
+
+def vertex_weights(norm, mode="mg"):
+    """Weights (g per formula unit) of the Di, Ol, Ne, Qz vertices."""
+    if mode not in VERTEX_WEIGHTS:
+        raise ValueError("vertex_weights must be 'mg' or 'femg'")
+    if mode == "mg":
+        return np.array(BASALT_W, float)
+    x = norm["_moles"]["xmg"]
+    W = NORM_MW
+    return np.array([x * W["di_mg"] + (1 - x) * W["di_fe"],
+                     x * W["forsterite"] + (1 - x) * W["fayalite"],
+                     BASALT_W[2], BASALT_W[3]], float)
+
+
+def tetra_from_norm(norm, plag_mode="plag", weights="mg"):
+    """Return (vector(Di,Ol,Ne,Qz) in wt units, mole dict, notes, vertex
+    weights)."""
     if plag_mode not in ("plag", "ab"):
         raise ValueError("plag_mode must be 'plag' or 'ab'")
+    w = vertex_weights(norm, weights)
     m = norm["_moles"]
     notes = []
     # formula units: Hy = MSiO3 -> 1/2 Ol + 1/2 Qz; Ab unit = Na2O.Al2O3.6SiO2
@@ -57,13 +84,18 @@ def tetra_from_norm(norm, plag_mode="plag"):
                          "the basalt tetrahedron and the plotted point is an "
                          "approximation" % label)
     for k in ("magnetite", "ilmenite", "chromite", "apatite", "hematite",
-              "rutile", "corundum", "wollastonite"):
+              "rutile", "corundum", "wollastonite", "acmite",
+              "sodium_metasilicate"):
         if norm.get(k):
-            notes.append("%s excluded (outside the tetrahedron)" % k)
+            notes.append("%s excluded (outside the tetrahedron)"
+                         % k.replace("_", " "))
+    if weights == "femg":
+        notes.append("tetrahedron weights from the sample's Fe-Mg diopside "
+                     "and olivine (normative Mg/(Mg+Fe) = %.3f)" % m["xmg"])
 
     moles = {"Di": m["di"], "Ol": ol_t, "Ne": ne_t, "Qz": qz_t}
-    vec = np.array([m["di"], ol_t, ne_t, qz_t], float) * BASALT_W
-    return vec, moles, notes
+    vec = np.array([m["di"], ol_t, ne_t, qz_t], float) * w
+    return vec, moles, notes, w
 
 
 def yoder_tilley_group(norm):
@@ -81,6 +113,8 @@ def yoder_tilley_group(norm):
         return "5. alkali basalt (nepheline-normative)"
     if m["qz"] > t and m["hy"] > t:
         return "1. tholeiite, oversaturated (normative quartz and hypersthene)"
+    if m["qz"] > t:
+        return "1. tholeiite, oversaturated (normative quartz, no hypersthene)"
     if m["hy"] > t and m["ol"] <= t and m["qz"] <= t:
         return "2. tholeiite, saturated / hypersthene basalt (normative hypersthene)"
     if m["hy"] > t and m["ol"] > t:

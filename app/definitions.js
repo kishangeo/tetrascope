@@ -436,7 +436,13 @@
   "latitude",
   "longitude",
   "lat",
-  "lon"
+  "lon",
+  "fe_ratio",
+  "plag_mode",
+  "vertex_weights",
+  "color",
+  "colour",
+  "symbol"
  ],
  "molar_mass": {
   "Al2O3": 101.9613,
@@ -457,6 +463,11 @@
  },
  "norm_recipes": {
   "_comment": "oxide formula units per normative 'molecule' as used in the CIPW calculation; weights are computed from molar_mass in both engines",
+  "acmite": {
+   "Fe2O3": 1,
+   "Na2O": 1,
+   "SiO2": 4
+  },
   "albite": {
    "Al2O3": 1,
    "Na2O": 1,
@@ -545,6 +556,10 @@
   },
   "rutile": {
    "TiO2": 1
+  },
+  "sodium_metasilicate": {
+   "Na2O": 1,
+   "SiO2": 1
   },
   "wollastonite": {
    "CaO": 1,

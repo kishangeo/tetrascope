@@ -66,6 +66,13 @@ check(m.merged.map(x => x.id).join() === 'a,b,c', 'merged union, newest first: '
 check(m.upload.map(x => x.id).join() === 'a', 'only local-only items uploaded');
 const again = C.mergeCollections(m.merged, m.merged);
 check(again.upload.length === 0 && again.merged.length === 3, 'merge is idempotent');
+// an item deleted here while offline is removed from the account, not brought back
+const del = C.mergeCollections([{id: 'a', savedAt: '3'}], cloud, ['c']);
+check(del.merged.map(x => x.id).join() === 'a,b' && del.remove.join() === 'c', 'deleted item not resurrected');
+// documents keep to the tightened rules: only known fields, bounded oxides
+check(!C.isValidSavedSample(Object.assign({}, C.toSavedSample(items[0], uid), {extra: 1}), uid), 'unknown field rejected');
+check(C.toSavedSample({id: 'x1', label: 'v', oxides: {}, vertexWeights: 'femg'}, uid).tetrascope.vertexWeights === 'femg',
+      'vertex weights kept');
 
 // 5. pins
 C.SDK.forEach(function (s) {

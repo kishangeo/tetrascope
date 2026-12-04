@@ -655,6 +655,15 @@
    "Al2O3": 1,
    "SiO2": 6
   },
+  "acmite": {
+   "Na2O": 1,
+   "Fe2O3": 1,
+   "SiO2": 4
+  },
+  "sodium_metasilicate": {
+   "Na2O": 1,
+   "SiO2": 1
+  },
   "anorthite": {
    "CaO": 1,
    "Al2O3": 1,
@@ -775,7 +784,13 @@
   "latitude",
   "longitude",
   "lat",
-  "lon"
+  "lon",
+  "fe_ratio",
+  "plag_mode",
+  "vertex_weights",
+  "color",
+  "colour",
+  "symbol"
  ],
  "_metadata_columns": "CSV columns (case-insensitive) that describe a sample rather than hold an oxide; loaders skip them without complaint. The first of label/sample/sample name/name/id/no is used as the sample label."
 }

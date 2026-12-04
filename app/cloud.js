@@ -88,7 +88,8 @@
       tags: ["tetrascope"],
       createdAt: String(item.savedAt || new Date().toISOString()).slice(0, 40),
       tetrascope: { feRatio: typeof item.feRatio === "number" && isFinite(item.feRatio) ? item.feRatio : 0.15,
-                    plagMode: item.plagMode === "ab" ? "ab" : "plag" }
+                    plagMode: item.plagMode === "ab" ? "ab" : "plag",
+                    vertexWeights: item.vertexWeights === "femg" ? "femg" : "mg" }
     };
     return doc;
   }
@@ -99,24 +100,35 @@
     return { id: doc.id, label: doc.name || "sample", oxides: ox,
              feRatio: typeof ts.feRatio === "number" ? ts.feRatio : 0.15,
              plagMode: ts.plagMode === "ab" ? "ab" : "plag",
+             vertexWeights: ts.vertexWeights === "femg" ? "femg" : "mg",
              savedAt: doc.createdAt, source: (doc.tags || []).indexOf("tetrascope") >= 0 ? "tetrascope" : "rockmin" };
   }
   /* The constraints of RockMin's isValidSavedSample, for tests. */
+  var SAMPLE_KEYS = ["id", "userId", "name", "sampleType", "oxides", "identifiedName", "confidence", "tasField",
+                     "alkaliAffinity", "notes", "tags", "databaseRefs", "createdAt", "tetrascope"];
   function isValidSavedSample(d, uid) {
-    return typeof d.id === "string" && d.id.length <= 128 && ID_RE.test(d.id) &&
+    return Object.keys(d).every(function (k) { return SAMPLE_KEYS.indexOf(k) >= 0; }) &&
+      typeof d.id === "string" && d.id.length <= 128 && ID_RE.test(d.id) &&
       d.userId === uid &&
       typeof d.name === "string" && d.name.length > 0 && d.name.length <= 120 &&
       ["rock", "mineral", "custom"].indexOf(d.sampleType) >= 0 &&
-      d.oxides && typeof d.oxides === "object" && !Array.isArray(d.oxides) &&
+      d.oxides && typeof d.oxides === "object" && !Array.isArray(d.oxides) && Object.keys(d.oxides).length <= 30 &&
+      (!("tetrascope" in d) || (d.tetrascope && typeof d.tetrascope === "object" && Object.keys(d.tetrascope).length <= 8)) &&
       (!("notes" in d) || (typeof d.notes === "string" && d.notes.length <= 2000)) &&
       (!("tags" in d) || (Array.isArray(d.tags) && d.tags.length <= 15)) &&
       typeof d.createdAt === "string" && d.createdAt.length <= 40;
   }
-  /* Union by id. Returns {merged, upload}: items only held locally must be
-   * uploaded; items in the cloud but not here are added locally. */
-  function mergeCollections(local, cloud) {
-    var byId = {}, merged = [], upload = [];
-    cloud.forEach(function (c) { byId[c.id] = c; });
+  /* Union by id. Returns {merged, upload, remove}: items only held locally
+   * must be uploaded; items in the cloud but not here are added locally,
+   * unless their id is in `deleted` (removed here while offline or signed
+   * out) - those are listed in `remove` so the caller deletes them from the
+   * account instead of bringing them back. */
+  function mergeCollections(local, cloud, deleted) {
+    var byId = {}, merged = [], upload = [], remove = [], gone = {};
+    (deleted || []).forEach(function (id) { gone[id] = true; });
+    cloud.forEach(function (c) {
+      if (gone[c.id]) remove.push(c.id); else byId[c.id] = c;
+    });
     local.forEach(function (l) {
       if (!byId[l.id]) upload.push(l);
       merged.push(l);
@@ -124,7 +136,7 @@
     });
     Object.keys(byId).forEach(function (id) { merged.push(byId[id]); });
     merged.sort(function (a, b) { return String(b.savedAt).localeCompare(String(a.savedAt)); });
-    return { merged: merged, upload: upload };
+    return { merged: merged, upload: upload, remove: remove };
   }
 
   // ------------------------------------------------------------- browser
@@ -232,12 +244,13 @@
   }
   /* Merge the local collection with the account's, upload what is only
    * local, and return the merged list for the caller to store locally. */
-  function sync(local) {
+  function sync(local, deleted) {
     ensureIds(local);
     return listSamples().then(function (cloud) {
-      var m = mergeCollections(local, cloud);
-      return Promise.all(m.upload.map(putSample)).then(function () {
-        return { merged: m.merged, uploaded: m.upload.length, downloaded: m.merged.length - local.length };
+      var m = mergeCollections(local, cloud, deleted);
+      return Promise.all(m.upload.map(putSample).concat(m.remove.map(deleteSample))).then(function () {
+        return { merged: m.merged, uploaded: m.upload.length, removed: m.remove,
+                 downloaded: m.merged.length - local.length };
       });
     });
   }

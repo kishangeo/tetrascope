@@ -79,15 +79,20 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with: {sparse-checkout: release-notes}
       - uses: actions/download-artifact@v4
         with: {name: dist, path: dist}
       - name: Create release with the built packages
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # release notes come from release-notes/<tag>.md when it exists
+          notes="release-notes/${GITHUB_REF_NAME}.md"
+          if [ -f "$notes" ]; then how=(--notes-file "$notes"); else how=(--generate-notes); fi
           # a release made on the website first is kept; the packages are added to it
           if gh release view "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
             gh release upload "${GITHUB_REF_NAME}" dist/* --clobber --repo "${GITHUB_REPOSITORY}"
           else
-            gh release create "${GITHUB_REF_NAME}" dist/* --repo "${GITHUB_REPOSITORY}" --generate-notes
+            gh release create "${GITHUB_REF_NAME}" dist/* --repo "${GITHUB_REPOSITORY}" --title "TetraScope ${GITHUB_REF_NAME#v}" "${how[@]}"
           fi

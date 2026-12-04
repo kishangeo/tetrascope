@@ -146,6 +146,76 @@ def test_near_coplanar_projection_warns():
         del spaces.CMAS_ENDMEMBERS["_nearMS"]
 
 
+
+# ------------------------------------------------- v0.3.2 regressions --
+def test_unused_component_values_are_not_read():
+    for v in ("n.d.", "<0.01", "x"):
+        Composition(dict(BASALT, SrO=v, BaO=v))         # must not raise
+
+
+def test_not_detected_tokens_read_as_zero():
+    for tok in ("n.d.", "nd", "b.d.l.", "bdl", "tr.", "nil", "-", "<0.01",
+                "< 0.005"):
+        ox, notes = parse_oxides(dict(BASALT, MnO=tok))
+        assert ox["MnO"] == 0.0, tok
+        assert any("not detected" in n for n in notes), tok
+    assert _raises(Composition, dict(BASALT, MnO="n.a."))
+
+
+def test_same_oxide_twice_is_an_error():
+    assert _raises(Composition, dict(BASALT, sio2=48.5))
+    assert _raises(Composition, dict(BASALT, **{"Al2O3 ": 13.0}))
+    # water and CO2 columns are summed, not rejected
+    ox, _ = parse_oxides(dict(BASALT, LOI=1.0, **{"H2O+": 0.5, "H2O-": 0.2}))
+    assert abs(ox["H2O"] - 1.7) < 1e-12
+
+
+def test_no_false_silica_deficiency_notes():
+    # nepheline-normative but orthoclase-free: no "orthoclase converted" note
+    c = Composition(dict(SiO2=42, Al2O3=14, FeO=10, MgO=12, CaO=12, Na2O=4))
+    assert c.norm.get("nepheline", 0) > 0
+    assert not any("orthoclase converted" in a for a in c.assumptions)
+
+
+def test_peralkaline_acmite_and_sodium_metasilicate():
+    ox = dict(SiO2=70, Al2O3=8, Fe2O3=3, FeO=3, MgO=0.2, CaO=0.5, Na2O=7,
+              K2O=4.5)
+    norm, notes = cipw_norm(parse_oxides(ox)[0])
+    m = norm["_moles"]
+    assert norm["acmite"] > 0 and norm["sodium_metasilicate"] > 0
+    # acmite took Fe2O3 before magnetite, and every Na is accounted for
+    na = ox["Na2O"] / 61.9789
+    assert abs(m["ab"] + m["ac"] + m["ns"] - na) < 1e-9
+    # mass balance: the norm sums to the anhydrous total
+    tot = sum(v for k, v in norm.items() if k != "_moles")
+    assert abs(tot - sum(ox.values())) < 1e-6, tot
+
+
+def test_quartz_without_hypersthene_is_classified():
+    c = Composition(dict(SiO2=75, Al2O3=13, CaO=0.3, Na2O=4, K2O=5,
+                         Fe2O3=1.5))
+    assert c.yt_group.startswith("1. tholeiite, oversaturated"), c.yt_group
+
+
+def test_composition_at_projection_point_is_refused():
+    fo = {"MgO": 2 * 40.3044, "SiO2": 60.0843}            # exact Mg2SiO4
+    assert _raises(project, Composition(fo), "cmas_ol_CS_MS_A")
+
+
+def test_femg_vertex_weights_move_iron_rich_basalt_towards_olivine():
+    mg = project(Composition(BASALT), "basalt_ab_Di_Ol_Qz")["components"]
+    fe = project(Composition(BASALT, vertex_weights="femg"),
+                 "basalt_ab_Di_Ol_Qz")["components"]
+    assert fe["Ol"] > mg["Ol"]
+    # a pure-Mg rock is unaffected by the choice
+    mgrock = dict(SiO2=50, Al2O3=15, MgO=15, CaO=12, Na2O=2)
+    a = project(Composition(mgrock), "basalt_ab_Di_Ol_Qz")["components"]
+    b = project(Composition(mgrock, vertex_weights="femg"),
+                "basalt_ab_Di_Ol_Qz")["components"]
+    assert all(abs(a[k] - b[k]) < 1e-9 for k in a)
+    assert _raises(Composition, BASALT, vertex_weights="x")
+
+
 if __name__ == "__main__":
     fails = 0
     for name, fn in sorted(globals().items()):

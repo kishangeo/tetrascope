@@ -122,6 +122,25 @@ def version_mismatches():
     return bad
 
 
+def csp_mismatch():
+    """The Content-Security-Policy in app/index.html allows its one inline
+    script by hash; editing that script without updating the hash would
+    stop it running. Returns an error message or None."""
+    import base64
+    import hashlib
+    with open(os.path.join(ROOT, "app", "index.html"), encoding="utf-8") as fh:
+        html = fh.read()
+    m = re.search(r"<script>(.*?)</script>", html, re.S)
+    if not m:
+        return None
+    digest = base64.b64encode(hashlib.sha256(m.group(1).encode("utf-8"))
+                              .digest()).decode()
+    if "'sha256-%s'" % digest not in html:
+        return ("app/index.html: the Content-Security-Policy does not allow "
+                "the inline script (expected 'sha256-%s')" % digest)
+    return None
+
+
 def shell_files(generated):
     """Every file the page needs offline, as paths relative to app/.
     `generated` maps relative paths to content not yet written to disk."""
@@ -158,6 +177,10 @@ def render_sw(generated):
 
 def main(argv):
     check = "--check" in argv
+    csp = csp_mismatch()
+    if csp:
+        print("CSP MISMATCH: " + csp)
+        return 1
     bad = version_mismatches()
     if bad:
         print("VERSION MISMATCH: pyproject.toml says %s, but %s"

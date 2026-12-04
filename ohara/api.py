@@ -20,9 +20,11 @@ class Composition(object):
     """
 
     def __init__(self, oxides, label="sample", fe_ratio=0.15,
-                 plag_mode="plag", lenient=False):
+                 plag_mode="plag", lenient=False, vertex_weights="mg"):
         if plag_mode not in ("plag", "ab"):
             raise InputError("plag_mode must be 'plag' or 'ab'")
+        if vertex_weights not in _basalt.VERTEX_WEIGHTS:
+            raise InputError("vertex_weights must be 'mg' or 'femg'")
         self.label = label
         self.raw = dict(oxides)
         self.oxides, notes = parse_oxides(oxides, fe_ratio=fe_ratio,
@@ -39,18 +41,33 @@ class Composition(object):
 
         self.norm, n3 = cipw_norm(self.oxides)
         self.assumptions += n3
-        self.basalt_vec, self.basalt_moles, n4 = _basalt.tetra_from_norm(
-            self.norm, plag_mode=plag_mode)
+        (self.basalt_vec, self.basalt_moles, n4,
+         self.basalt_w) = _basalt.tetra_from_norm(
+            self.norm, plag_mode=plag_mode, weights=vertex_weights)
         self.assumptions += n4
         self.plag_mode = plag_mode
+        self.vertex_weights = vertex_weights
         self.fe_ratio = fe_ratio
         self.yt_group = _basalt.yoder_tilley_group(self.norm)
 
     def vector(self, space):
         return self.cmas_vec if space == "cmas" else self.basalt_vec
 
+    def endmember(self, space, key):
+        """Endmember vector in this composition's weight units."""
+        if space == "cmas":
+            return spaces.vector(space, key)
+        return spaces.basalt_vector(key, weight=False) * self.basalt_w
+
     def norm_wt(self):
         return {k: v for k, v in self.norm.items() if k != "_moles"}
+
+
+def _em(comp, space, key):
+    """Endmember vector in the composition's weight units (falls back to the
+    fixed weights for objects that only provide vector())."""
+    f = getattr(comp, "endmember", None)
+    return f(space, key) if f else spaces.vector(space, key)
 
 
 def classify(comp, space):
@@ -62,8 +79,8 @@ def classify(comp, space):
             out.append(dict(id=pl["id"], plane=pl["label"], side="undefined",
                             sign="?", value=0.0))
             continue
-        P = [spaces.vector(space, k) for k in pl["plane"]]
-        ref = spaces.vector(space, pl["ref"])
+        P = [_em(comp, space, k) for k in pl["plane"]]
+        ref = _em(comp, space, pl["ref"])
         side, value = geo.side_of_plane(x, P, ref)
         where = pl["pos"] if side > 0 else (pl["neg"] if side < 0 else
                                             "exactly on the plane")
@@ -78,6 +95,8 @@ def subspace(comp, space):
     if space == "basalt":
         return comp.yt_group
     tests = {t["id"]: t["sign"] for t in classify(comp, "cmas")}
+    if "?" in tests.values():
+        return "undefined: the composition has no CMAS components"
     if tests.get("critical_undersaturation") == "-":
         return ("critically undersaturated volume (Di-Ol-An-Ne side): "
                 "nepheline-normative, alkalic")
@@ -105,11 +124,15 @@ def project_spec(comp, spec, basis="weight"):
             "basalt tetrahedron this happens when the whole analysis is "
             "feldspar, which is removed by the projection from plagioclase)"
             % space)
-    P = [spaces.vector(space, k) for k in spec["points"]]
-    B = [spaces.vector(space, k) for k in spec["basis"]]
+    P = [_em(comp, space, k) for k in spec["points"]]
+    B = [_em(comp, space, k) for k in spec["basis"]]
 
     a, b_units, cond = geo.solve_projection(x, P, B, return_cond=True)
     b = geo.to_weight(b_units, B) if basis == "weight" else b_units
+    if float(np.sum(np.abs(b))) < 1e-9 * float(np.sum(np.abs(x))):
+        raise geo.ProjectionError(
+            "the composition coincides with the projection point, so its "
+            "projected position is undefined")
     coords = geo.normalised(b)
 
     labels = spec["basis"]

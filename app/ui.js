@@ -39,12 +39,17 @@ function toast(msg) {
   setTimeout(function () { t.remove(); }, 2400);
 }
 function copyText(text) {
+  function fallback() {
+    var ta = document.createElement("textarea"), ok = false;
+    ta.value = text; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+    ta.remove();
+    toast(ok ? "Copied" : "Copy failed - select and copy manually");
+  }
   if (navigator.clipboard && window.isSecureContext)
-    return navigator.clipboard.writeText(text).then(function () { toast("Copied"); });
-  var ta = document.createElement("textarea");
-  ta.value = text; document.body.appendChild(ta); ta.select();
-  try { document.execCommand("copy"); toast("Copied"); } catch (e) { toast("Copy failed - select and copy manually"); }
-  ta.remove();
+    return navigator.clipboard.writeText(text).then(function () { toast("Copied"); }, fallback);
+  fallback();
   return Promise.resolve();
 }
 function download(name, type, data) {
@@ -53,7 +58,17 @@ function download(name, type, data) {
   a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
 }
-function csvCell(s) { s = String(s); return /[",\n\r;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+/* CSV cell, quoted when needed; text that a spreadsheet would run as a
+ * formula (=, +, -, @ at the start, and not a number) gets a leading quote */
+function csvCell(s) {
+  s = String(s);
+  if (/^[=+\-@]/.test(s) && !NUMBER_RE.test(s)) s = "'" + s;
+  return /[",\n\r;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+/* "Al2O3" -> "Al<sub>2</sub>O<sub>3</sub>" for display */
+function chemHTML(s) {
+  return esc(s).replace(/([A-Za-z\)])(\d+)/g, "$1<sub>$2</sub>").replace(/\*$/, "*");
+}
 
 // ------------------------------------------------------------------- theme
 function effectiveTheme() {
@@ -64,12 +79,12 @@ function effectiveTheme() {
 var SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
 var MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
 function syncThemeSwitch() {
-  var light = effectiveTheme() === "light", sw = $("themeSwitch");
-  sw.setAttribute("aria-checked", light ? "true" : "false");
-  sw.title = "Switch to " + (light ? "dark" : "light") + " mode";
-  $("themeThumb").innerHTML = light ? SUN : MOON;
+  var dark = effectiveTheme() === "dark", sw = $("themeSwitch");
+  sw.setAttribute("aria-pressed", dark ? "true" : "false");
+  sw.title = "Switch to " + (dark ? "light" : "dark") + " mode";
+  $("themeThumb").innerHTML = dark ? SUN : MOON;
   var meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", light ? "#ffffff" : "#1f2124");
+  if (meta) meta.setAttribute("content", dark ? "#111827" : "#ffffff");
 }
 $("themeSwitch").addEventListener("click", function () {
   var next = effectiveTheme() === "dark" ? "light" : "dark";
@@ -83,17 +98,67 @@ if (window.matchMedia) {
   if (mq.addEventListener) mq.addEventListener("change", onScheme); else if (mq.addListener) mq.addListener(onScheme);
 }
 
+// ------------------------------------------------------------ input modes
+function setMode(mode) {
+  document.querySelectorAll("[data-mode]").forEach(function (b) {
+    b.setAttribute("aria-selected", b.dataset.mode === mode ? "true" : "false");
+  });
+  $("modeSample").classList.toggle("hidden", mode !== "sample");
+  $("modeDataset").classList.toggle("hidden", mode !== "dataset");
+  $("modeCollection").classList.toggle("hidden", mode !== "collection");
+}
+document.querySelectorAll("[data-mode]").forEach(function (b) {
+  b.addEventListener("click", function () { setMode(b.dataset.mode); });
+});
+
 // ------------------------------------------------------------ input panel
 var grid = $("oxgrid");
 OXIDE_FIELDS.forEach(function (ox) {
-  var d = document.createElement("div"), id = "ox_" + ox.replace("*", "T");
-  d.innerHTML = '<label for="' + id + '">' + (ox === "FeO*" ? "FeO* (total)" : ox) + '</label>'
-    + '<input id="' + id + '" data-ox="' + ox + '" inputmode="decimal" placeholder="0" autocomplete="off">';
-  grid.appendChild(d);
+  var id = "ox_" + ox.replace("*", "T");
+  var lab = document.createElement("label");
+  lab.className = "cell"; lab.setAttribute("for", id);
+  lab.innerHTML = '<span class="f"' + (ox === "FeO*" ? ' title="total iron as FeO"' : "") + '>'
+    + (ox === "FeO*" ? "FeO<sup>T</sup>" : chemHTML(ox)) + '</span>'
+    + '<input id="' + id + '" data-ox="' + ox + '" inputmode="decimal" placeholder="0" autocomplete="off" spellcheck="false">';
+  grid.appendChild(lab);
 });
+var NOT_DETECTED = /^(n\.?d\.?|b\.?d\.?l\.?|tr\.?|trace|nil|-|<\s*(\d+\.?\d*|\.\d+))$/i;
+function updateTotal() {
+  var tot = 0, vol = 0, n = 0, bad = false;
+  grid.querySelectorAll("input").forEach(function (i) {
+    var v = i.value.trim();
+    if (!v || NOT_DETECTED.test(v)) return;
+    if (!NUMBER_RE.test(v)) { bad = true; return; }
+    var x = parseFloat(v); n++;
+    if (i.dataset.ox === "H2O" || i.dataset.ox === "CO2") vol += x; else tot += x;
+  });
+  var bar = $("totalbar"), lo = O.DEFS.validation.total_min, hi = O.DEFS.validation.total_max;
+  bar.className = "totalbar" + (n ? (tot >= lo && tot <= hi && !bad ? " ok" : " warn") : "");
+  bar.firstElementChild.textContent = n ? "Anhydrous total " + tot.toFixed(2) + " wt%" : "Total —";
+  bar.lastElementChild.textContent = !n ? "" : bad ? "check the highlighted value"
+    : (tot >= lo && tot <= hi ? "within " + lo + "-" + hi : "outside " + lo + "-" + hi);
+  // the Fe3+ ratio only matters when total iron is entered
+  var hasTotal = $("ox_FeOT").value.trim() !== "";
+  $("feratio").disabled = !hasTotal;
+  $("feChips").querySelectorAll("button").forEach(function (b) {
+    b.disabled = !hasTotal;
+    b.setAttribute("aria-pressed", Math.abs(Number(b.dataset.fe) - Number($("feratio").value)) < 1e-9 ? "true" : "false");
+  });
+}
+var calcTimer = null;
+function scheduleCalc() {
+  clearTimeout(calcTimer);
+  calcTimer = setTimeout(function () { calculate(); }, 350);
+}
 grid.addEventListener("input", function (e) {
   var v = e.target.value.trim();
-  e.target.setAttribute("aria-invalid", v !== "" && (!NUMBER_RE.test(v) || parseFloat(v) < 0) ? "true" : "false");
+  e.target.setAttribute("aria-invalid", v !== "" && !NOT_DETECTED.test(v) && (!NUMBER_RE.test(v) || parseFloat(v) < 0) ? "true" : "false");
+  updateTotal(); scheduleCalc();
+});
+$("label").addEventListener("input", scheduleCalc);
+$("feChips").addEventListener("click", function (e) {
+  var b = e.target.closest("button"); if (!b || b.disabled) return;
+  $("feratio").value = b.dataset.fe; updateTotal(); calculate();
 });
 
 var EXAMPLES = {};
@@ -115,12 +180,13 @@ function writeOxides(ox) {
     i.value = (v !== undefined && v !== null) ? v : "";
     i.setAttribute("aria-invalid", "false");
   });
+  updateTotal();
 }
 function readOptions() {
   var fr = $("feratio").value.trim();
   return { label: $("label").value.trim() || "sample",
            feRatio: fr === "" ? NaN : Number(fr),
-           plagMode: $("plagmode").value };
+           plagMode: $("plagmode").value, vertexWeights: $("vweights").value };
 }
 function showInputError(msg) {
   var el = $("inputError");
@@ -197,95 +263,138 @@ function runProjection() {
   state.dataRes = state.dataset.map(function (d) {
     var r = null, err = null;
     try { r = O.projectSpec(d.comp, spec); } catch (e) { err = e.message; }
-    return { label: d.label, comp: d.comp, res: r, err: err, rep: d.rep };
+    return { label: d.label, comp: d.comp, res: r, err: err, rep: d.rep, group: d.group, color: d.color };
   });
   renderAll();
 }
 
 // -------------------------------------------------------------- rendering
 function renderAll() {
-  renderClass(); renderProj(); renderComp(); renderAssume(); renderTable();
+  renderClass(); renderWarnings(); renderProj(); renderComp(); renderAssume(); renderTable();
   draw3D(); draw2D();
 }
+function groupNumber(g) { var m = /^(\d)\./.exec(g || ""); return m ? m[1] : "0"; }
 function renderClass() {
   var r = state.rep, el = $("classout");
-  if (!r) { el.innerHTML = '<span class="muted">enter a composition and press Calculate</span>'; return; }
-  var h = '<div><b>' + esc(r.ytGroup) + '</b></div>'
-    + '<div class="muted" style="margin-top:6px">CMAS subvolume</div><div>' + esc(r.cmasSubspace) + '</div>'
-    + '<div class="muted" style="margin-top:8px">position relative to the dividing planes</div><table>';
+  if (!r) { el.innerHTML = '<span class="muted">Enter a composition.</span>'; return; }
+  var g = r.ytGroup, short = g.replace(/^\d\.\s*/, "");
+  var h = '<b class="badge g' + groupNumber(g) + '" title="Yoder & Tilley (1962) normative group">' + esc(short) + '</b>'
+    + '<div class="sub">CMAS subvolume: ' + esc(r.cmasSubspace) + '</div>'
+    + '<table class="planes" style="margin-top:8px"><tr><th>Dividing plane</th><th class="n">side</th><th>meaning</th></tr>';
   (state.space === "cmas" ? r.cmasPlanes : r.basaltPlanes).forEach(function (p) {
     h += '<tr><td>' + esc(p.plane) + '</td><td class="n">' + esc(p.sign) + '</td><td>' + esc(p.side) + '</td></tr>';
   });
   el.innerHTML = h + '</table>';
 }
+/* warnings surface as callouts; routine assumptions stay in the drawer */
+function renderWarnings() {
+  var out = [];
+  if (state.rep) state.rep.assumptions.forEach(function (a) { if (/^WARNING/.test(a)) out.push(["", a.replace(/^WARNING:\s*/, "")]); });
+  if (state.res) state.res.warnings.forEach(function (w) { out.push(["", w]); });
+  if (state.err) out.push(["bad", state.err]);
+  $("warnout").innerHTML = out.map(function (w) {
+    return '<div class="callout ' + w[0] + '" role="note">&#9888; ' + esc(w[1]) + '</div>';
+  }).join("");
+}
 function renderProj() {
   var el = $("projout");
   if (state.err) { el.innerHTML = '<div class="bad">' + esc(state.err) + '</div>'; return; }
   var r = state.res; if (!r) { el.innerHTML = "&mdash;"; return; }
-  var h = '<div><b>' + esc(r.title) + '</b></div>' + (r.source ? '<div class="muted">' + esc(r.source) + '</div>' : "")
-    + '<table style="margin-top:6px"><tr><th>component</th><th class="n">wt %</th><th class="n">formula units</th></tr>';
+  var h = '<div><b style="font-weight:600">' + esc(r.title) + '</b></div>' + (r.source ? '<div class="sub" style="margin-top:2px">' + esc(r.source) + '</div>' : "")
+    + '<table style="margin-top:6px"><tr><th>Component</th><th class="n">wt %</th><th class="n">formula units</th></tr>';
   Object.keys(r.components).forEach(function (k) {
-    h += '<tr><td>' + esc(k) + '</td><td class="n">' + fmt(r.components[k], 3) + '</td><td class="n">' + fmt(r.formulaUnits[k], 4) + '</td></tr>';
+    h += '<tr><td>' + chemHTML(k) + '</td><td class="n">' + fmt(r.components[k], 3) + '</td><td class="n">' + fmt(r.formulaUnits[k], 4) + '</td></tr>';
   });
-  h += '</table><div class="muted" style="margin-top:6px">plot coordinates: x = ' + fmt(r.xy[0], 4) + ', y = ' + fmt(r.xy[1], 4)
-    + ' (unit-side ' + (r.diagram === "ternary" ? "triangle" : "join") + '); condition number ' + fmt(r.conditionNumber, 1) + '</div>';
-  r.projectionLine.forEach(function (l) { h += '<div class="muted">' + esc(l) + '</div>'; });
-  if (r.note) h += '<div class="muted" style="margin-top:6px">' + esc(r.note) + '</div>';
-  r.warnings.forEach(function (w) { h += '<div class="warn" style="margin-top:6px">&#9888; ' + esc(w) + '</div>'; });
+  h += '</table><div class="sub">Plot x = ' + fmt(r.xy[0], 4) + ', y = ' + fmt(r.xy[1], 4)
+    + ' (unit-side ' + (r.diagram === "ternary" ? "triangle" : "join") + ') &middot; condition number ' + fmt(r.conditionNumber, 1) + '</div>';
+  r.projectionLine.forEach(function (l) { h += '<div class="sub" style="margin-top:2px">' + esc(l) + '</div>'; });
+  if (r.note) h += '<div class="sub">' + esc(r.note) + '</div>';
   el.innerHTML = h;
 }
+var FELSIC = ["quartz", "orthoclase", "albite", "anorthite", "nepheline", "leucite", "kalsilite", "acmite", "sodium_metasilicate", "corundum"];
+var MAFIC = ["diopside", "hypersthene", "olivine", "wollastonite", "larnite", "magnetite", "ilmenite", "chromite", "hematite", "apatite", "rutile"];
+function mineralName(k) { k = k.replace(/_/g, " "); return k.charAt(0).toUpperCase() + k.slice(1); }
 function renderComp() {
   var r = state.rep, el = $("compout");
   if (!r) { el.innerHTML = "&mdash;"; return; }
-  var h = '<table><tr><th>CMAS</th><th class="n">weight units</th><th class="n">wt %</th></tr>';
-  ["C", "M", "A", "S"].forEach(function (k) {
-    h += '<tr><td>' + k + '</td><td class="n">' + fmt(r.cmas[k], 3) + '</td><td class="n">' + fmt(r.cmasPct[k], 2) + '</td></tr>';
-  });
-  h += '</table><table style="margin-top:8px"><tr><th>tetrahedron</th><th class="n">wt %</th></tr>';
-  ["Di", "Ol", "Ne", "Qz"].forEach(function (k) { h += '<tr><td>' + k + '</td><td class="n">' + fmt(r.basaltPct[k], 2) + '</td></tr>'; });
-  h += '</table><table style="margin-top:8px"><tr><th>CIPW norm</th><th class="n">wt %</th></tr>';
-  Object.keys(r.norm).sort(function (a, b) { return r.norm[b] - r.norm[a]; }).forEach(function (k) {
-    h += '<tr><td>' + esc(k) + '</td><td class="n">' + fmt(r.norm[k], 2) + '</td></tr>';
-  });
-  el.innerHTML = h + '</table>';
+  var h = '<div class="strip"><div class="box"><h3>CMAS (wt %)</h3>';
+  ["C", "M", "A", "S"].forEach(function (k) { h += '<div class="kv"><span>' + k + '</span><span>' + fmt(r.cmasPct[k], 2) + '</span></div>'; });
+  h += '</div><div class="box"><h3>Di-Ol-Ne-Qz (wt %)</h3>';
+  ["Di", "Ol", "Ne", "Qz"].forEach(function (k) { h += '<div class="kv"><span>' + k + '</span><span>' + fmt(r.basaltPct[k], 2) + '</span></div>'; });
+  h += '</div></div>';
+  function col(keys) {
+    var rows = keys.filter(function (k) { return r.norm[k] > 0.005; });
+    return '<table><tr><th>' + (keys === FELSIC ? "Felsic" : "Mafic and accessory") + '</th><th class="n">wt %</th></tr>'
+      + (rows.length ? rows.map(function (k) { return '<tr><td>' + esc(mineralName(k)) + '</td><td class="n">' + fmt(r.norm[k], 2) + '</td></tr>'; }).join("")
+                     : '<tr><td class="muted">none</td><td></td></tr>') + '</table>';
+  }
+  var total = 0; Object.keys(r.norm).forEach(function (k) { total += r.norm[k]; });
+  h += '<div class="norm2" style="margin-top:10px">' + col(FELSIC) + col(MAFIC) + '</div>'
+    + '<div class="sub">CIPW norm total ' + fmt(total, 2) + ' wt%</div>';
+  el.innerHTML = h;
 }
 function renderAssume() {
   var el = $("assumeout");
-  if (!state.rep) { el.innerHTML = "&mdash;"; return; }
-  var list = state.rep.assumptions;
-  el.innerHTML = list.length ? '<ul>' + list.map(function (a) {
-    return '<li' + (/^WARNING/.test(a) ? ' class="warn"' : "") + '>' + esc(a) + '</li>';
-  }).join("") + '</ul>' : '<span class="muted">none beyond the standard reduction</span>';
+  if (!state.rep) { el.innerHTML = "&mdash;"; $("assumeSum").textContent = "Assumptions applied"; return; }
+  var list = state.rep.assumptions.filter(function (a) { return !/^WARNING/.test(a); });
+  $("assumeSum").textContent = "Assumptions applied (" + list.length + ")";
+  el.innerHTML = list.length ? '<ul>' + list.map(function (a) { return '<li>' + esc(a) + '</li>'; }).join("") + '</ul>'
+    : '<span class="muted">None beyond the standard reduction.</span>';
 }
 function resultRows() {
   var rows = [];
-  if (state.res) rows.push({ label: state.comp.label, rep: state.rep, res: state.res });
-  state.dataRes.forEach(function (d) { if (d.res) rows.push({ label: d.label, rep: d.rep, res: d.res }); });
+  if (state.res) rows.push({ label: state.comp.label, rep: state.rep, res: state.res, group: "" });
+  state.dataRes.forEach(function (d) { if (d.res) rows.push({ label: d.label, rep: d.rep, res: d.res, group: d.group || "" }); });
   return rows;
 }
 function renderTable() {
-  var el = $("tabout"), rows = resultRows();
-  if (!rows.length) { el.innerHTML = '<div class="muted">nothing calculated yet</div>'; return; }
-  var keys = Object.keys(rows[0].res.components);
-  var h = '<table><tr><th>sample</th>' + keys.map(function (k) { return '<th class="n">' + esc(k) + '</th>'; }).join("")
+  var el = $("tabout"), rows = resultRows(), skipped = state.dataRes.filter(function (d) { return d.err; });
+  var note = skipped.length ? '<div class="callout">' + skipped.length
+    + ' dataset composition(s) cannot be shown in this projection: ' + esc(skipped[0].err) + '</div>' : "";
+  if (!rows.length) { el.innerHTML = '<div class="muted">Nothing calculated yet.</div>' + note; return; }
+  var keys = Object.keys(rows[0].res.components), groups = rows.some(function (r) { return r.group; });
+  var h = '<table><tr><th>Sample</th>' + (groups ? '<th>Group</th>' : "") + keys.map(function (k) { return '<th class="n">' + chemHTML(k) + '</th>'; }).join("")
     + '<th class="n">x</th><th class="n">y</th><th>Yoder &amp; Tilley group</th></tr>';
   rows.forEach(function (r) {
-    h += '<tr><td>' + esc(r.label) + '</td>' + keys.map(function (k) { return '<td class="n">' + fmt(r.res.components[k], 2) + '</td>'; }).join("")
+    h += '<tr><td>' + esc(r.label) + '</td>' + (groups ? '<td>' + esc(r.group) + '</td>' : "")
+      + keys.map(function (k) { return '<td class="n">' + fmt(r.res.components[k], 2) + '</td>'; }).join("")
       + '<td class="n">' + fmt(r.res.xy[0], 4) + '</td><td class="n">' + fmt(r.res.xy[1], 4) + '</td><td>' + esc(r.rep.ytGroup.split(" (")[0]) + '</td></tr>';
   });
-  var skipped = state.dataRes.filter(function (d) { return d.err; });
-  if (skipped.length) h += '<tr><td colspan="' + (keys.length + 4) + '" class="warn">' + skipped.length
-    + ' dataset composition(s) cannot be shown in this projection: ' + esc(skipped[0].err) + '</td></tr>';
-  el.innerHTML = h + '</table>';
+  el.innerHTML = h + '</table>' + note;
+}
+
+// --------------------------------------------------------- dataset groups
+var GROUP_LIGHT = ["#1f5fbf", "#0f8a6c", "#8e44ad", "#b8860b", "#c0392b", "#2c7fb8", "#5b7f1d", "#d35400"];
+var GROUP_DARK = ["#6ea8ff", "#45d1a5", "#c493e6", "#f0c45a", "#ff8a7a", "#7cc4f0", "#a7d46b", "#ffa45c"];
+function groupList() {
+  var seen = [];
+  state.dataRes.forEach(function (d) { if (d.group && seen.indexOf(d.group) < 0) seen.push(d.group); });
+  return seen;
+}
+function dataColor(d) {
+  if (d.color) return d.color;
+  if (!d.group) return cssVar("--data");
+  var pal = effectiveTheme() === "dark" ? GROUP_DARK : GROUP_LIGHT;
+  return pal[groupList().indexOf(d.group) % pal.length];
+}
+function legendHTML() {
+  var h = '<span><span class="sw" style="background:var(--sample)"></span>Sample</span>';
+  var groups = groupList();
+  if (groups.length) groups.forEach(function (g) {
+    var d = state.dataRes.filter(function (x) { return x.group === g; })[0];
+    h += '<span><span class="sw" style="background:' + esc(dataColor(d)) + '"></span>' + esc(g) + '</span>';
+  });
+  else if (state.dataRes.length) h += '<span><span class="sw" style="background:var(--data)"></span>Dataset</span>';
+  return h + '<span><span class="sw" style="background:var(--ref)"></span>Reference phases</span>';
 }
 
 // -------------------------------------------------------------------- 2-D
-var SVG_W = 640, SVG_H = 640, PAD = 70, TOP = 96;
+var SVG_W = 640, SVG_H = 650, PAD = 74, TOP = 96;
 function draw2D() {
   var wrap = $("svgwrap"), spec = state.spec;
   if (!spec) { wrap.innerHTML = ""; return; }
   var ink = cssVar("--ink"), muted = cssVar("--muted"), line = cssVar("--line"), panel = cssVar("--panel");
-  var cSample = cssVar("--sample"), cData = cssVar("--data"), cRef = cssVar("--ref");
+  var cSample = cssVar("--sample"), cRef = cssVar("--ref");
   var side = SVG_W - 2 * PAD, binary = spec.basis.length === 2;
   var baseY = binary ? TOP + 220 : TOP + (Math.sqrt(3) / 2) * side + 10;
   var H = binary ? TOP + 330 : SVG_H;
@@ -297,17 +406,17 @@ function draw2D() {
     return '<text x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" text-anchor="' + anchor + '" font-size="' + size
       + '" fill="' + fill + '"' + (weight ? ' font-weight="' + weight + '"' : "") + '>' + esc(t) + '</text>';
   }
-  function ln(a, b, c, w, dash) {
+  function ln(a, b, c, w, dash, op) {
     return '<line x1="' + a[0].toFixed(1) + '" y1="' + a[1].toFixed(1) + '" x2="' + b[0].toFixed(1) + '" y2="' + b[1].toFixed(1)
-      + '" stroke="' + c + '" stroke-width="' + w + '"' + (dash ? ' stroke-dasharray="' + dash + '"' : "") + '/>';
+      + '" stroke="' + c + '" stroke-width="' + w + '"' + (dash ? ' stroke-dasharray="' + dash + '"' : "")
+      + (op ? ' stroke-opacity="' + op + '"' : "") + '/>';
   }
   function mix(a, b, f) { return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; }
 
   s.push('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + SVG_W + ' ' + H + '" font-family="Segoe UI, Arial, sans-serif" role="img" aria-label="' + esc(spec.title || "projection") + '">');
   s.push('<rect width="100%" height="100%" fill="' + panel + '"/>');
-  // title block (reserved)
   s.push(txt(SVG_W / 2, 30, spec.title || "", "middle", 15, ink, 600));
-  s.push(txt(SVG_W / 2, 50, "projected from " + spec.points.join(" + ") + " — weight per cent", "middle", 12, muted));
+  s.push(txt(SVG_W / 2, 50, "Projected from " + spec.points.join(" + ") + " · weight per cent", "middle", 12, muted));
   if (spec.source) s.push(txt(SVG_W / 2, 67, spec.source, "middle", 11, muted));
   reserved.push({ x0: 0, y0: 0, x1: SVG_W, y1: 76 });
 
@@ -318,8 +427,8 @@ function draw2D() {
     s.push(ln(a, b, ink, 1.6));
     for (var i = 0; i <= 10; i++) {
       var p = P(i / 10, 0);
-      s.push(ln(p, [p[0], p[1] + 7], ink, 1));
-      ticks.push({ x: p[0], y: p[1] + 21, t: String(i * 10) });
+      s.push(ln(p, [p[0], p[1] + 6], ink, 1));
+      if (i % 2 === 0) ticks.push({ x: p[0], y: p[1] + 19, t: String(i * 10), anchor: "middle" });
     }
     s.push(txt(a[0], a[1] - 16, spec.basis[0], "middle", 14, ink, 600));
     s.push(txt(b[0], b[1] - 16, spec.basis[1], "middle", 14, ink, 600));
@@ -331,26 +440,31 @@ function draw2D() {
     vertexPts = [v0, v1, v2];
     for (var g = 1; g < 10; g++) {
       var f = g / 10;
-      s.push(ln(mix(v0, v2, f), mix(v1, v2, f), line, 0.7));
-      s.push(ln(mix(v0, v1, f), mix(v0, v2, f), line, 0.7));
-      s.push(ln(mix(v1, v0, f), mix(v1, v2, f), line, 0.7));
+      s.push(ln(mix(v0, v2, f), mix(v1, v2, f), line, 0.8, "2,3", 0.9));
+      s.push(ln(mix(v0, v1, f), mix(v0, v2, f), line, 0.8, "2,3", 0.9));
+      s.push(ln(mix(v1, v0, f), mix(v1, v2, f), line, 0.8, "2,3", 0.9));
     }
     s.push('<polygon points="' + [v0, v1, v2].map(function (q) { return q[0].toFixed(1) + "," + q[1].toFixed(1); }).join(" ")
-      + '" fill="none" stroke="' + ink + '" stroke-width="1.6"/>');
-    // tick labels on the base (percent of the right-hand vertex)
-    for (var t = 20; t <= 80; t += 20) {
-      var tp = P(t / 100, 0);
-      ticks.push({ x: tp[0], y: tp[1] + 15, t: String(t) });
-    }
-    s.push(txt(v0[0] - 10, v0[1] + 30, spec.basis[0], "end", 14, ink, 600));
-    s.push(txt(v1[0] + 10, v1[1] + 30, spec.basis[1], "start", 14, ink, 600));
-    s.push(txt(v2[0], v2[1] - 12, spec.basis[2], "middle", 14, ink, 600));
-    reserved.push({ x0: 0, y0: v0[1] + 4, x1: SVG_W, y1: v0[1] + 36 });
-    reserved.push({ x0: v2[0] - 40, y0: v2[1] - 30, x1: v2[0] + 40, y1: v2[1] - 6 });
+      + '" fill="none" stroke="' + ink + '" stroke-width="1.6" stroke-linejoin="round"/>');
+    // exterior ticks every 10 %, labelled every 20 %, along all three edges;
+    // each edge is read as the percentage of the vertex it runs towards
+    var edges = [[v0, v1, [0, 1]], [v1, v2, [0.866, -0.5]], [v2, v0, [-0.866, -0.5]]];
+    edges.forEach(function (e) {
+      for (var t = 1; t < 10; t++) {
+        var q = mix(e[0], e[1], t / 10), n = e[2];
+        s.push(ln(q, [q[0] + n[0] * 6, q[1] + n[1] * 6], ink, 1));
+        if (t % 2 === 0) ticks.push({ x: q[0] + n[0] * 17, y: q[1] + n[1] * 17 + 3.5, t: String(t * 10),
+                                      anchor: n[0] > 0.1 ? "start" : n[0] < -0.1 ? "end" : "middle" });
+      }
+    });
+    s.push(txt(v0[0] - 10, v0[1] + 34, spec.basis[0], "end", 14, ink, 600));
+    s.push(txt(v1[0] + 10, v1[1] + 34, spec.basis[1], "start", 14, ink, 600));
+    s.push(txt(v2[0], v2[1] - 14, spec.basis[2], "middle", 14, ink, 600));
+    reserved.push({ x0: 0, y0: v0[1] + 4, x1: SVG_W, y1: v0[1] + 40 });
+    reserved.push({ x0: v2[0] - 40, y0: v2[1] - 32, x1: v2[0] + 40, y1: v2[1] - 6 });
   }
 
   var tickInsert = s.length;
-  // reference phases
   var keys = Object.keys(spec.space === "cmas" ? O.CMAS_ENDMEMBERS : O.BASALT_ENDMEMBERS);
   var refMarks = [];
   keys.forEach(function (k) {
@@ -373,29 +487,29 @@ function draw2D() {
     if (!d.res) return;
     var p = binary ? P(d.res.xy[0], 0) : P(d.res.xy[0], d.res.xy[1]);
     if (!inView(p)) { offDiagram.push(d.label); return; }
+    var col = dataColor(d);
     markers.push({ x: p[0], y: p[1], r: 4.5 });
-    s.push('<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="4.5" fill="' + cData
-      + '" fill-opacity="0.85"><title>' + esc(d.label + ": " + Object.keys(d.res.components).map(function (k) {
-        return k + " " + d.res.components[k].toFixed(1); }).join(", ")) + '</title></circle>');
-    if (showDataLabels) items.push({ x: p[0], y: p[1], text: shortLabel(d.label), size: 10, r: 4.5, priority: 2, fill: cData });
-    else reserved.push({ x0: p[0] - 5.5, y0: p[1] - 5.5, x1: p[0] + 5.5, y1: p[1] + 5.5 });   // obstacle only
+    s.push('<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="4.5" fill="' + esc(col)
+      + '" fill-opacity="0.85" stroke="' + panel + '" stroke-width="0.8"><title>' + esc(d.label + (d.group ? " [" + d.group + "]" : "") + ": "
+      + Object.keys(d.res.components).map(function (k) { return k + " " + d.res.components[k].toFixed(1); }).join(", ")) + '</title></circle>');
+    if (showDataLabels) items.push({ x: p[0], y: p[1], text: shortLabel(d.label), size: 10, r: 4.5, priority: 2, fill: col });
+    else reserved.push({ x0: p[0] - 5.5, y0: p[1] - 5.5, x1: p[0] + 5.5, y1: p[1] + 5.5 });
   });
   if (state.res) {
     var sp = binary ? P(state.res.xy[0], 0) : P(state.res.xy[0], state.res.xy[1]);
     if (inView(sp)) {
-      markers.push({ x: sp[0], y: sp[1], r: 6.5 });
+      markers.push({ x: sp[0], y: sp[1], r: 7 });
       s.push('<circle cx="' + sp[0].toFixed(1) + '" cy="' + sp[1].toFixed(1) + '" r="6.5" fill="' + cSample
-        + '" stroke="' + panel + '" stroke-width="1.5"><title>' + esc(state.comp.label) + '</title></circle>');
+        + '" stroke="' + panel + '" stroke-width="2.2"><title>' + esc(state.comp.label) + '</title></circle>');
       items.push({ x: sp[0], y: sp[1], text: state.comp.label, size: 12.5, r: 7, priority: 10, required: true, fill: cSample, weight: 600 });
     } else offDiagram.unshift(state.comp.label + " (sample)");
   }
 
-  // tick labels are drawn only where they do not sit on a data point
   ticks.forEach(function (tk) {
-    var w = measureText(tk.t, 9.5) / 2 + 1;
-    var box = { x0: tk.x - w, y0: tk.y - 10, x1: tk.x + w, y1: tk.y + 2 };
+    var w = measureText(tk.t, 9.5), x0 = tk.anchor === "start" ? tk.x : tk.anchor === "end" ? tk.x - w : tk.x - w / 2;
+    var box = { x0: x0 - 1, y0: tk.y - 10, x1: x0 + w + 1, y1: tk.y + 2 };
     var hit = markers.some(function (m) { return LABELS.overlaps(box, { x0: m.x - m.r, y0: m.y - m.r, x1: m.x + m.r, y1: m.y + m.r }); });
-    if (!hit) s.splice(tickInsert, 0, txt(tk.x, tk.y, tk.t, "middle", 9.5, muted));
+    if (!hit) { s.splice(tickInsert, 0, txt(tk.x, tk.y, tk.t, tk.anchor, 9.5, muted)); reserved.push(box); }
   });
   LABELS.place(items, reserved, bounds, { measure: measureText });
   items.forEach(function (it) {
@@ -408,12 +522,14 @@ function draw2D() {
   });
   s.push('</svg>');
   wrap.innerHTML = s.join("");
+  $("legend2d").innerHTML = legendHTML();
 
-  var cap = (spec.source ? spec.source + ". " : "") + "Grey points are the reference phases of the system in this projection (hover for names).";
+  var cap = (spec.source ? spec.source + ". " : "") + "Grey points are the reference phases of the system in this projection (hover for names)."
+    + (binary ? "" : " Each edge is graduated in per cent of the vertex it runs towards.");
   var hidden = items.filter(function (i) { return !i.placed; }).length;
   if (hidden) cap += " " + hidden + " label(s) omitted to avoid overlaps; hover the points.";
   if (offDiagram.length) cap += " Outside the visible diagram: " + offDiagram.slice(0, 6).join(", ")
-    + (offDiagram.length > 6 ? " and " + (offDiagram.length - 6) + " more" : "") + " (see the table of results).";
+    + (offDiagram.length > 6 ? " and " + (offDiagram.length - 6) + " more" : "") + " (see the results table).";
   $("cap2d").textContent = cap;
 }
 var measureCtx = document.createElement("canvas").getContext("2d");
@@ -425,6 +541,8 @@ function shortLabel(l) { l = String(l); return l.length > 22 ? l.slice(0, 21) + 
 
 // -------------------------------------------------------------------- 3-D
 var cv = $("cv"), ctx = cv.getContext("2d");
+var DEFAULT_ROT = { x: -0.45, y: 0.7 }, CENTRE = [0.5, 0.29, 0.2], EYE = 3.2;
+var hits3d = [];
 function resize() {
   var r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
   if (!r.width) return;
@@ -433,22 +551,39 @@ function resize() {
 window.addEventListener("resize", function () { resize(); });
 function rot(p) {
   var cx = Math.cos(state.rotX), sx = Math.sin(state.rotX), cy = Math.cos(state.rotY), sy = Math.sin(state.rotY);
-  var x = p[0] - 0.5, y = p[1] - 0.29, z = p[2] - 0.2;
+  var x = p[0] - CENTRE[0], y = p[1] - CENTRE[1], z = p[2] - CENTRE[2];
   var x1 = x * cy + z * sy, z1 = -x * sy + z * cy;
   return [x1, y * cx - z1 * sx, y * sx + z1 * cx];
 }
 function proj3(p) {
-  var r = rot(p), w = cv.clientWidth, h = cv.clientHeight, sc = Math.min(w, h) * 0.62, d = 3.2 / (3.2 - r[2]);
+  var r = rot(p), w = cv.clientWidth, h = cv.clientHeight, sc = Math.min(w, h) * 0.62, d = EYE / (EYE - r[2]);
   return [w / 2 + r[0] * sc * d, h / 2 - r[1] * sc * d];
 }
 function rgba(triplet, a) { return "rgba(" + triplet + "," + a + ")"; }
+function sub3(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
+function cross3(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+function dot3(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+/* An edge is hidden when both faces that meet along it face away from the
+ * eye; hidden edges are drawn dashed and faint (no Necker-cube ambiguity). */
+function frontFaces(V) {
+  var R = V.map(rot), c = [0, 0, 0];
+  R.forEach(function (p) { c[0] += p[0] / 4; c[1] += p[1] / 4; c[2] += p[2] / 4; });
+  var faces = [[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]];
+  return faces.map(function (f) {
+    var a = R[f[0]], b = R[f[1]], d = R[f[2]];
+    var n = cross3(sub3(b, a), sub3(d, a)), fc = [(a[0] + b[0] + d[0]) / 3, (a[1] + b[1] + d[1]) / 3, (a[2] + b[2] + d[2]) / 3];
+    if (dot3(n, sub3(fc, c)) < 0) n = [-n[0], -n[1], -n[2]];
+    return { v: f, front: dot3(n, sub3([0, 0, EYE], fc)) > 0 };
+  });
+}
 function draw3D() {
   var w = cv.clientWidth, h = cv.clientHeight;
   if (!w) return;
   ctx.clearRect(0, 0, w, h);
+  hits3d = [];
   var space = state.space, V = O.TETRA_VERTS;
   var labels = space === "cmas" ? ["C", "M", "A", "S"] : ["Di", "Ol", "Ne", "Qz"];
-  var ink = cssVar("--ink"), muted = cssVar("--muted"), ref = cssVar("--ref");
+  var ink = cssVar("--ink"), muted = cssVar("--muted"), ref = cssVar("--ref"), panel = cssVar("--panel");
   var planeCols = [cssVar("--plane1"), cssVar("--plane2")];
   if ($("showplanes").checked) {
     var planes = space === "cmas" ? O.CMAS_PLANES.slice(0, 2) : O.BASALT_PLANES;
@@ -457,17 +592,23 @@ function draw3D() {
       if (pts.some(function (p) { return !p; })) return;
       var q = pts.map(proj3);
       ctx.beginPath(); ctx.moveTo(q[0][0], q[0][1]); ctx.lineTo(q[1][0], q[1][1]); ctx.lineTo(q[2][0], q[2][1]); ctx.closePath();
-      ctx.fillStyle = rgba(planeCols[i % 2], 0.2); ctx.fill();
-      ctx.strokeStyle = rgba(planeCols[i % 2], 0.8); ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = rgba(planeCols[i % 2], 0.16); ctx.fill();
+      ctx.strokeStyle = rgba(planeCols[i % 2], 0.75); ctx.lineWidth = 1; ctx.stroke();
     });
   }
-  ctx.strokeStyle = ink; ctx.lineWidth = 1.2;
+  var faces = frontFaces(V);
   [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]].forEach(function (e) {
+    var visible = faces.some(function (f) { return f.front && f.v.indexOf(e[0]) >= 0 && f.v.indexOf(e[1]) >= 0; });
     var a = proj3(V[e[0]]), b = proj3(V[e[1]]);
+    ctx.save();
+    ctx.strokeStyle = ink;
+    if (visible) { ctx.lineWidth = 1.6; ctx.setLineDash([]); }
+    else { ctx.lineWidth = 1; ctx.setLineDash([4, 4]); ctx.globalAlpha = 0.35; }
     ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+    ctx.restore();
   });
   ctx.font = "600 14px Segoe UI, sans-serif"; ctx.fillStyle = ink;
-  var cen = proj3([0.5, 0.29, 0.2]);
+  var cen = proj3(CENTRE);
   V.forEach(function (v, i) {
     var p = proj3(v), dx = p[0] - cen[0], dy = p[1] - cen[1], n = Math.hypot(dx, dy) || 1;
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
@@ -481,16 +622,18 @@ function draw3D() {
     var xyz = O.tetraXYZ(O.vec(space, k)); if (!xyz) return;
     var p = proj3(xyz);
     ctx.fillStyle = ref; ctx.beginPath(); ctx.arc(p[0], p[1], 2.6, 0, 6.3); ctx.fill();
+    hits3d.push({ x: p[0], y: p[1], text: k + " - " + O.endmemberName(space, k) });
     var box = { x0: p[0] + 4, y0: p[1] - 13, x1: p[0] + 6 + ctx.measureText(k).width, y1: p[1] - 1 };
     if (!placed3.some(function (b) { return LABELS.overlaps(b, box); })) {
       placed3.push(box); ctx.fillStyle = muted; ctx.fillText(k, p[0] + 5, p[1] - 3);
     }
   });
-  var cData = cssVar("--data"), cSample = cssVar("--sample");
+  var cSample = cssVar("--sample");
   state.dataRes.forEach(function (d) {
     var xyz = space === "cmas" ? d.rep.xyzCmas : d.rep.xyzBasalt; if (!xyz) return;
-    var p = proj3(xyz); ctx.fillStyle = cData; ctx.globalAlpha = 0.85;
+    var p = proj3(xyz); ctx.fillStyle = dataColor(d); ctx.globalAlpha = 0.88;
     ctx.beginPath(); ctx.arc(p[0], p[1], 4, 0, 6.3); ctx.fill(); ctx.globalAlpha = 1;
+    hits3d.push({ x: p[0], y: p[1], text: d.label + (d.group ? " [" + d.group + "]" : "") });
   });
   if (state.rep) {
     var sx = space === "cmas" ? state.rep.xyzCmas : state.rep.xyzBasalt;
@@ -506,32 +649,66 @@ function draw3D() {
           ctx.fillStyle = cSample; ctx.beginPath(); ctx.arc(a[0], a[1], 3.5, 0, 6.3); ctx.fill();
         }
       }
-      ctx.fillStyle = cSample; ctx.beginPath(); ctx.arc(sp[0], sp[1], 6, 0, 6.3); ctx.fill();
+      ctx.fillStyle = cSample; ctx.strokeStyle = panel; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(sp[0], sp[1], 6, 0, 6.3); ctx.fill(); ctx.stroke();
       ctx.fillStyle = ink; ctx.font = "600 12px Segoe UI, sans-serif";
       ctx.fillText(state.comp.label, sp[0] + 9, sp[1] - 8);
+      hits3d.push({ x: sp[0], y: sp[1], text: state.comp.label + " (sample)" });
     }
   }
-  $("cap3d").textContent = space === "cmas"
-    ? "CMAS tetrahedron C-M-A-S with the critical plane of silica undersaturation (Di-Ol-An) and the plane of silica saturation (Di-Hy-An). Drag to rotate."
-    : "Yoder & Tilley basalt tetrahedron Di-Ol-Ne-Qz with the critical plane of silica undersaturation (Cpx-Ol-Pl) and the plane of silica saturation (Cpx-Opx-Pl). Drag to rotate.";
+  $("cap3d").textContent = (space === "cmas"
+    ? "CMAS tetrahedron C-M-A-S with the critical plane of silica undersaturation (Di-Ol-An) and the plane of silica saturation (Di-Hy-An)."
+    : "Yoder & Tilley basalt tetrahedron Di-Ol-Ne-Qz with the critical plane of silica undersaturation (Cpx-Ol-Pl) and the plane of silica saturation (Cpx-Opx-Pl).")
+    + " Hidden edges are dashed. Drag to rotate; hover a point for its name.";
   $("legend3d").innerHTML =
-    '<span><span class="sw" style="background:' + rgba(planeCols[0], 0.7) + '"></span>critical plane of undersaturation</span>'
-    + '<span><span class="sw" style="background:' + rgba(planeCols[1], 0.7) + '"></span>plane of silica saturation</span>'
-    + '<span><span class="sw" style="background:var(--sample)"></span>sample</span>'
-    + '<span><span class="sw" style="background:var(--data)"></span>dataset</span>'
-    + '<span><span class="sw" style="background:var(--ref)"></span>reference phases</span>';
+    '<span><span class="sw" style="background:' + rgba(planeCols[0], 0.7) + '"></span>Critical plane of undersaturation</span>'
+    + '<span><span class="sw" style="background:' + rgba(planeCols[1], 0.7) + '"></span>Plane of silica saturation</span>' + legendHTML();
+  if (state.spec) $("viewProjKey").textContent = state.spec.points[0];
 }
 var drag = null;
-cv.addEventListener("pointerdown", function (e) { drag = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener("pointerdown", function (e) { drag = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); $("tip3d").classList.add("hidden"); });
 cv.addEventListener("pointermove", function (e) {
-  if (!drag) return;
-  state.rotY += (e.clientX - drag[0]) * 0.01; state.rotX += (e.clientY - drag[1]) * 0.01;
-  drag = [e.clientX, e.clientY]; draw3D();
+  if (drag) {
+    state.rotY += (e.clientX - drag[0]) * 0.01; state.rotX += (e.clientY - drag[1]) * 0.01;
+    drag = [e.clientX, e.clientY]; draw3D(); return;
+  }
+  var r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, best = null, bd = 64;
+  hits3d.forEach(function (h) { var d = (h.x - x) * (h.x - x) + (h.y - y) * (h.y - y); if (d < bd) { bd = d; best = h; } });
+  var tip = $("tip3d");
+  if (!best) { tip.classList.add("hidden"); return; }
+  tip.textContent = best.text; tip.style.left = best.x + "px"; tip.style.top = best.y + "px"; tip.classList.remove("hidden");
 });
-cv.addEventListener("pointerup", function () { drag = null; });
-setInterval(function () { if ($("spin").checked && !$("t3d").classList.contains("hidden")) { state.rotY += 0.006; draw3D(); } }, 50);
+function endDrag() { drag = null; }
+cv.addEventListener("pointerup", endDrag);
+cv.addEventListener("pointercancel", endDrag);
+cv.addEventListener("pointerleave", function () { $("tip3d").classList.add("hidden"); });
+/* turn the tetrahedron so the line from the projection phase to the centre
+ * of the target plane points straight into the screen */
+function viewFromProjection() {
+  var spec = state.spec; if (!spec || spec.space !== state.space) return;
+  var p = O.tetraXYZ(O.vec(state.space, spec.points[0]));
+  var t = spec.basis.map(function (k) { return O.tetraXYZ(O.vec(state.space, k)); });
+  if (!p || t.some(function (q) { return !q; })) return;
+  var c = [0, 0, 0];
+  t.forEach(function (q) { for (var i = 0; i < 3; i++) c[i] += q[i] / t.length; });
+  var d = sub3(c, p), L = Math.hypot(d[0], d[2]);
+  state.rotY = Math.atan2(-d[0], d[2]);
+  state.rotX = Math.atan2(-d[1], -L);
+  $("spin").checked = false; draw3D();
+}
+$("viewProj").addEventListener("click", viewFromProjection);
+$("viewReset").addEventListener("click", function () { state.rotX = DEFAULT_ROT.x; state.rotY = DEFAULT_ROT.y; draw3D(); });
+var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+if (reduceMotion) $("spin").disabled = true;
+setInterval(function () {
+  if ($("spin").checked && !document.hidden && !$("t3d").classList.contains("hidden")) { state.rotY += 0.006; draw3D(); }
+}, 50);
 
 // -------------------------------------------------------------- datasets
+/* records: [{label, oxides, line?, error?, opts?: {feRatio, plagMode,
+ * vertexWeights}, group?, color?}]; a record's own settings override the
+ * form's (CSV columns fe_ratio / plag_mode / vertex_weights, or the settings
+ * saved with a collection item) */
 function loadRecords(records, name) {
   var opts = readOptions(), skipped = [];
   if (!(opts.feRatio >= 0 && opts.feRatio <= 1)) opts.feRatio = 0.15;
@@ -540,9 +717,12 @@ function loadRecords(records, name) {
     var label = rec.label || ("row " + (i + 1));
     try {
       if (rec.error) throw { name: "InputError", message: rec.error };
-      var c = new O.Composition(rec.oxides, { label: label, feRatio: opts.feRatio, plagMode: opts.plagMode,
-                                              lenient: $("csvLenient").checked });
-      state.dataset.push({ label: label, comp: c, rep: O.report(c) });
+      var o = rec.opts || {};
+      var c = new O.Composition(rec.oxides, { label: label,
+        feRatio: o.feRatio !== undefined ? o.feRatio : opts.feRatio,
+        plagMode: o.plagMode || opts.plagMode, vertexWeights: o.vertexWeights || opts.vertexWeights,
+        lenient: $("csvLenient").checked });
+      state.dataset.push({ label: label, comp: c, rep: O.report(c), group: rec.group || "", color: rec.color || "" });
     } catch (e) {
       if (e.name !== "InputError") throw e;
       skipped.push((rec.line ? "line " + rec.line : label) + ": " + e.message);
@@ -551,18 +731,24 @@ function loadRecords(records, name) {
   state.datasetName = name;
   $("csvReport").innerHTML = esc(name) + ": " + state.dataset.length + " plotted"
     + (skipped.length ? ', <span class="warn">' + skipped.length + " skipped</span><ul>"
-      + skipped.slice(0, 8).map(function (s) { return "<li>" + esc(s) + "</li>"; }).join("") + "</ul>" : "");
+      + skipped.slice(0, 8).map(function (s) { return "<li>" + esc(s) + "</li>"; }).join("")
+      + (skipped.length > 8 ? "<li>and " + (skipped.length - 8) + " more</li>" : "") + "</ul>" : "");
   runProjection();
 }
 var METADATA = O.DEFS.metadata_columns.map(function (c) { return c.toLowerCase(); });
 var LABEL_COLS = ["label", "sample", "sample name", "name", "id", "no", "no."];
+var COLOR_RE = /^(#[0-9a-f]{3}|#[0-9a-f]{6}|[a-z]{3,20})$/i;
 /* Same column rules as the command line: metadata columns are skipped,
  * any other unknown column stops the import unless "lenient" is ticked. */
 function recordsFromCSV(text) {
   var parsed = CSV.parseObjects(text), lenient = $("csvLenient").checked;
   var lower = parsed.header.map(function (h) { return h.toLowerCase(); });
-  var labelKey = null;
-  LABEL_COLS.some(function (c) { var i = lower.indexOf(c); if (i >= 0) { labelKey = parsed.header[i]; return true; } return false; });
+  function col(names) {
+    for (var i = 0; i < names.length; i++) { var j = lower.indexOf(names[i]); if (j >= 0) return parsed.header[j]; }
+    return null;
+  }
+  var labelKey = col(LABEL_COLS), feKey = col(["fe_ratio"]), plagKey = col(["plag_mode"]),
+      vwKey = col(["vertex_weights"]), groupKey = col(["group"]), colorKey = col(["color", "colour"]);
   var use = parsed.header.filter(function (h) { return METADATA.indexOf(h.toLowerCase()) < 0; });
   var bad = O.unknownColumns(use);
   if (bad.length && !lenient)
@@ -570,29 +756,51 @@ function recordsFromCSV(text) {
       return "'" + b[0] + "'" + (b[1] ? " (did you mean " + b[1] + "?)" : ""); }).join(", ")
       + ". Rename the column" + (bad.length > 1 ? "s" : "") + ", or tick “lenient import” to ignore them.");
   return parsed.records.map(function (r) {
-    var ox = {};
+    var ox = {}, opts = {}, err = null;
     use.forEach(function (h) { if (r[h] !== undefined && String(r[h]).trim() !== "") ox[h] = r[h]; });
-    if (r.__extra) return { label: labelKey ? r[labelKey] : null, oxides: ox, line: r.__line,
-                            error: r.__extra + " more field(s) than the header (unquoted comma?)" };
-    return { label: labelKey ? r[labelKey] : null, oxides: ox, line: r.__line };
+    if (feKey && String(r[feKey]).trim() !== "") {
+      var fv = String(r[feKey]).trim();
+      if (NUMBER_RE.test(fv)) opts.feRatio = Number(fv); else err = "fe_ratio '" + fv + "' is not a number";
+    }
+    if (plagKey && String(r[plagKey]).trim() !== "") opts.plagMode = String(r[plagKey]).trim();
+    if (vwKey && String(r[vwKey]).trim() !== "") opts.vertexWeights = String(r[vwKey]).trim();
+    var color = colorKey ? String(r[colorKey]).trim() : "";
+    var rec = { label: labelKey ? r[labelKey] : null, oxides: ox, line: r.__line, opts: opts,
+                group: groupKey ? String(r[groupKey]).trim() : "", color: COLOR_RE.test(color) ? color : "" };
+    if (r.__extra) rec.error = r.__extra + " more field(s) than the header (unquoted comma?)";
+    else if (err) rec.error = err;
+    return rec;
   });
+}
+function importText(text, name) {
+  try { loadRecords(recordsFromCSV(text), name); }
+  catch (e) { $("csvReport").innerHTML = '<span class="bad">' + esc(e.message) + '</span>'; }
+}
+function importFile(f) {
+  if (!f) return;
+  var reader = new FileReader();
+  reader.onload = function () { importText(String(reader.result), f.name); };
+  reader.readAsText(f);
 }
 $("loadcsv").addEventListener("click", function () {
   var text = $("csv").value;
   if (!text.trim()) { toast("Paste CSV text first"); return; }
-  try { loadRecords(recordsFromCSV(text), "pasted CSV"); }
-  catch (e) { $("csvReport").innerHTML = '<span class="bad">' + esc(e.message) + '</span>'; }
+  importText(text, "pasted CSV");
 });
-$("csvFile").addEventListener("change", function () {
-  var f = this.files && this.files[0]; if (!f) return;
-  var reader = new FileReader();
-  reader.onload = function () {
-    try { loadRecords(recordsFromCSV(String(reader.result)), f.name); }
-    catch (e) { $("csvReport").innerHTML = '<span class="bad">' + esc(e.message) + '</span>'; }
-  };
-  reader.readAsText(f);
-  this.value = "";
-});
+$("csvFile").addEventListener("change", function () { importFile(this.files && this.files[0]); this.value = ""; });
+(function () {
+  var dz = $("dropzone");
+  ["dragenter", "dragover"].forEach(function (ev) {
+    dz.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.add("over"); });
+  });
+  ["dragleave", "drop"].forEach(function (ev) {
+    dz.addEventListener(ev, function () { dz.classList.remove("over"); });
+  });
+  dz.addEventListener("drop", function (e) {
+    e.preventDefault();
+    importFile(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]);
+  });
+})();
 $("dropcsv").addEventListener("click", function () { state.dataset = []; $("csvReport").textContent = ""; runProjection(); });
 $("loadYT").addEventListener("click", function () {
   loadRecords(DATA.yoder_tilley_1962.rows.map(function (r) { return { label: r.label, oxides: r.oxides }; }),
@@ -606,62 +814,82 @@ $("csvGuideToggle").addEventListener("click", function () {
 });
 
 // ------------------------------------------------------------ collection
+var MAX_COLLECTION = 500, KEY_TOMB = "ohara_collection_deleted_v1";
 function collection() {
   var list = store(KEY_COLL) || [];
   if (CLOUD && CLOUD.ensureIds(list)) store(KEY_COLL, list);
   return list;
 }
+function tombstones() { return store(KEY_TOMB) || []; }
 function cloudUser() { return cloudOn ? CLOUD.currentUser() : null; }
+function itemSettings(it) {
+  var fr = typeof it.feRatio === "number" && isFinite(it.feRatio) ? it.feRatio : 0.15;
+  return { feRatio: fr, plagMode: it.plagMode === "ab" ? "ab" : "plag", vertexWeights: it.vertexWeights === "femg" ? "femg" : "mg" };
+}
 function renderCollection() {
   var list = collection(), ul = $("collection");
   $("collectionEmpty").textContent = cloudUser()
     ? "Saved compositions are kept in this browser and in your account."
-    : "Saved compositions stay in this browser only" + (cloudOn ? " \u2014 sign in to keep them in your account." : ".");
+    : "Saved compositions stay in this browser only" + (cloudOn ? ". Sign in to keep them in your account." : ".");
   $("collectionEmpty").classList.toggle("hidden", list.length > 0);
   $("collectionActions").classList.toggle("hidden", list.length === 0);
   ul.innerHTML = list.map(function (it, i) {
-    return '<li><span title="' + esc(it.label) + '">' + esc(it.label) + '</span><span style="display:flex;gap:4px">'
-      + '<button class="btn ghost" data-load="' + i + '">Load</button><button class="btn ghost" data-del="' + i + '" aria-label="Delete ' + esc(it.label) + '">&times;</button></span></li>';
+    var st = itemSettings(it);
+    return '<li><span title="' + esc(it.label) + '">' + esc(it.label)
+      + ' <span class="meta">Fe ' + st.feRatio.toFixed(2) + ' &middot; ' + st.plagMode + (st.vertexWeights === "femg" ? " &middot; Fe-Mg" : "") + '</span></span>'
+      + '<span style="display:flex;gap:4px;flex:none"><button class="btn ghost sm" data-load="' + i + '">Load</button>'
+      + '<button class="btn ghost sm" data-del="' + i + '" aria-label="Delete ' + esc(it.label) + '">&times;</button></span></li>';
   }).join("");
 }
 $("collection").addEventListener("click", function (e) {
   var t = e.target.closest("button"); if (!t) return;
   var list = collection();
   if (t.dataset.load !== undefined) {
-    var it = list[+t.dataset.load]; applySaved(it); calculate();
+    applySaved(list[+t.dataset.load]); calculate();
   } else if (t.dataset.del !== undefined) {
     var gone = list.splice(+t.dataset.del, 1)[0]; store(KEY_COLL, list); renderCollection();
     toast("Removed " + gone.label);
-    if (cloudUser()) CLOUD.deleteSample(gone.id).catch(function (e) { toast("Removed here; could not remove from your account: " + e.message); });
+    // remember the deletion so a later sync does not bring the item back
+    var tomb = tombstones(); if (gone.id && tomb.indexOf(gone.id) < 0) { tomb.push(gone.id); store(KEY_TOMB, tomb.slice(-MAX_COLLECTION)); }
+    if (cloudUser()) CLOUD.deleteSample(gone.id).then(function () {
+      store(KEY_TOMB, tombstones().filter(function (id) { return id !== gone.id; }));
+    }).catch(function (err) { toast("Removed here; it will be removed from your account at the next sync (" + err.message + ")"); });
   }
 });
 function applySaved(it) {
+  var st = itemSettings(it);
   writeOxides(it.oxides); $("label").value = it.label;
-  if (it.feRatio !== undefined) $("feratio").value = it.feRatio;
-  if (it.plagMode) $("plagmode").value = it.plagMode;
+  $("feratio").value = st.feRatio; $("plagmode").value = st.plagMode; $("vweights").value = st.vertexWeights;
+  updateTotal();
 }
 $("saveSample").addEventListener("click", function () {
   if (!calculate(true)) return;
   var list = collection(), o = readOptions();
   var item = { label: o.label, oxides: readOxides(), feRatio: o.feRatio, plagMode: o.plagMode,
-               savedAt: new Date().toISOString() };
+               vertexWeights: o.vertexWeights, savedAt: new Date().toISOString() };
   if (CLOUD) CLOUD.ensureIds([item]);
   list.unshift(item);
-  store(KEY_COLL, list.slice(0, 200)); renderCollection();
+  if (list.length > MAX_COLLECTION) toast("The collection keeps the newest " + MAX_COLLECTION + " compositions");
+  store(KEY_COLL, list.slice(0, MAX_COLLECTION)); renderCollection();
   if (cloudUser()) {
     CLOUD.putSample(item).then(function () { toast("Saved " + o.label + " to your account"); })
       .catch(function (e) { toast("Saved in this browser; not synced: " + e.message); });
   } else toast("Saved " + o.label);
 });
 $("plotCollection").addEventListener("click", function () {
-  loadRecords(collection().map(function (it) { return { label: it.label, oxides: it.oxides }; }), "my collection");
+  loadRecords(collection().map(function (it) { return { label: it.label, oxides: it.oxides, opts: itemSettings(it) }; }), "my collection");
 });
 $("exportCollection").addEventListener("click", function () {
-  var list = collection(), cols = ["label"].concat(OXIDE_FIELDS);
-  var rows = [cols.join(",")].concat(list.map(function (it) {
-    return cols.map(function (c) { return csvCell(c === "label" ? it.label : (it.oxides[c] || "")); }).join(",");
+  var list = collection(), cols = ["label"].concat(OXIDE_FIELDS, ["fe_ratio", "plag_mode", "vertex_weights", "saved_at"]);
+  var rows = [cols.map(function (c) { return c === "FeO*" ? "FeOT" : c; }).join(",")].concat(list.map(function (it) {
+    var st = itemSettings(it);
+    return cols.map(function (c) {
+      var v = c === "label" ? it.label : c === "fe_ratio" ? st.feRatio : c === "plag_mode" ? st.plagMode
+        : c === "vertex_weights" ? st.vertexWeights : c === "saved_at" ? (it.savedAt || "") : (it.oxides[c] || "");
+      return csvCell(v);
+    }).join(",");
   }));
-  download("ohara_collection.csv", "text/csv", rows.join("\r\n"));
+  download("tetrascope_collection.csv", "text/csv", rows.join("\r\n"));
 });
 
 // ------------------------------------------------------------ validation
@@ -805,7 +1033,7 @@ function stateSnapshot(withData) {
   var o = readOptions(), snap = { v: 1, sp: state.space };
   if (state.custom) { var sp = currentSpec(); snap.cu = { p: sp.points, b: sp.basis }; }
   else snap.pr = $("proj").value;
-  if (withData) { snap.l = o.label; snap.o = readOxides(); snap.f = o.feRatio; snap.m = o.plagMode; }
+  if (withData) { snap.l = o.label; snap.o = readOxides(); snap.f = o.feRatio; snap.m = o.plagMode; snap.w = o.vertexWeights; }
   return snap;
 }
 function writeHash() {
@@ -830,6 +1058,8 @@ function readHash() {
     $("label").value = typeof snap.l === "string" ? snap.l.slice(0, 120) : "shared sample";
     if (typeof snap.f === "number") $("feratio").value = snap.f;
     if (snap.m === "plag" || snap.m === "ab") $("plagmode").value = snap.m;
+    if (snap.w === "mg" || snap.w === "femg") $("vweights").value = snap.w;
+    updateTotal();
     return true;
   }
   return "diagram-only";
@@ -916,7 +1146,7 @@ document.querySelectorAll("[data-doc]").forEach(function (b) { b.addEventListene
 var TODAY = new Date().toISOString().slice(0, 10);
 // keep TOOL_VERSION equal to pyproject.toml (tools/build_definitions.py checks it);
 // TOOL_DOI is the Zenodo concept DOI, which resolves to the latest version
-var TOOL_VERSION = "0.3.1", TOOL_DOI = "10.5281/zenodo.22930791";
+var TOOL_VERSION = "0.3.2", TOOL_DOI = "10.5281/zenodo.22930791";
 var TOOL_CITE = "Tiwari, K. (2026). TetraScope: O'Hara projection workbench (version " + TOOL_VERSION + ") [Software]. Zenodo. https://doi.org/" + TOOL_DOI;
 $("citeTool").textContent = TOOL_CITE;
 $("copyCite").addEventListener("click", function () {
@@ -1063,8 +1293,10 @@ var GOOGLE_G = $("accountIcon").innerHTML;
 function syncCollection(quiet) {
   if (!cloudUser()) return Promise.resolve();
   $("accStatus").textContent = "Syncing\u2026";
-  return CLOUD.sync(collection()).then(function (r) {
-    store(KEY_COLL, r.merged.slice(0, 500)); renderCollection();
+  return CLOUD.sync(collection(), tombstones()).then(function (r) {
+    store(KEY_COLL, r.merged.slice(0, MAX_COLLECTION));
+    if (r.removed.length) store(KEY_TOMB, tombstones().filter(function (id) { return r.removed.indexOf(id) < 0; }));
+    renderCollection();
     var msg = "Collection synced: " + r.merged.length + " composition(s)"
       + (r.uploaded ? ", " + r.uploaded + " uploaded" : "") + (r.downloaded ? ", " + r.downloaded + " added from your account" : "") + ".";
     $("accStatus").textContent = msg;
@@ -1138,6 +1370,7 @@ $("clear").addEventListener("click", function () { writeOxides({}); showInputErr
 $("loadex").addEventListener("click", function () {
   var k = $("examples").value; writeOxides(EXAMPLES[k]); $("label").value = k; calculate();
 });
+$("vweights").addEventListener("change", function () { if (state.comp) calculate(); });
 $("space").addEventListener("change", function () { state.space = this.value; fillProjections(); runProjection(); writeHash(); });
 $("proj").addEventListener("change", function () { runProjection(); writeHash(); });
 ["p1", "p2", "b1", "b2", "b3"].forEach(function (id) {
@@ -1152,7 +1385,7 @@ function setCustom(on) {
 }
 $("togglecustom").addEventListener("click", function () { setCustom(!state.custom); updateCustomNote(); runProjection(); writeHash(); });
 $("plagmode").addEventListener("change", function () { if (state.comp) calculate(); });
-$("feratio").addEventListener("change", function () { if (state.comp) calculate(); });
+$("feratio").addEventListener("change", function () { updateTotal(); if (state.comp) calculate(); });
 ["showplanes", "showline"].forEach(function (id) { $(id).addEventListener("change", draw3D); });
 document.querySelectorAll(".tabs [data-tab]").forEach(function (b) {
   b.addEventListener("click", function () {
@@ -1175,6 +1408,7 @@ if (restored !== true) {
   $("label").value = EXAMPLES[first] ? first : Object.keys(EXAMPLES)[0];
   $("examples").value = $("label").value;
 }
+updateTotal();
 resize();
 calculate(true);
 })();

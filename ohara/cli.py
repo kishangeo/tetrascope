@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import csv
 import fnmatch
+import io
 import json
 import sys
 
@@ -28,6 +29,9 @@ from .spaces import PROJECTION_BY_ID, PROJECTIONS
 
 METADATA = [c.lower() for c in DEFS["metadata_columns"]]
 LABEL_COLUMNS = ["label", "sample", "sample name", "name", "id", "no", "no."]
+# optional per-row settings that override the command-line defaults
+ROW_OPTIONS = {"fe_ratio": "fe_ratio", "plag_mode": "plag_mode",
+               "vertex_weights": "vertex_weights"}
 
 
 class UsageError(Exception):
@@ -58,22 +62,52 @@ def _is_ignored(col, patterns):
     return c in METADATA or any(fnmatch.fnmatch(c, p.lower()) for p in patterns)
 
 
+def _row_options(row, opt_cols, where):
+    """Per-row fe_ratio / plag_mode / vertex_weights (blank = default)."""
+    out = {}
+    for i, name in opt_cols:
+        v = row[i].strip() if i < len(row) else ""
+        if not v:
+            continue
+        if name == "fe_ratio":
+            try:
+                out[name] = float(v)
+            except ValueError:
+                raise InputError("%s: fe_ratio '%s' is not a number" % (where, v))
+        else:
+            out[name] = v
+    return out
+
+
 def read_csv(path, patterns, lenient):
-    """Yield (line_no, label, oxides). Raises UsageError for file/header problems."""
+    """Yield (line_no, label, oxides, row_options). Raises UsageError for
+    file/header problems. Leading lines starting with '#' are comments."""
     try:
-        fh = open(path, newline="", encoding="utf-8-sig")
+        with open(path, newline="", encoding="utf-8-sig") as fh:
+            text = fh.read()
     except OSError as exc:
         raise UsageError("cannot read %s: %s" % (path, exc.strerror or exc))
-    with fh:
+    lines = text.splitlines(True)
+    skip = 0
+    while skip < len(lines) and lines[skip].lstrip().startswith("#"):
+        skip += 1
+    with io.StringIO("".join(lines[skip:])) as fh:
         reader = csv.reader(fh)
         try:
             header = next(reader)
         except StopIteration:
             raise UsageError("%s is empty" % path)
         except csv.Error as exc:
-            raise UsageError("%s line 1: %s" % (path, exc))
+            raise UsageError("%s line %d: %s" % (path, skip + 1, exc))
         header = [h.strip() for h in header]
         lower = [h.lower() for h in header]
+        dup = sorted({h for h in lower if h and lower.count(h) > 1})
+        if dup:
+            raise UsageError("%s: column%s %s appear%s more than once" % (
+                path, "s" if len(dup) > 1 else "", ", ".join(dup),
+                "" if len(dup) > 1 else "s"))
+        opt_cols = [(i, ROW_OPTIONS[h]) for i, h in enumerate(lower)
+                    if h in ROW_OPTIONS]
         label_col = next((lower.index(c) for c in LABEL_COLUMNS if c in lower),
                          None)
         use = [i for i, h in enumerate(header) if not _is_ignored(h, patterns)]
@@ -89,20 +123,26 @@ def read_csv(path, patterns, lenient):
                                           else "") for c, h in bad)))
         try:
             for row in reader:
-                line = reader.line_num
+                line = reader.line_num + skip
                 if not any(c.strip() for c in row):
                     continue
                 if len(row) > len(header):
                     yield line, None, InputError(
                         "%d fields but the header has %d (unquoted comma?)"
-                        % (len(row), len(header)))
+                        % (len(row), len(header))), {}
                     continue
                 label = (row[label_col].strip() if label_col is not None
                          and label_col < len(row) else "") or "line %d" % line
                 ox = {header[i]: row[i] for i in use if i < len(row)}
-                yield line, label, ox
+                try:
+                    opts = _row_options(row, opt_cols, "line %d" % line)
+                except InputError as exc:
+                    yield line, label, exc, {}
+                    continue
+                yield line, label, ox, opts
         except csv.Error as exc:
-            raise UsageError("%s line %d: %s" % (path, reader.line_num, exc))
+            raise UsageError("%s line %d: %s" % (path, reader.line_num + skip,
+                                                 exc))
 
 
 def _print_report(rep):
@@ -164,6 +204,10 @@ def main(argv=None):
                     help="atomic Fe3+/total Fe when only total Fe is given")
     ap.add_argument("--plag-mode", choices=("plag", "ab"), default="plag",
                     help="basalt-tetrahedron treatment of feldspar")
+    ap.add_argument("--vertex-weights", choices=("mg", "femg"), default="mg",
+                    help="basalt-tetrahedron vertex weights: fixed Mg "
+                         "end-members (mg) or the sample's Fe-Mg diopside "
+                         "and olivine (femg)")
     ap.add_argument("--ignore-columns", default="",
                     help="comma-separated CSV column names or glob patterns to "
                          "skip (in addition to label/rock/locality/total/...)")
@@ -188,7 +232,7 @@ def main(argv=None):
             raise UsageError("give --oxides or --csv")
         samples = []
         if args.oxides:
-            samples.append((None, args.label, _parse_pairs(args.oxides)))
+            samples.append((None, args.label, _parse_pairs(args.oxides), {}))
         if args.csv:
             patterns = [p.strip() for p in args.ignore_columns.split(",")
                         if p.strip()]
@@ -199,13 +243,16 @@ def main(argv=None):
         return 2
 
     out, failures = [], 0
-    for line, label, ox in samples:
+    for line, label, ox, row_opts in samples:
         where = ("%s line %d" % (args.csv, line)) if line else "--oxides"
         try:
             if isinstance(ox, InputError):
                 raise ox
-            comp = Composition(ox, label=label, fe_ratio=args.fe_ratio,
-                               plag_mode=args.plag_mode, lenient=args.lenient)
+            settings = dict(fe_ratio=args.fe_ratio, plag_mode=args.plag_mode,
+                            vertex_weights=args.vertex_weights)
+            settings.update(row_opts)
+            comp = Composition(ox, label=label, lenient=args.lenient,
+                               **settings)
         except InputError as exc:
             _err("%s: %s" % (where, exc))
             if not line:            # the single --oxides sample is unusable

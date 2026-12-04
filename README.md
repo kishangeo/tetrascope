@@ -150,28 +150,34 @@ python tools/build_definitions.py
 
 ## The workbench
 
-* **3-D tetrahedron** (CMAS or Di-Ol-Ne-Qz), rotatable, with the critical plane of
-  silica undersaturation, the plane of silica saturation, the reference phases,
-  the sample, the dataset and the projection line.
+Three panes: input on the left, diagrams in the middle, an inspector on the right.
+
+* **Input** in three modes: *Single sample* (an oxide sheet with chemical
+  subscripts, a live anhydrous total, Fe3+/ΣFe presets for typical MORB, OIB
+  and arc basalts, the feldspar treatment and the vertex-weight option; results
+  update as you type), *Batch CSV* (drag-and-drop or browse, paste as text,
+  Yoder & Tilley's Table 2 built in, template and column guide) and
+  *Collection* (saved compositions with their settings).
+* **3-D tetrahedron** (CMAS or Di-Ol-Ne-Qz), rotatable, with hidden edges drawn
+  dashed, the two dividing planes, the reference phases, the sample, the
+  dataset and the projection line; hover a point for its name; *View from*
+  turns the tetrahedron so that you look from the projection phase towards the
+  target plane.
 * **Projected diagram**: any preset, or a custom projection from one point onto a
-  plane (ternary) or from two points onto a join (binary). Labels are placed
-  without overlaps using measured text widths; labels that cannot fit are
-  listed as hover-only in the caption. Export as SVG, PNG or CSV.
-* **Classification**: Yoder & Tilley group, CMAS subvolume, and the side of each
-  dividing plane.
-* **Datasets**: Yoder & Tilley Table 2 built in; paste or upload any CSV
-  (quoted fields, semicolon or tab separated); rows that fail validation are
-  skipped and listed with their line numbers.
-* **My collection**: save compositions in the browser, reload, plot all, export CSV.
-* **Validation tab**: re-runs the stoichiometric checks and the comparison with
-  Table 2 in the page.
-* From RockMin ID: **light/dark theme switch** (remembered), **Share** (a link
-  that reproduces the exact composition, options and diagram; copy, device
-  share, email, WhatsApp, X, LinkedIn, QR code), **Feedback** (category, rating,
-  message, optional email and sample context; kept in the browser and, if
-  configured, sent to the same Firestore `feedback` collection and schema as
-  RockMin ID), **Docs** (manual, glossary, how to cite, privacy),
-  **installable offline app**.
+  plane (ternary) or from two points onto a join (binary). Faint grid, ticks
+  every 10 % on all edges, labels placed without overlaps. Datasets with a
+  `group` column are coloured by group with a legend. Export as SVG, PNG or CSV.
+* **Inspector**: Yoder & Tilley group, CMAS subvolume and the side of each
+  dividing plane; warnings as callouts; the projected position with its
+  condition number; CMAS and Di-Ol-Ne-Qz percentages; the CIPW norm in two
+  columns; every assumption in a collapsible list.
+* **Validation tab**: re-runs the stoichiometric checks, the comparison with
+  Table 2 and the comparison with O'Hara's figures in the page.
+* **Share** (a link that reproduces the exact composition, options and
+  diagram; copy, device share, email, WhatsApp, X, LinkedIn, QR code),
+  **Feedback**, **Docs** (manual, glossary, how to cite, privacy), light/dark
+  theme, installable offline app, and a Content-Security-Policy that allows
+  only the app's own scripts and Google sign-in.
 
 To enable the cloud feedback inbox or public share links, edit `app/config.js`.
 
@@ -189,9 +195,14 @@ give a wrong result. Descriptive CSV columns (label, rock, locality, total,
 (globs allowed) or, deliberately, with `--lenient` / the "lenient import"
 checkbox, which ignores unknown columns and lists them in the assumptions.
 
-Blank values are ignored. Every other value must be a finite, non-negative
-number in plain decimal/scientific notation; negative, `NaN`, `Infinity`, hex
-and text values are rejected with a message naming the oxide. The atomic Fe3+/ΣFe
+Blank values are ignored, and the laboratory tokens for "not detected"
+(`n.d.`, `bdl`, `tr.`, `nil`, `-`, `<0.01`) are read as zero and reported.
+Values of components the model does not use are not read at all. The same
+oxide may appear only once (two columns that both mean SiO2 are an error,
+not a sum); water and CO2 columns (H2O+, H2O-, LOI) are summed. Every other
+value must be a finite, non-negative number in plain decimal/scientific
+notation; negative, `NaN`, `Infinity`, hex and text values are rejected with
+a message naming the oxide. The atomic Fe3+/ΣFe
 ratio (used only when total iron is given) must lie in 0-1. Total iron cannot be
 combined with FeO/Fe2O3 in one analysis. An analysis with no non-volatile oxide
 is rejected; an anhydrous total outside 97-102 wt% is accepted with a warning.
@@ -216,12 +227,22 @@ grossular-pyrope join (each checked in `tests/test_validation.py`).
 Classic weight CIPW norm (apatite, chromite, ilmenite, magnetite, hematite,
 orthoclase, albite, anorthite, corundum, diopside, wollastonite, hypersthene,
 quartz; silica deficiency removed by Hy->Ol, Ab->Ne, Or->Lc, Lc->Ks, Wo->Cs,
-Di->Cs+Ol). Phosphorus in excess of CaO and peralkaline Na/K are left
-unallocated with a warning, so no normative mineral can go negative.
+Di->Cs+Ol). In peralkaline rocks the Na2O left after albite forms acmite
+with Fe2O3 (before magnetite) and then sodium metasilicate. Phosphorus in
+excess of CaO and K2O in excess of Al2O3 are left unallocated with a warning,
+so no normative mineral can go negative.
 
 The norm is recast into Di-Ol-Ne-Qz with Yoder & Tilley's identities
 (Ab = Ne + 2Qz, Hy = Ol + Qz). Feldspar is either projected out (default, the
 geometrically exact choice) or read as Ab = Ne + 2Qz with An and Or omitted.
+Formula units become weight per cent with the weights of the Mg end-members
+(default) or, with `--vertex-weights femg` / the workbench option, of the
+sample's own Fe-Mg diopside and olivine, as in the weight-per-cent norm; that
+moves iron-rich basalts a few per cent towards Ol.
+
+CSV files may start with `#` comment lines and may carry the optional columns
+`fe_ratio`, `plag_mode` and `vertex_weights` (row-by-row settings, also read
+by the command line) and `group` / `color` (point colours in the workbench).
 
 ## 2. Classification and 3. Projection
 
@@ -267,13 +288,13 @@ presets have condition numbers below 20.
 | `test_validation` | the CMAS reduction and projected positions against hand calculations from mineral stoichiometry (e.g. anorthite from olivine at CS 27.73 / MS 47.93 / A 24.34; the plane CS-MS-A seen edge-on from enstatite, O'Hara Fig.10) |
 | `test_published` | **Yoder & Tilley (1962) Table 2** and **Tilley, Yoder & Schairer (1963, 1964)**: transcriptions reproduce every printed total; the CIPW norm matches the printed norms; normative groups match; per-cell provenance is consistent |
 | `test_inputs` | input rejection, phosphate-rich and peralkaline inputs never give negative minerals, silica mass balance through the deficiency cascade, scale invariance, coplanar and near-coplanar projections |
-| `test_parity` | Python vs browser engine: 848 cases (250 random compositions from ultramafic to peralkaline, both feldspar modes, Fe ratios 0/0.15/1 with total-iron input, Table 2, examples, 12 malformed inputs) x 15 projections - every numeric field to 1e-8 and every warning/assumption string identical; generated files not stale |
+| `test_parity` | Python vs browser engine: 1116 cases (250 random compositions from ultramafic to peralkaline, both feldspar modes, both vertex-weight options, Fe ratios 0/0.15/1 with total-iron input, Table 2, examples, not-detected tokens, 16 malformed inputs) x 15 projections - every numeric field to 1e-8 and every warning/assumption string identical; generated files not stale |
 | `test_csv_js` | the browser CSV parser against Python's `csv` module, including quoted commas |
 | `test_labels_js` | no label overlaps on crowded diagrams |
 | `test_cli` | one-line errors and exit codes, CSV line numbers, strict and lenient column handling, the CSV template |
 | `test_cloud_js` | sign-in/sync logic: Firestore encoding, RockMin `isValidSavedSample` schema for awkward inputs, merge, SDK pins |
 | `test_figures` | 44 points digitised from O'Hara's Figs 4A, 4C, 5, 9, 10, 11, incl. 11 natural basalts (below), with two negative controls and the documented Fig. 5 discrepancy |
-| `test_e2e` | Chromium end-to-end: first load, manual links, CSV upload (quoted comma), strict headers, share-link round trip, SVG/CSV export, collection across reloads, theme, offline reload with QR (runs when `npm install` has been done) |
+| `test_e2e` | Chromium end-to-end (14 workflows): first load, manual links, CSV upload (quoted comma), strict headers, groups and per-row settings, share-link round trip, SVG/CSV export, collection across reloads, theme, sign-in loading under the Content-Security-Policy, offline reload with QR (runs when `npm install` has been done) |
 
 `test_published` also checks the provenance file: every transcribed cell has a
 record whose value matches the dataset, whose printed token is consistent
@@ -370,8 +391,8 @@ read with the same method) and scored immediately.
   diagrams by construction.
 * With total iron the atomic Fe3+/ΣFe ratio is a choice (default 0.15) and moves
   the point; the value used is printed with every result.
-* The CIPW norm does not compute acmite, sodium metasilicate, sphene/perovskite
-  or carbonate/sulphide minerals; such components are left unallocated with a
+* The CIPW norm does not compute potassium metasilicate, sphene/perovskite or
+  carbonate/sulphide minerals; such components are left unallocated with a
   warning rather than forced.
 * Compositions with normative leucite, kalsilite or larnite lie outside the
   basalt tetrahedron; their position is an approximation and is flagged.

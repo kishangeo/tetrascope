@@ -42,7 +42,8 @@ const cases = JSON.parse(require('fs').readFileSync(process.argv[3], 'utf8'));
 const out = cases.map(function (c) {
   let comp;
   try {
-    comp = new Ohara.Composition(c.oxides, {label: c.label, feRatio: c.fe_ratio, plagMode: c.plag_mode, lenient: !!c.lenient});
+    comp = new Ohara.Composition(c.oxides, {label: c.label, feRatio: c.fe_ratio, plagMode: c.plag_mode, lenient: !!c.lenient,
+                                           vertexWeights: c.vertex_weights || "mg"});
   } catch (e) { return {error: e.name}; }
   const rep = Ohara.report(comp);
   const projections = {};
@@ -77,13 +78,18 @@ MALFORMED = [
     {"H2O": 3},
     {"Si02": 50, "MgO": 40},                  # typo: zero for O
     {"SiO2": 50, "MgO": 40, "Colour": 3},     # not an oxide
-    {"SiO2": 50, "MgO": 40, "SrO": "x"},      # known-unused but not a number
+    {"SiO2": 50, "MgO": 40, "sio2": 1},       # the same oxide twice
+    {"SiO2": 50, "MgO": "n.a."},              # not a not-detected token
 ]
 LENIENT_AND_UNUSED = [
     dict(oxides={"Si02": 50, "MgO": 40, "sio2": 1}, lenient=True),
     dict(oxides={"SiO2": 50, "MgO": 40, "Foo": 2}, lenient=True),
     dict(oxides={"SiO2": 48, "MgO": 10, "CaO": 11, "Al2O3": 15, "SrO": 0.1,
                  "SO3": 0.07, "H2O-": 0.2, "BaO": 0.05}, lenient=False),
+    # unused components are not read; not-detected tokens are zero
+    dict(oxides={"SiO2": 48, "MgO": 10, "CaO": 11, "Al2O3": 15, "SrO": "x",
+                 "BaO": "n.d.", "MnO": "<0.01", "NiO": "bdl", "Cr2O3": "-",
+                 "TiO2": "tr.", "LOI": 1.2, "H2O+": 0.4}, lenient=False),
 ]
 
 
@@ -123,7 +129,8 @@ def random_cases(n=250, seed=1968):
                 ox[k] = rng.uniform(1, 60)
         elif kind == "peralkaline":
             ox = dict(SiO2=rng.uniform(65, 74), Al2O3=rng.uniform(6, 10),
-                      FeO=rng.uniform(3, 8), CaO=rng.uniform(0.1, 1),
+                      FeO=rng.uniform(3, 8), Fe2O3=rng.uniform(0, 4),
+                      CaO=rng.uniform(0.1, 1),
                       Na2O=rng.uniform(5, 8), K2O=rng.uniform(4, 6),
                       MgO=rng.uniform(0, 0.5))
         else:
@@ -137,6 +144,8 @@ def random_cases(n=250, seed=1968):
             for fe in ((0.0, 0.15, 1.0) if "FeOT" in ox else (0.15,)):
                 cases.append(dict(label="r%d" % i, oxides=ox, fe_ratio=fe,
                                   plag_mode=plag))
+        cases.append(dict(label="r%d-femg" % i, oxides=ox, fe_ratio=0.15,
+                          plag_mode="plag", vertex_weights="femg"))
     return cases
 
 
@@ -160,7 +169,8 @@ def python_result(c):
     try:
         comp = Composition(c["oxides"], label=c["label"],
                            fe_ratio=c["fe_ratio"], plag_mode=c["plag_mode"],
-                           lenient=c.get("lenient", False))
+                           lenient=c.get("lenient", False),
+                           vertex_weights=c.get("vertex_weights", "mg"))
     except InputError:
         return {"error": "InputError"}
     rep = report(comp)

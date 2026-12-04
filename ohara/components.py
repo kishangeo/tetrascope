@@ -53,6 +53,9 @@ class InputError(ValueError):
 # ------------------------------------------------------------------- input --
 # the one number syntax accepted for text input, in both engines
 _NUMBER_RE = re.compile(r"^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$")
+# laboratory tokens for "not detected / below detection / trace", read as 0
+_NOT_DETECTED_RE = re.compile(
+    r"^(n\.?d\.?|b\.?d\.?l\.?|tr\.?|trace|nil|-|<\s*(\d+\.?\d*|\.\d+))$", re.I)
 
 
 def _to_number(key, val):
@@ -111,6 +114,11 @@ def parse_oxides(raw, fe_ratio=0.15, lenient=False):
         reported. Any other key is an error - a typo such as 'Si02' would
         otherwise silently drop an oxide - unless lenient=True, when it is
         ignored and reported;
+      * "n.d.", "bdl", "tr.", "nil", "-" and "<0.01"-style entries mean not
+        detected and are read as 0 (each is reported);
+      * the same oxide may appear only once (e.g. not both 'SiO2' and
+        'sio2'); water and CO2 columns (H2O+, H2O-, LOI) are summed;
+      * values of unused components are not read at all;
       * every other value must be a finite, non-negative number;
       * `fe_ratio` (atomic Fe3+/total Fe, used only for total-iron input)
         must be a finite number between 0 and 1;
@@ -129,6 +137,7 @@ def parse_oxides(raw, fe_ratio=0.15, lenient=False):
     ox = {k: 0.0 for k in OXIDES}
     fe_total = None
     split_iron = False
+    seen = {}
     for key, val in raw.items():
         if val is None or (isinstance(val, str) and val.strip() == ""):
             continue
@@ -136,7 +145,6 @@ def parse_oxides(raw, fe_ratio=0.15, lenient=False):
         k = ALIASES.get(nk, str(key).strip())
         if k not in ox and k not in ("FeO*", "Fe2O3*"):
             if nk in IGNORED:
-                _to_number(key, val)
                 notes.append("%s is not used by this model and was excluded"
                              % IGNORED[nk])
                 continue
@@ -148,7 +156,16 @@ def parse_oxides(raw, fe_ratio=0.15, lenient=False):
             notes.append("WARNING: ignored unrecognised column '%s'%s" % (
                 key, (" (did you mean %s?)" % hint) if hint else ""))
             continue
-        v = _to_number(key, val)
+        if k in seen and k not in VOLATILES and k not in ("FeO*", "Fe2O3*"):
+            raise InputError("%s was given twice (columns '%s' and '%s')"
+                             % (k, seen[k], key))
+        seen[k] = key
+        if isinstance(val, str) and _NOT_DETECTED_RE.match(val.strip()):
+            notes.append("%s reported as '%s' (not detected): taken as 0"
+                         % (key, val.strip()))
+            v = 0.0
+        else:
+            v = _to_number(key, val)
         if k in ("FeO*", "Fe2O3*"):
             if fe_total is not None:
                 raise InputError("total iron was given twice")
@@ -235,7 +252,8 @@ def cipw_norm(ox, mol_round=None):
     Allocation order (Cross, Iddings, Pirsson & Washington; as used by
     Yoder & Tilley 1962): apatite, chromite, ilmenite, magnetite, hematite,
     orthoclase, albite, anorthite, corundum, diopside, wollastonite,
-    hypersthene, quartz; a silica deficiency is then removed in the order
+    hypersthene, quartz (peralkaline Na2O in excess of Al2O3 forms acmite
+    with Fe2O3, then sodium metasilicate); a silica deficiency is then removed in the order
     Hy->Ol, Ab->Ne, Or->Lc, Lc->Ks, Wo->Cs, Di->Cs+Ol. (Putting Lc->Ks before
     the larnite steps is the order that reproduces Yoder & Tilley's printed
     norm for their olivine nephelinite, analysis 24.)
@@ -284,6 +302,28 @@ def cipw_norm(ox, mol_round=None):
         notes.append("TiO2 in excess of FeO (%.4f mol) left as rutile and "
                      "excluded from the silicate norm" % ru)
 
+    # feldspar alkalis first, so that a peralkaline excess of Na2O can take
+    # Fe2O3 as acmite before magnetite is formed (classic CIPW order)
+    or_ = min(n["K2O"], n["Al2O3"])
+    if n["K2O"] - or_ > 1e-12:
+        notes.append("WARNING: K2O exceeds Al2O3 (peralkaline); excess K2O not "
+                     "allocated - outside the scope of this norm")
+    al = n["Al2O3"] - or_
+    ab = min(n["Na2O"], al)
+    al -= ab
+    na_x = n["Na2O"] - ab
+    ac = ns = 0.0
+    if na_x > 1e-12:
+        ac = min(na_x, n["Fe2O3"])
+        n["Fe2O3"] -= ac
+        ns = na_x - ac
+        if ac:
+            notes.append("peralkaline: Na2O in excess of Al2O3 allocated as "
+                         "acmite (NaFeSi2O6) with Fe2O3")
+        if ns > 1e-12:
+            notes.append("peralkaline: Na2O left after acmite allocated as "
+                         "sodium metasilicate (Na2SiO3)")
+
     mt = min(n["Fe2O3"], n["FeO"])
     n["Fe2O3"] -= mt
     n["FeO"] -= mt
@@ -296,17 +336,6 @@ def cipw_norm(ox, mol_round=None):
     pool = mg + fe
     xmg = mg / pool if pool > 0 else 1.0
 
-    or_ = min(n["K2O"], n["Al2O3"])
-    if n["K2O"] - or_ > 1e-12:
-        notes.append("WARNING: K2O exceeds Al2O3 (peralkaline); excess K2O not "
-                     "allocated - outside the scope of this norm")
-    al = n["Al2O3"] - or_
-    ab = min(n["Na2O"], al)
-    if n["Na2O"] - ab > 1e-12:
-        notes.append("WARNING: Na2O exceeds the Al2O3 left after orthoclase "
-                     "(peralkaline); acmite and sodium metasilicate are not "
-                     "computed - excess Na2O not allocated")
-    al -= ab
     an = min(al, n["CaO"])
     al -= an
     ca = n["CaO"] - an
@@ -317,7 +346,8 @@ def cipw_norm(ox, mol_round=None):
     wo = ca
     hy = pool - di
 
-    si = n["SiO2"] - 6 * or_ - 6 * ab - 2 * an - 2 * di - wo - hy
+    si = (n["SiO2"] - 6 * or_ - 6 * ab - 4 * ac - ns - 2 * an - 2 * di
+          - wo - hy)
     ne = lc = ks = cs = ol = 0.0
     if si < 0:
         d = -si
@@ -326,11 +356,14 @@ def cipw_norm(ox, mol_round=None):
         if d > 1e-12:
             x = min(d / 4.0, ab)
             ne += x; ab -= x; d -= 4 * x
-            notes.append("silica deficiency: albite converted to nepheline")
+            if x:
+                notes.append("silica deficiency: albite converted to nepheline")
         if d > 1e-12:
             x = min(d / 2.0, or_)
             lc += x; or_ -= x; d -= 2 * x
-            notes.append("silica deficiency: orthoclase converted to leucite")
+            if x:
+                notes.append("silica deficiency: orthoclase converted to "
+                             "leucite")
         if d > 1e-12:
             x = min(d / 2.0, lc)
             ks += x; lc -= x; d -= 2 * x
@@ -365,7 +398,9 @@ def cipw_norm(ox, mol_round=None):
         "ilmenite": il * W["ilmenite"], "magnetite": mt * W["magnetite"],
         "hematite": hm * W["hematite"], "rutile": ru * W["rutile"],
         "quartz": qz * W["quartz"], "orthoclase": or_ * W["orthoclase"],
-        "albite": ab * W["albite"], "anorthite": an * W["anorthite"],
+        "albite": ab * W["albite"], "acmite": ac * W["acmite"],
+        "sodium_metasilicate": ns * W["sodium_metasilicate"],
+        "anorthite": an * W["anorthite"],
         "nepheline": ne * W["nepheline"], "leucite": lc * W["leucite"],
         "kalsilite": ks * W["kalsilite"], "corundum": co * W["corundum"],
         "wollastonite": wo * W["wollastonite"], "larnite": cs * W["larnite"],
@@ -378,5 +413,5 @@ def cipw_norm(ox, mol_round=None):
         assert v >= 0, (k, v)
     out["_moles"] = {"qz": qz, "or": or_, "ab": ab, "an": an, "ne": ne,
                      "lc": lc, "ks": ks, "cs": cs, "wo": wo, "di": di,
-                     "hy": hy, "ol": ol, "xmg": xmg}
+                     "hy": hy, "ol": ol, "ac": ac, "ns": ns, "xmg": xmg}
     return out, notes

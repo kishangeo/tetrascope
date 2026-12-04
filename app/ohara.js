@@ -36,6 +36,8 @@
   var VOLATILES = { H2O: 1, CO2: 1 };
   var COND_FAIL = 1e10, COND_WARN = 1e3, REL_TOL = 1e-9;
   var NUMBER_RE = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
+  // laboratory tokens for "not detected / below detection / trace", read as 0
+  var NOT_DETECTED_RE = /^(n\.?d\.?|b\.?d\.?l\.?|tr\.?|trace|nil|-|<\s*(\d+\.?\d*|\.\d+))$/i;
 
   var NORM_MW = {};
   Object.keys(DEFS.norm_recipes).forEach(function (k) {
@@ -204,7 +206,7 @@
     if (feRatio === undefined) feRatio = 0.15;
     if (typeof feRatio !== "number" || !isFinite(feRatio) || feRatio < 0 || feRatio > 1)
       throw InputError("Fe3+/total Fe ratio must be a number between 0 and 1 (got " + feRatio + ")");
-    var ox = {}, notes = [], feTotal = null, splitIron = false;
+    var ox = {}, notes = [], feTotal = null, splitIron = false, seen = {};
     OXIDES.forEach(function (k) { ox[k] = 0; });
     Object.keys(raw).forEach(function (key) {
       var val = raw[key];
@@ -213,7 +215,6 @@
       var k = ALIASES[nk] || String(key).trim();
       if (!ox.hasOwnProperty(k) && k !== "FeO*" && k !== "Fe2O3*") {
         if (IGNORED.hasOwnProperty(nk)) {
-          toNumber(key, val);
           notes.push(IGNORED[nk] + " is not used by this model and was excluded");
           return;
         }
@@ -223,7 +224,14 @@
         notes.push("WARNING: ignored unrecognised column '" + key + "'" + (hint ? " (did you mean " + hint + "?)" : ""));
         return;
       }
-      var v = toNumber(key, val);
+      if (seen.hasOwnProperty(k) && !VOLATILES[k] && k !== "FeO*" && k !== "Fe2O3*")
+        throw InputError(k + " was given twice (columns '" + seen[k] + "' and '" + key + "')");
+      seen[k] = key;
+      var v;
+      if (typeof val === "string" && NOT_DETECTED_RE.test(val.trim())) {
+        notes.push(key + " reported as '" + val.trim() + "' (not detected): taken as 0");
+        v = 0;
+      } else v = toNumber(key, val);
       if (k === "FeO*" || k === "Fe2O3*") {
         if (feTotal) throw InputError("total iron was given twice");
         feTotal = [k, v]; return;
@@ -298,6 +306,20 @@
     var il = Math.min(n.TiO2, n.FeO); n.TiO2 -= il; n.FeO -= il;
     var ru = n.TiO2;
     if (ru > 1e-12) notes.push("TiO2 in excess of FeO (" + ru.toFixed(4) + " mol) left as rutile and excluded from the silicate norm");
+    // feldspar alkalis first, so that a peralkaline excess of Na2O can take
+    // Fe2O3 as acmite before magnetite is formed (classic CIPW order)
+    var or_ = Math.min(n.K2O, n.Al2O3);
+    if (n.K2O - or_ > 1e-12) notes.push("WARNING: K2O exceeds Al2O3 (peralkaline); excess K2O not allocated - outside the scope of this norm");
+    var al = n.Al2O3 - or_;
+    var ab = Math.min(n.Na2O, al);
+    al -= ab;
+    var naX = n.Na2O - ab, ac = 0, ns = 0;
+    if (naX > 1e-12) {
+      ac = Math.min(naX, n.Fe2O3); n.Fe2O3 -= ac; ns = naX - ac;
+      if (ac) notes.push("peralkaline: Na2O in excess of Al2O3 allocated as acmite (NaFeSi2O6) with Fe2O3");
+      if (ns > 1e-12) notes.push("peralkaline: Na2O left after acmite allocated as sodium metasilicate (Na2SiO3)");
+    }
+
     var mt = Math.min(n.Fe2O3, n.FeO); n.Fe2O3 -= mt; n.FeO -= mt;
     var hm = n.Fe2O3;
 
@@ -305,26 +327,20 @@
     if (n.MnO + n.NiO > 0) notes.push("MnO and NiO pooled with FeO");
     var pool = mg + fe, xmg = pool > 0 ? mg / pool : 1;
 
-    var or_ = Math.min(n.K2O, n.Al2O3);
-    if (n.K2O - or_ > 1e-12) notes.push("WARNING: K2O exceeds Al2O3 (peralkaline); excess K2O not allocated - outside the scope of this norm");
-    var al = n.Al2O3 - or_;
-    var ab = Math.min(n.Na2O, al);
-    if (n.Na2O - ab > 1e-12) notes.push("WARNING: Na2O exceeds the Al2O3 left after orthoclase (peralkaline); acmite and sodium metasilicate are not computed - excess Na2O not allocated");
-    al -= ab;
     var an = Math.min(al, n.CaO); al -= an;
     var ca = n.CaO - an, co = al;
     var di = Math.min(ca, pool); ca -= di;
     var wo = ca, hy = pool - di;
 
-    var si = n.SiO2 - 6 * or_ - 6 * ab - 2 * an - 2 * di - wo - hy;
+    var si = n.SiO2 - 6 * or_ - 6 * ab - 4 * ac - ns - 2 * an - 2 * di - wo - hy;
     var ne = 0, lc = 0, ks = 0, cs = 0, ol = 0;
     if (si < 0) {
       var d = -si;
       x = Math.min(d, hy / 2); ol += x; hy -= 2 * x; d -= x;
       if (d > 1e-12) { x = Math.min(d / 4, ab); ne += x; ab -= x; d -= 4 * x;
-        notes.push("silica deficiency: albite converted to nepheline"); }
+        if (x) notes.push("silica deficiency: albite converted to nepheline"); }
       if (d > 1e-12) { x = Math.min(d / 2, or_); lc += x; or_ -= x; d -= 2 * x;
-        notes.push("silica deficiency: orthoclase converted to leucite"); }
+        if (x) notes.push("silica deficiency: orthoclase converted to leucite"); }
       if (d > 1e-12) { x = Math.min(d / 2, lc); ks += x; lc -= x; d -= 2 * x;
         if (x) notes.push("silica deficiency: leucite converted to kalsilite (Ks)"); }
       if (d > 1e-12) { x = Math.min(d, wo / 2); cs += x; wo -= 2 * x; d -= x;
@@ -343,6 +359,7 @@
       apatite: ap * W.apatite, chromite: cm * W.chromite, ilmenite: il * W.ilmenite,
       magnetite: mt * W.magnetite, hematite: hm * W.hematite, rutile: ru * W.rutile,
       quartz: qz * W.quartz, orthoclase: or_ * W.orthoclase, albite: ab * W.albite,
+      acmite: ac * W.acmite, sodium_metasilicate: ns * W.sodium_metasilicate,
       anorthite: an * W.anorthite, nepheline: ne * W.nepheline, leucite: lc * W.leucite,
       kalsilite: ks * W.kalsilite, corundum: co * W.corundum,
       wollastonite: wo * W.wollastonite, larnite: cs * W.larnite,
@@ -353,12 +370,23 @@
     var out = {};
     Object.keys(norm).forEach(function (k) { if (norm[k] > 1e-9) out[k] = norm[k]; });
     out._moles = { qz: qz, or: or_, ab: ab, an: an, ne: ne, lc: lc, ks: ks, cs: cs,
-                   wo: wo, di: di, hy: hy, ol: ol, xmg: xmg };
+                   wo: wo, di: di, hy: hy, ol: ol, ac: ac, ns: ns, xmg: xmg };
     return { norm: out, notes: notes };
   }
 
-  function tetraFromNorm(norm, plagMode) {
+  /* weights (g per formula unit) of the Di, Ol, Ne, Qz vertices: fixed Mg
+   * end-members ("mg") or the sample's Fe-Mg diopside and olivine ("femg") */
+  function vertexWeights(norm, mode) {
+    if (mode !== "mg" && mode !== "femg") throw InputError("vertex_weights must be 'mg' or 'femg'");
+    if (mode === "mg") return BASALT_W.slice();
+    var x = norm._moles.xmg, W = NORM_MW;
+    return [x * W.di_mg + (1 - x) * W.di_fe, x * W.forsterite + (1 - x) * W.fayalite, BASALT_W[2], BASALT_W[3]];
+  }
+
+  function tetraFromNorm(norm, plagMode, weights) {
     if (plagMode !== "plag" && plagMode !== "ab") throw InputError("plag_mode must be 'plag' or 'ab'");
+    weights = weights || "mg";
+    var w = vertexWeights(norm, weights);
     var m = norm._moles, notes = [];
     var olT = m.ol + m.hy / 2, qzT = m.qz + m.hy / 2, neT = m.ne;
     if (m.hy > 0) notes.push("normative hypersthene recast as olivine + silica (Mg2Si2O6 = Mg2SiO4 + SiO2)");
@@ -373,11 +401,14 @@
     [["lc", "leucite"], ["ks", "kalsilite"], ["cs", "larnite"]].forEach(function (p) {
       if (m[p[0]]) notes.push("normative " + p[1] + " present - the composition lies outside the basalt tetrahedron and the plotted point is an approximation");
     });
-    ["magnetite", "ilmenite", "chromite", "apatite", "hematite", "rutile", "corundum", "wollastonite"].forEach(function (k) {
-      if (norm[k]) notes.push(k + " excluded (outside the tetrahedron)");
+    ["magnetite", "ilmenite", "chromite", "apatite", "hematite", "rutile", "corundum", "wollastonite",
+     "acmite", "sodium_metasilicate"].forEach(function (k) {
+      if (norm[k]) notes.push(k.replace(/_/g, " ") + " excluded (outside the tetrahedron)");
     });
+    if (weights === "femg") notes.push("tetrahedron weights from the sample's Fe-Mg diopside and olivine (normative Mg/(Mg+Fe) = "
+      + m.xmg.toFixed(3) + ")");
     var moles = [m.di, olT, neT, qzT];
-    return { vector: moles.map(function (v, i) { return v * BASALT_W[i]; }),
+    return { vector: moles.map(function (v, i) { return v * w[i]; }), weights: w,
              moles: { Di: m.di, Ol: olT, Ne: neT, Qz: qzT }, notes: notes };
   }
 
@@ -391,6 +422,7 @@
       return "5. alkali basalt (nepheline-normative)";
     }
     if (m.qz > t && m.hy > t) return "1. tholeiite, oversaturated (normative quartz and hypersthene)";
+    if (m.qz > t) return "1. tholeiite, oversaturated (normative quartz, no hypersthene)";
     if (m.hy > t && m.ol <= t && m.qz <= t) return "2. tholeiite, saturated / hypersthene basalt (normative hypersthene)";
     if (m.hy > t && m.ol > t) return "3. olivine tholeiite, undersaturated (normative hypersthene and olivine)";
     if (m.ol > t && m.hy <= t) return "4. olivine basalt (normative olivine, no hypersthene, no nepheline)";
@@ -403,6 +435,8 @@
     var feRatio = opts.feRatio === undefined ? 0.15 : opts.feRatio;
     var plagMode = opts.plagMode || "plag";
     if (plagMode !== "plag" && plagMode !== "ab") throw InputError("plag_mode must be 'plag' or 'ab'");
+    var vw = opts.vertexWeights || "mg";
+    if (vw !== "mg" && vw !== "femg") throw InputError("vertex_weights must be 'mg' or 'femg'");
     var p = parseOxides(raw, feRatio, !!opts.lenient);
     this.label = opts.label || "sample";
     this.raw = raw;
@@ -415,8 +449,10 @@
     var nn = cipwNorm(this.oxides);
     this.norm = nn.norm;
     this.assumptions = this.assumptions.concat(nn.notes);
-    var tt = tetraFromNorm(nn.norm, plagMode);
+    var tt = tetraFromNorm(nn.norm, plagMode, vw);
     this.basaltVec = tt.vector;
+    this.basaltW = tt.weights;
+    this.vertexWeights = vw;
     this.basaltMoles = tt.moles;
     this.assumptions = this.assumptions.concat(tt.notes);
     this.plagMode = plagMode;
@@ -426,6 +462,14 @@
   Composition.prototype.vector = function (space) {
     return space === "cmas" ? this.cmasVec : this.basaltVec;
   };
+  /* endmember vector in this composition's weight units */
+  Composition.prototype.endmember = function (space, key) {
+    if (space === "cmas") return vec(space, key);
+    var w = this.basaltW;
+    return BASALT_ENDMEMBERS[key].map(function (v, i) { return v * w[i]; });
+  };
+  /* objects that only provide vector() fall back to the fixed weights */
+  function em(comp, space, key) { return comp.endmember ? comp.endmember(space, key) : vec(space, key); }
 
   function pct(v, keys) {
     var t = sum(v), out = {};
@@ -439,8 +483,8 @@
     var planes = space === "cmas" ? CMAS_PLANES : BASALT_PLANES;
     return planes.map(function (pl) {
       if (norm2(x) === 0) return { id: pl.id, plane: pl.label, side: "undefined", sign: "?", value: 0 };
-      var P = pl.plane.map(function (k) { return vec(space, k); });
-      var s = sideOfPlane(x, P, vec(space, pl.ref));
+      var P = pl.plane.map(function (k) { return em(comp, space, k); });
+      var s = sideOfPlane(x, P, em(comp, space, pl.ref));
       return { id: pl.id, plane: pl.label,
                side: s.sign > 0 ? pl.pos : (s.sign < 0 ? pl.neg : "exactly on the plane"),
                sign: s.sign > 0 ? "+" : (s.sign < 0 ? "-" : "0"), value: s.ratio };
@@ -450,7 +494,9 @@
   function subspace(comp, space) {
     if (space === "basalt") return comp.ytGroup;
     var t = {};
-    classify(comp, "cmas").forEach(function (r) { t[r.id] = r.sign; });
+    var undef = false;
+    classify(comp, "cmas").forEach(function (r) { t[r.id] = r.sign; if (r.sign === "?") undef = true; });
+    if (undef) return "undefined: the composition has no CMAS components";
     if (t.critical_undersaturation === "-")
       return "critically undersaturated volume (Di-Ol-An-Ne side): nepheline-normative, alkalic";
     if (t.silica_saturation === "+")
@@ -488,11 +534,13 @@
     if (absSum(x) < 1e-12)
       throw ProjectionError("the composition has no components in the " + space
         + " space (for the basalt tetrahedron this happens when the whole analysis is feldspar, which is removed by the projection from plagioclase)");
-    var P = spec.points.map(function (k) { return vec(space, k); });
-    var B = spec.basis.map(function (k) { return vec(space, k); });
+    var P = spec.points.map(function (k) { return em(comp, space, k); });
+    var B = spec.basis.map(function (k) { return em(comp, space, k); });
     var s = solveProjection(x, P, B);
     var useWeight = opts.basis !== "units";
     var b = useWeight ? s.b.map(function (u, i) { return u * sum(B[i]); }) : s.b.slice();
+    if (absSum(b) < 1e-9 * absSum(x))
+      throw ProjectionError("the composition coincides with the projection point, so its projected position is undefined");
     var coords = normalised(b);
 
     var warnings = [];
@@ -575,7 +623,7 @@
     Composition: Composition, project: project, projectSpec: projectSpec,
     classify: classify, subspace: subspace, report: report, vec: vec,
     tetraXYZ: tetraXYZ, ternaryXY: ternaryXY, availableProjections: availableProjections,
-    endmemberName: endmemberName, cipwNorm: cipwNorm, cmas: cmas,
+    endmemberName: endmemberName, cipwNorm: cipwNorm, cmas: cmas, vertexWeights: vertexWeights,
     parseOxides: parseOxides, suggest: suggest, unknownColumns: unknownColumns, solveProjection: solveProjection,
     conditionNumber: conditionNumber, sideOfPlane: sideOfPlane
   };

@@ -293,7 +293,9 @@ plane are refused with an explanation.</p>
 Washington), the recalculation of an analysis into standard anhydrous minerals that Yoder &amp; Tilley used:</p>
 <ol>
   <li>apatite (10/3 CaO per P<sub>2</sub>O<sub>5</sub>), chromite, ilmenite, magnetite, hematite;</li>
-  <li>orthoclase, albite, anorthite, corundum;</li>
+  <li>orthoclase, albite; in peralkaline rocks the Na<sub>2</sub>O left over forms acmite (NaFeSi<sub>2</sub>O<sub>6</sub>) with
+      Fe<sub>2</sub>O<sub>3</sub>, before magnetite, and any remainder sodium metasilicate (Na<sub>2</sub>SiO<sub>3</sub>);</li>
+  <li>anorthite, corundum;</li>
   <li>diopside, wollastonite (excess CaO), hypersthene; the rest of the silica is quartz;</li>
   <li>if silica is short: hypersthene &rarr; olivine, albite &rarr; nepheline, orthoclase &rarr; leucite, leucite &rarr; kalsilite,
       wollastonite &rarr; larnite, diopside &rarr; larnite + olivine, in that order.</li>
@@ -301,9 +303,14 @@ Washington), the recalculation of an analysis into standard anhydrous minerals t
 <p>The norm is then recast into the four vertices with Yoder &amp; Tilley's identities (Ab = Ne + 2Qz, Hy = Ol + Qz).
 Anorthite and orthoclase have no place in Di&ndash;Ol&ndash;Ne&ndash;Qz; by default the composition is <b>projected from plagioclase</b>
 (An, Ab and Or removed &mdash; the geometrically exact operation), or, optionally, Ab is recast as Ne + 2Qz and An and Or are
-omitted. The Fe-Ti oxides, apatite and the minerals outside the tetrahedron are excluded and listed.</p>
-<p>Phosphorus beyond what the CaO can take up, and Na or K in excess of Al (peralkaline rocks), are left unallocated with a
-warning rather than forced &mdash; so no normative mineral can go negative.</p>
+omitted. The Fe-Ti oxides, apatite, acmite, sodium metasilicate and the other minerals outside the tetrahedron are excluded and listed.</p>
+<p><b>Vertex weights.</b> Formula units are turned into weight per cent with fixed weights of the Mg end-members
+(diopside CaMgSi<sub>2</sub>O<sub>6</sub>, forsterite Mg<sub>2</sub>SiO<sub>4</sub>) by default, as in the generalised tetrahedron. The option
+<i>Sample's own Fe&ndash;Mg diopside and olivine</i> uses instead the weights of the sample's normative Fe&ndash;Mg diopside and olivine,
+as in the weight-per-cent norm; for iron-rich basalts this moves the point a few per cent towards Ol. Pure-Mg compositions are
+unaffected. The choice is reported with the result.</p>
+<p>Phosphorus beyond what the CaO can take up, and K in excess of Al, are left unallocated with a
+warning rather than forced, so no normative mineral can go negative.</p>
 
 <!-- ============================================================ 10 -->
 <h2 id="classify">10. Automatic classification</h2>
@@ -320,7 +327,11 @@ they may not, and the difference is informative.</p>
   <li><b>Oxide names are strict.</b> A typo such as <code>Si02</code> stops the calculation with a suggestion ("did you mean SiO2?").
       Oxides the model does not use (SrO, BaO, SO<sub>3</sub>, F, Cl, ZrO<sub>2</sub> &hellip;) are accepted and listed. Descriptive CSV
       columns (label, rock, locality, total, &hellip;) are skipped. "Lenient import" ignores unknown columns deliberately.</li>
-  <li><b>Values</b> must be finite, non-negative numbers; negative, non-numeric and infinite values are rejected with the oxide named.</li>
+  <li><b>Values</b> must be finite, non-negative numbers; negative, non-numeric and infinite values are rejected with the oxide named.
+      Laboratory entries for <i>not detected</i> (<code>n.d.</code>, <code>bdl</code>, <code>tr.</code>, <code>nil</code>, <code>-</code>,
+      <code>&lt;0.01</code>) are read as zero and reported. Values of components the model does not use are not read at all.</li>
+  <li><b>Each oxide once.</b> The same oxide in two columns (for example <code>SiO2</code> and <code>sio2</code>) is an error rather than
+      being added up; only the water and CO<sub>2</sub> columns (H<sub>2</sub>O<sup>+</sup>, H<sub>2</sub>O<sup>&minus;</sup>, LOI) are summed.</li>
   <li><b>Totals</b> outside 97&ndash;102 wt% (anhydrous) are accepted with a warning: all calculations use ratios.</li>
   <li><b>Iron.</b> With total iron, the Fe<sup>3+</sup>/&Sigma;Fe ratio (atomic, 0&ndash;1; default 0.15) splits it. The choice moves
       points: Fe<sub>2</sub>O<sub>3</sub> goes to A and FeO to M in CMAS, and magnetite in the norm consumes FeO.</li>
@@ -367,8 +378,9 @@ point is reported but not scored.</div>
 <p>Other natural points in these figures (Green &amp; Ringwood's experimental compositions, the 1955 Kilauea lavas, kimberlite
 nodules and mantle models) come from sources that are not openly accessible, and are not yet compared.</p>
 <h3>Engines</h3>
-<p>The browser and the Python package share one definitions file and are compared on 848 cases &times; 15 projections, including
-malformed input; browser workflows (CSV upload, sharing, export, collection, offline use) are tested in Chromium.</p>
+<p>The browser and the Python package share one definitions file and are compared on 1116 cases &times; 15 projections, including
+both vertex-weight options, peralkaline rocks and malformed input; browser workflows (CSV upload, groups, sharing, export,
+collection, offline use) are tested in Chromium.</p>
 
 <!-- ============================================================ 13 -->
 <h2 id="practice">13. Good practice and limitations</h2>
@@ -392,8 +404,10 @@ malformed input; browser workflows (CSV upload, sharing, export, collection, off
   <li><b>CSV</b>: start from the <a href="tetrascope_template.csv" download>CSV template</a> (also under <i>Dataset &rarr; Download CSV
       template</i>). One analysis per row, header row of oxide names in wt%; a <code>label</code> column names the points;
       descriptive columns (rock, locality, notes, total &hellip;) are ignored; give either FeO + Fe<sub>2</sub>O<sub>3</sub> or total iron
-      as <code>FeOT</code>; blank = not analysed. Quoted fields and semicolon- or tab-separated files work. Rows that fail are listed
-      with their line numbers; the rest are plotted.</li>
+      as <code>FeOT</code>; blank = not analysed. Lines starting with <code>#</code> at the top are comments. Optional columns
+      <code>fe_ratio</code>, <code>plag_mode</code> and <code>vertex_weights</code> set those options row by row, and a <code>group</code>
+      column colours the points by group (a <code>color</code> column can set the colour). Quoted fields and semicolon- or
+      tab-separated files work. Rows that fail are listed with their line numbers; the rest are plotted.</li>
   <li><b>Built-in data</b>: Yoder &amp; Tilley's Table 2 and a set of reference compositions and end members.</li>
   <li><b>My collection</b> keeps compositions in this browser; export it as CSV. Where the site offers it, <b>Sign in</b>
       with a Google account keeps the collection in your account as well, so it follows you to other browsers (and to

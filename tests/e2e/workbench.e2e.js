@@ -121,6 +121,7 @@ async function projected(page) {
     await page.setInputFiles("#csvFile", f);
     await page.waitForFunction(() => document.getElementById("csvReport").textContent.length > 0);
     assert(/did you mean SiO2/.test(await page.textContent("#csvReport")), "no typo hint");
+    await page.click('[data-mode="dataset"]');
     await page.check("#csvLenient");
     await page.setInputFiles("#csvFile", f);
     await page.waitForFunction(() => /plotted/.test(document.getElementById("csvReport").textContent));
@@ -150,6 +151,7 @@ async function projected(page) {
 
   await test("SVG and CSV export contain the plotted result", async (page) => {
     await ready(page);
+    await page.click('[data-mode="dataset"]');
     await page.click("#loadYT");
     await page.click('[data-tab="t2d"]');
     const [svgDl] = await Promise.all([page.waitForEvent("download"), page.click("#dlsvg")]);
@@ -172,10 +174,30 @@ async function projected(page) {
     await page.waitForFunction(() => document.querySelector("#projout table"));
     assert(/kept sample/.test(await page.textContent("#collection")), "not persisted");
     await page.fill("#label", "something else");
+    await page.click('[data-mode="collection"]');
     await page.click('#collection [data-load="0"]');
     assert(await page.inputValue("#label") === "kept sample", "load failed");
     await page.click('#collection [data-del="0"]');
     assert(!/kept sample/.test(await page.textContent("#collection")), "delete failed");
+  });
+
+  await test("CSV groups colour the points; per-row settings, comments and n.d. are honoured", async (page) => {
+    await ready(page);
+    const f = path.join(os.tmpdir(), "ohara_e2e_groups.csv");
+    fs.writeFileSync(f, "# lab export\nlabel,group,SiO2,TiO2,Al2O3,FeOT,MnO,MgO,CaO,Na2O,K2O,fe_ratio\n"
+      + "g1,Rift,49,2,14,11,n.d.,9,11,2.6,0.5,0.10\n"
+      + "g2,Rift,48,2.2,14,11.5,0.2,10,11,2.4,0.4,0.20\n"
+      + "g3,Arc,52,0.8,17,8,<0.01,6,10,3,0.8,\n");
+    await page.setInputFiles("#csvFile", f);
+    await page.waitForFunction(() => /3 plotted/.test(document.getElementById("csvReport").textContent));
+    await page.click('[data-tab="t2d"]');
+    const legend = await page.textContent("#legend2d");
+    assert(/Rift/.test(legend) && /Arc/.test(legend), "group legend missing: " + legend);
+    const fills = await page.$$eval("#svgwrap circle[fill-opacity]", (cs) => [...new Set(cs.map((c) => c.getAttribute("fill")))]);
+    assert(fills.length >= 2, "groups not coloured differently: " + fills);
+    await page.click('[data-tab="t3d"]');
+    await page.click("#viewProj");
+    await page.click("#viewReset");
   });
 
   await test("theme choice persists", async (page) => {
@@ -190,6 +212,7 @@ async function projected(page) {
 
   await test("CSV template downloads and imports cleanly", async (page) => {
     await ready(page);
+    await page.click('[data-mode="dataset"]');
     const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#dlTemplate")]);
     const got = fs.readFileSync(await dl.path(), "utf8");
     assert(got === fs.readFileSync(path.join(ROOT, "app", "tetrascope_template.csv"), "utf8"), "template differs");

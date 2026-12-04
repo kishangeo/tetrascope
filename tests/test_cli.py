@@ -79,6 +79,35 @@ def test_csv_template_is_valid():
         assert not any(a.startswith("WARNING") for a in r["assumptions"]), r["label"]
 
 
+def test_csv_comment_lines_duplicate_headers_and_row_options():
+    rows = ("# exported from the lab sheet\n# second comment\n"
+            "label,SiO2,Al2O3,FeOT,MgO,CaO,Na2O,fe_ratio,plag_mode\n"
+            "a,49,14,11,10,11,2.2,0.10,plag\n"
+            "b,49,14,11,10,11,2.2,,ab\n"
+            "c,49,14,11,10,11,2.2,abc,plag\n")
+    rc, out, err = cli("--csv", _csv(rows), "--json",
+                       "--projection", "cmas_ol_CS_MS_A")
+    assert rc == 1                       # row c has a bad fe_ratio
+    assert "line 6" in err, err          # line numbers count the comments
+    got = {r["label"]: r for r in json.loads(out)}
+    assert set(got) == {"a", "b"}
+    assert any("= 0.100" in a for a in got["a"]["assumptions"])
+    assert any("= 0.150" in a for a in got["b"]["assumptions"])
+    rc, _, err = cli("--csv", _csv("label,SiO2,sio2,MgO\na,50,1,40\n"))
+    assert rc == 2 and "more than once" in err, err
+
+
+def test_vertex_weights_option():
+    args = ["--oxides", "SiO2=48.5,Al2O3=13,FeO=11,MgO=8,CaO=10.5,Na2O=2.1",
+            "--projection", "basalt_ab_Di_Ol_Qz", "--json"]
+    _, a, _ = cli(*args)
+    _, b, _ = cli(*(args + ["--vertex-weights", "femg"]))
+    ol = [json.loads(x)["projections"][0]["components"]["Ol"] for x in (a, b)]
+    assert ol[1] > ol[0], ol
+    rc, _, _ = cli(*(args + ["--vertex-weights", "nope"]))
+    assert rc == 2
+
+
 def test_table2_with_ignored_columns():
     rc, out, _ = cli("--csv", "data/yoder_tilley_1962_table2.csv",
                      "--ignore-columns", "n_*", "--projection", "cmas_ol_CS_MS_A",

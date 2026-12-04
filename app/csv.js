@@ -2,8 +2,9 @@
  *
  * Handles quoted fields containing commas, line breaks and escaped quotes
  * (""), CRLF / LF / CR line endings, a UTF-8 byte-order mark, and blank
- * lines. The delimiter is detected from the header line (comma, semicolon
- * or tab, counted outside quotes) unless given. Tested in tests/test_csv_js.py.
+ * lines. Leading lines starting with "#" are comments. The delimiter is
+ * detected from the header line (comma, semicolon or tab, counted outside
+ * quotes) unless given. Tested in tests/test_csv_js.py.
  */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory();
@@ -24,8 +25,20 @@
     return best;
   }
 
+  /* drop leading "#" comment lines; returns [text, number of lines dropped] */
+  function stripComments(text) {
+    var skipped = 0;
+    while (/^[ \t]*#/.test(text)) {
+      var m = /\r\n|\n|\r/.exec(text);
+      text = m ? text.slice(m.index + m[0].length) : "";
+      skipped++;
+    }
+    return [text, skipped];
+  }
+
   function parse(text, delimiter) {
     if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+    text = stripComments(text)[0];
     var d = delimiter || detectDelimiter(text);
     var rows = [], row = [], field = "", i = 0, inQ = false, n = text.length;
     while (i < n) {
@@ -56,11 +69,21 @@
 
   /* Rows as objects keyed by the (trimmed) header. */
   function parseObjects(text, delimiter) {
-    var rows = parse(text, delimiter);
+    if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+    var sc = stripComments(text), offset = sc[1];
+    var rows = parse(sc[0], delimiter);
     if (!rows.length) return { header: [], records: [] };
     var header = rows[0].map(function (h) { return h.trim(); });
+    var seen = {}, dup = [];
+    header.forEach(function (h) {
+      var k = h.toLowerCase();
+      if (k && seen[k] && dup.indexOf(h) < 0) dup.push(h);
+      seen[k] = true;
+    });
+    if (dup.length) throw new Error("column" + (dup.length > 1 ? "s " : " ") + dup.join(", ")
+      + (dup.length > 1 ? " appear" : " appears") + " more than once in the header");
     var records = rows.slice(1).map(function (r, idx) {
-      var o = { __line: idx + 2 };
+      var o = { __line: idx + 2 + offset };
       header.forEach(function (h, j) { o[h] = r[j] === undefined ? "" : r[j]; });
       if (r.length > header.length) o.__extra = r.length - header.length;
       return o;
