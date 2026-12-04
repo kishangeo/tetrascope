@@ -166,7 +166,10 @@ Three panes: input on the left, diagrams in the middle, an inspector on the righ
 * **Projected diagram**: any preset, or a custom projection from one point onto a
   plane (ternary) or from two points onto a join (binary). Faint grid, ticks
   every 10 % on all edges, labels placed without overlaps. Datasets with a
-  `group` column are coloured by group with a legend. Export as SVG, PNG or CSV.
+  `group` column are coloured by group with a legend. Export as SVG, PNG or CSV;
+  figure presets set the width for journal columns (85, 120, 175 mm), the PNG
+  resolution (300-1200 dpi, written into the file), a white or transparent
+  background, and whether labels and legend are included.
 * **Inspector**: Yoder & Tilley group, CMAS subvolume and the side of each
   dividing plane; warnings as callouts; the projected position with its
   condition number; CMAS and Di-Ol-Ne-Qz percentages; the CIPW norm in two
@@ -190,7 +193,7 @@ Three panes: input on the left, diagrams in the middle, an inspector on the righ
   converted with each figure's own tick calibration
   (`data/ohara_1968_curves.csv`, with provenance). They are positions in the
   diagram, not compositions, so they are drawn only in the projection of the
-  figure they come from.
+  figure they come from; each pressure (1 atm to 30 kb) can be shown or hidden.
 * **Experimental liquids in CMAS**: liquid compositions transcribed from the
   tables of Presnall et al. (1978, 1979), Milholland & Presnall (1998) and Liu
   & Presnall (2000) (`data/cmas_liquids.csv`, with provenance), reduced and

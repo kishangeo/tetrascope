@@ -115,8 +115,12 @@ def ohara_curves(figure_check):
         spec, inverse = cal[fig]
         c = inverse(float(r["x_px"]), float(r["y_px"]))
         if not curves or curves[-1]["id"] != fig + ":" + r["curve"]:
+            m = re.match(r"(1 atm|\d+ kb)\b", r["name"])
+            if not m:
+                raise SystemExit("curve name must start with its pressure: " + r["name"])
             curves.append({"id": fig + ":" + r["curve"], "figure": fig,
                            "projection": spec["id"], "name": r["name"],
+                           "pressure": m.group(1),
                            "kind": r["kind"], "vertices": []})
         curves[-1]["vertices"].append(
             [round(float(c[k]), 3) for k in spec["basis"]])

@@ -158,6 +158,24 @@ async function projected(page) {
     const svg = fs.readFileSync(await svgDl.path(), "utf8");
     assert(svg.startsWith("<svg") && svg.includes("from olivine (M2S) into CS-MS-A"), "SVG export wrong");
     assert((svg.match(/<circle/g) || []).length >= 26, "SVG missing points");
+    assert(/<svg[^>]* width="85mm"/.test(svg), "SVG not sized for a single column");
+    assert(/class="bg"[^>]*fill="#ffffff"|fill="#ffffff"[^>]*class="bg"/.test(svg), "SVG background not white");
+    assert(svg.includes("Reference phases"), "SVG legend missing");
+    // PNG: 85 mm at 600 dpi, with the resolution recorded in a pHYs chunk
+    const [pngDl] = await Promise.all([page.waitForEvent("download"), page.click("#dlpng")]);
+    assert(pngDl.suggestedFilename() === "ohara_projection_85mm_600dpi.png", "PNG name " + pngDl.suggestedFilename());
+    const png = fs.readFileSync(await pngDl.path());
+    assert(png.readUInt32BE(16) === 2008, "PNG width " + png.readUInt32BE(16));
+    const phys = png.indexOf(Buffer.from("pHYs"));
+    assert(phys > 0 && png.readUInt32BE(phys + 4) === Math.round(600 / 0.0254), "PNG dpi not recorded");
+    // options: transparent, no labels, on-screen size
+    await page.click(".expopts summary");
+    await page.selectOption("#expWidth", "screen");
+    await page.selectOption("#expBg", "transparent");
+    await page.uncheck("#expLabels");
+    const [svg2] = await Promise.all([page.waitForEvent("download"), page.click("#dlsvg")]);
+    const t2 = fs.readFileSync(await svg2.path(), "utf8");
+    assert(!t2.includes('class="bg"') && !t2.includes('class="plabel"') && !/width="\d+mm"/.test(t2), "export options ignored");
     const [csvDl] = await Promise.all([page.waitForEvent("download"), page.click("#dlcsv")]);
     const lines = fs.readFileSync(await csvDl.path(), "utf8").trim().split(/\r?\n/);
     assert(lines[0].startsWith("label,CS,MS,A,x,y"), "CSV header: " + lines[0]);
@@ -285,6 +303,11 @@ async function projected(page) {
     await page.selectOption("#proj", "cmas_ol_CS_MS_A");
     await page.click('[data-tab="t2d"]');
     await page.click('[data-liq="ohara1968"]');
+    await page.waitForFunction(() => document.querySelectorAll("#svgwrap polyline[stroke-opacity='0.75']").length === 23);
+    await page.click('#pressChips [data-p="30 kb"]');                       // hide the 30 kb curves of Figs 4C and 9
+    await page.waitForFunction(() => document.querySelectorAll("#svgwrap polyline[stroke-opacity='0.75']").length === 15);
+    assert(/at 1 atm, 10 kb, 15 kb, 20 kb;/.test(await page.textContent("#cap2d")), "pressures not in caption");
+    await page.click('#pressChips [data-p="30 kb"]');
     await page.waitForFunction(() => document.querySelectorAll("#svgwrap polyline[stroke-opacity='0.75']").length === 23);
     assert(/O'Hara \(1968\) Figs 4A/.test(await page.textContent("#cap2d")), "curve caption missing");
     await page.selectOption("#proj", "cmas_opx_M2S_C2S3_A2S3");

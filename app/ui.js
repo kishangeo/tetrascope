@@ -361,12 +361,37 @@ function liquidOverlay(spec) {
 var CURVE_STYLE = { boundary: "", limit: "", tie: "2 3", natural: "7 4" };
 function curveOverlay(spec) {
   var b = document.querySelector('#liqChips [data-liq="ohara1968"]');
+  $("pressChips").classList.toggle("hidden", !b || b.getAttribute("aria-pressed") !== "true");
   if (!b || b.getAttribute("aria-pressed") !== "true" || !DATA.ohara_1968_curves) return null;
+  var shown = [];
+  Array.prototype.forEach.call($("pressChips").querySelectorAll("button"), function (p) {
+    if (p.getAttribute("aria-pressed") === "true") shown.push(p.dataset.p);
+  });
   var same = function (id) {
     var d = O.PROJECTIONS.filter(function (q) { return q.id === id; })[0];
     return d && d.space === spec.space && d.points.join() === spec.points.join() && d.basis.join() === spec.basis.join();
   };
-  return { match: DATA.ohara_1968_curves.curves.filter(function (c) { return same(c.projection); }) };
+  return { match: DATA.ohara_1968_curves.curves.filter(function (c) { return same(c.projection) && shown.indexOf(c.pressure) >= 0; }),
+           any: DATA.ohara_1968_curves.curves.some(function (c) { return same(c.projection); }) };
+}
+/* one chip per pressure, all on at start; O'Hara drew 1 atm to 30 kb */
+(function () {
+  var ps = [];
+  ((DATA.ohara_1968_curves && DATA.ohara_1968_curves.curves) || []).forEach(function (c) { if (ps.indexOf(c.pressure) < 0) ps.push(c.pressure); });
+  ps.sort(function (a, b) { return (a === "1 atm" ? 0 : parseInt(a, 10)) - (b === "1 atm" ? 0 : parseInt(b, 10)); });
+  $("pressChips").innerHTML = ps.map(function (p) {
+    return '<button type="button" data-p="' + esc(p) + '" aria-pressed="true" title="Show O&#39;Hara&#39;s boundaries at ' + esc(p) + '">' + esc(p) + '</button>';
+  }).join("");
+  $("pressChips").addEventListener("click", function (e) {
+    var b = e.target.closest("button"); if (!b) return;
+    b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") === "true" ? "false" : "true");
+    runProjection();
+  });
+})();
+function curvePressures() {
+  var seen = [];
+  (state.curves ? state.curves.match : []).forEach(function (c) { if (seen.indexOf(c.pressure) < 0) seen.push(c.pressure); });
+  return seen.sort(function (a, b) { return (a === "1 atm" ? 0 : parseInt(a, 10)) - (b === "1 atm" ? 0 : parseInt(b, 10)); });
 }
 function curveFigs() {
   var seen = [];
@@ -614,7 +639,7 @@ function draw2D() {
   function mix(a, b, f) { return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; }
 
   s.push('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + SVG_W + ' ' + H + '" font-family="Segoe UI, Arial, sans-serif" role="img" aria-label="' + esc(spec.title || "projection") + '">');
-  s.push('<rect width="100%" height="100%" fill="' + panel + '"/>');
+  s.push('<rect class="bg" width="100%" height="100%" fill="' + panel + '"/>');
   s.push(txt(SVG_W / 2, 30, spec.title || "", "middle", 15, ink, 600));
   s.push(txt(SVG_W / 2, 50, "Projected from " + spec.points.join(" + ") + " · weight per cent", "middle", 12, muted));
   if (spec.source) s.push(txt(SVG_W / 2, 67, spec.source, "middle", 11, muted));
@@ -776,13 +801,14 @@ function draw2D() {
     if (!it.placed) return;
     if (it.leader) {
       var bx = Math.min(Math.max(it.x, it.box.x0), it.box.x1), by = Math.min(Math.max(it.y, it.box.y0), it.box.y1);
-      s.push(ln([it.x, it.y], [bx, by], it.fill, 0.8));
+      s.push('<g class="plabel">' + ln([it.x, it.y], [bx, by], it.fill, 0.8) + '</g>');
     }
-    s.push(txt(it.lx, it.ly, it.text, "start", it.size, it.fill, it.weight));
+    s.push('<g class="plabel">' + txt(it.lx, it.ly, it.text, "start", it.size, it.fill, it.weight) + '</g>');
   });
   s.push('</svg>');
   wrap.innerHTML = s.join("");
-  $("legend2d").innerHTML = legendHTML() + liqLegend();
+  $("legend2d").innerHTML = legendHTML() + liqLegend()
+    + (state.curves && state.curves.match.length ? '<span><span class="sw" style="background:var(--ink);opacity:.75"></span>O&rsquo;Hara (1968) boundaries, ' + esc(curvePressures().join(", ")) + '</span>' : "");
 
   var cap = (spec.source ? spec.source + ". " : "") + "Grey points are the reference phases of the system in this projection (hover for names)."
     + (binary ? "" : " Each edge is graduated in per cent of the vertex it runs towards.");
@@ -800,7 +826,9 @@ function draw2D() {
     + " Lines join successive compositions in each series; between invariant points the real boundary curves need not be straight.";
   if (state.curves) cap += state.curves.match.length
     ? " Grey lines: phase boundaries digitised from O'Hara (1968) Fig" + (curveFigs().length > 1 ? "s " : ". ") + curveFigs().join(", ")
+      + " at " + curvePressures().join(", ")
       + "; solid = field boundary, thick = solid-solution limit, dotted = tie triangle, dashed = probable boundary in natural compositions. Hover a line for its name and pressure."
+    : state.curves.any ? " O'Hara (1968) boundaries: no pressure selected."
     : " O'Hara (1968) boundaries are drawn only in his projections from olivine into CS–MS–A (Figs 4, 9) and from orthopyroxene into M₂S–C₂S₃–A₂S₃ (Figs 5, 10).";
   var hidden = items.filter(function (i) { return !i.placed; }).length;
   if (hidden) cap += " " + hidden + " label(s) omitted to avoid overlaps; hover the points.";
@@ -1465,7 +1493,7 @@ document.querySelectorAll("[data-doc]").forEach(function (b) { b.addEventListene
 var TODAY = new Date().toISOString().slice(0, 10);
 // keep TOOL_VERSION equal to pyproject.toml (tools/build_definitions.py checks it);
 // TOOL_DOI is the Zenodo concept DOI, which resolves to the latest version
-var TOOL_VERSION = "0.8.0", TOOL_DOI = "10.5281/zenodo.24820778";
+var TOOL_VERSION = "0.9.0", TOOL_DOI = "10.5281/zenodo.24820778";
 var TOOL_CITE = "Tiwari, K. (2026). TetraScope: O'Hara projection workbench (version " + TOOL_VERSION + ") [Software]. Zenodo. https://doi.org/" + TOOL_DOI;
 /* Version badge and What's new (release notes bundled by tools/build_definitions.py) */
 (function () {
@@ -1598,18 +1626,117 @@ $("fbExport").addEventListener("click", function () {
 });
 
 // --------------------------------------------------------------- exports
-function svgString() { var svg = document.querySelector("#svgwrap svg"); return svg ? svg.outerHTML : null; }
+/* Figure options: physical width (journal column), PNG resolution,
+   background and what to include. Exports are always drawn with the light
+   palette, so a figure made in dark mode is still print-ready. */
+var EXPORT_KEY = "tetrascope.exportOptions";
+function exportOptions() {
+  return { width: $("expWidth").value, dpi: Number($("expDpi").value), bg: $("expBg").value,
+           labels: $("expLabels").checked, legend: $("expLegend").checked };
+}
+(function () {
+  var saved = null;
+  try { saved = JSON.parse(localStorage.getItem(EXPORT_KEY) || "null"); } catch (e) { saved = null; }
+  if (saved) {
+    if (saved.width) $("expWidth").value = saved.width;
+    if (saved.dpi) $("expDpi").value = String(saved.dpi);
+    if (saved.bg) $("expBg").value = saved.bg;
+    if (typeof saved.labels === "boolean") $("expLabels").checked = saved.labels;
+    if (typeof saved.legend === "boolean") $("expLegend").checked = saved.legend;
+  }
+  ["expWidth", "expDpi", "expBg", "expLabels", "expLegend"].forEach(function (id) {
+    $(id).addEventListener("change", function () {
+      try { localStorage.setItem(EXPORT_KEY, JSON.stringify(exportOptions())); } catch (e) { /* private mode */ }
+    });
+  });
+})();
+/* Returns {svg: string, w, h (viewBox units), mm (width or null)} or null. */
+function exportFigure(o) {
+  if (!state.spec) return null;
+  var root = document.documentElement, prev = root.getAttribute("data-theme"), legend = [];
+  root.setAttribute("data-theme", "light");
+  try {
+    draw2D();
+    if (o.legend) Array.prototype.forEach.call($("legend2d").querySelectorAll(".sw"), function (sw) {
+      legend.push({ c: getComputedStyle(sw).backgroundColor, t: sw.parentNode.textContent.trim() });
+    });
+    var svg = document.querySelector("#svgwrap svg");
+    svg = svg ? svg.cloneNode(true) : null;
+  } finally {
+    if (prev === null) root.removeAttribute("data-theme"); else root.setAttribute("data-theme", prev);
+    draw2D();
+  }
+  if (!svg) return null;
+  var vb = svg.viewBox.baseVal, w = vb.width, h = vb.height;
+  if (!o.labels) Array.prototype.forEach.call(svg.querySelectorAll(".plabel"), function (g) { g.remove(); });
+  var bg = svg.querySelector("rect.bg");
+  if (bg) { if (o.bg === "transparent") bg.remove(); else bg.setAttribute("fill", "#ffffff"); }
+  if (legend.length) {
+    var NS = "http://www.w3.org/2000/svg", per = 3, colW = (w - 40) / per, rowH = 20, y0 = h + 4;
+    var g = document.createElementNS(NS, "g");
+    g.setAttribute("font-size", "12"); g.setAttribute("fill", "#334155");
+    legend.forEach(function (it, i) {
+      var x = 20 + (i % per) * colW, y = y0 + Math.floor(i / per) * rowH;
+      var r = document.createElementNS(NS, "rect");
+      r.setAttribute("x", x); r.setAttribute("y", y + 4); r.setAttribute("width", 10); r.setAttribute("height", 10);
+      r.setAttribute("rx", 2); r.setAttribute("fill", it.c);
+      var t = document.createElementNS(NS, "text");
+      t.setAttribute("x", x + 15); t.setAttribute("y", y + 13); t.textContent = it.t;
+      g.appendChild(r); g.appendChild(t);
+    });
+    svg.appendChild(g);
+    h = y0 + Math.ceil(legend.length / per) * rowH + 6;
+    svg.setAttribute("viewBox", "0 0 " + w + " " + h);
+    if (bg) bg.setAttribute("height", h);
+  }
+  var mm = o.width === "screen" ? null : Number(o.width);
+  if (mm) { svg.setAttribute("width", mm + "mm"); svg.setAttribute("height", (mm * h / w).toFixed(2) + "mm"); }
+  else { svg.setAttribute("width", w); svg.setAttribute("height", h); }
+  return { svg: new XMLSerializer().serializeToString(svg), w: w, h: h, mm: mm };
+}
+/* PNG files carry their resolution in a pHYs chunk (pixels per metre);
+   without it Word and journals assume 72 or 96 dpi. */
+var CRC_TABLE = (function () {
+  var t = [];
+  for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
+  return t;
+})();
+function crc32(bytes) {
+  var c = 0xffffffff;
+  for (var i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+function pngWithDpi(buf, dpi) {
+  var src = new Uint8Array(buf), ppm = Math.round(dpi / 0.0254);
+  var chunk = new Uint8Array(21), dv = new DataView(chunk.buffer);
+  dv.setUint32(0, 9); chunk.set([0x70, 0x48, 0x59, 0x73], 4);      // length 9, "pHYs"
+  dv.setUint32(8, ppm); dv.setUint32(12, ppm); chunk[16] = 1;      // x, y, unit = metre
+  dv.setUint32(17, crc32(chunk.subarray(4, 17)));
+  var at = 8 + 25;                                                   // signature + IHDR chunk
+  var out = new Uint8Array(src.length + 21);
+  out.set(src.subarray(0, at)); out.set(chunk, at); out.set(src.subarray(at), at + 21);
+  return out;
+}
+function figureName(ext) {
+  var o = exportOptions();
+  return "ohara_projection" + (o.width === "screen" ? "" : "_" + o.width + "mm") + (ext === "png" ? "_" + o.dpi + "dpi" : "") + "." + ext;
+}
 $("dlsvg").addEventListener("click", function () {
-  var s = svgString(); if (s) download("ohara_projection.svg", "image/svg+xml", s);
+  var f = exportFigure(exportOptions()); if (f) download(figureName("svg"), "image/svg+xml", f.svg);
 });
 $("dlpng").addEventListener("click", function () {
-  var s = svgString(); if (!s) return;
-  var svg = document.querySelector("#svgwrap svg"), vb = svg.viewBox.baseVal, scale = 3;
-  var img = new Image(), url = URL.createObjectURL(new Blob([s], { type: "image/svg+xml" }));
+  var o = exportOptions(), f = exportFigure(o); if (!f) return;
+  // pixel size from the physical width; "screen" keeps the on-screen size at the chosen dpi (96 px = 1 inch)
+  var pxW = Math.round(f.mm ? f.mm / 25.4 * o.dpi : f.w * o.dpi / 96), pxH = Math.round(pxW * f.h / f.w);
+  var img = new Image(), url = URL.createObjectURL(new Blob([f.svg], { type: "image/svg+xml" }));
   img.onload = function () {
-    var c = document.createElement("canvas"); c.width = vb.width * scale; c.height = vb.height * scale;
-    var g = c.getContext("2d"); g.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
-    c.toBlob(function (b) { download("ohara_projection.png", "image/png", b); });
+    var c = document.createElement("canvas"); c.width = pxW; c.height = pxH;
+    var g = c.getContext("2d");
+    if (o.bg !== "transparent") { g.fillStyle = "#ffffff"; g.fillRect(0, 0, pxW, pxH); }
+    g.drawImage(img, 0, 0, pxW, pxH); URL.revokeObjectURL(url);
+    c.toBlob(function (b) {
+      b.arrayBuffer().then(function (buf) { download(figureName("png"), "image/png", new Blob([pngWithDpi(buf, o.dpi)], { type: "image/png" })); });
+    }, "image/png");
   };
   img.src = url;
 });

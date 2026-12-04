@@ -164,7 +164,13 @@
   .toolbar{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap}
   .toolbar .grow{flex:1 1 220px;min-width:0}
   .viewbar{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:10px}
-  .exports{display:flex;gap:4px}
+  .exports{display:flex;gap:4px;align-items:center}
+  .expopts{position:relative}
+  .expopts summary{list-style:none;cursor:pointer}
+  .expopts summary::-webkit-details-marker{display:none}
+  .expopts-panel{position:absolute;right:0;top:calc(100% + 4px);z-index:15;width:230px;padding:10px;background:var(--panel);
+    border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.18)}
+  .expopts-panel select{margin-bottom:6px}
   .viewbar .seg{max-width:100%;overflow-x:auto;scrollbar-width:none}
   .viewbar .seg button{flex:0 0 auto}
   #custom{margin-top:8px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--sunk)}
@@ -352,6 +358,7 @@
         <button type="button" data-liq="gpa3" aria-pressed="false" title="Invariant points at 3.0 GPa (Milholland &amp; Presnall 1998)">3.0 GPa</button>
         <button type="button" data-liq="ohara1968" aria-pressed="false" title="Phase boundaries digitised from O'Hara (1968) Figs 4, 5, 9 and 10 (1 atm to 30 kb); shown only in his projections from olivine into CS&ndash;MS&ndash;A and from orthopyroxene into M&#8322;S&ndash;C&#8322;S&#8323;&ndash;A&#8322;S&#8323;">O'Hara 1968 boundaries</button>
       </div>
+      <div class="chips hidden" id="pressChips" aria-label="Pressures of the O'Hara 1968 boundaries shown" style="margin-top:4px"></div>
 
       <div class="row" style="margin-top:12px">
         <button class="btn" id="calc" title="Results also update as you type">Calculate</button>
@@ -443,6 +450,25 @@
         <button class="btn ghost sm" id="dlsvg" title="Download the projected diagram as SVG">SVG</button>
         <button class="btn ghost sm" id="dlpng" title="Download the projected diagram as PNG">PNG</button>
         <button class="btn ghost sm" id="dlcsv" title="Download the projected coordinates as CSV">CSV</button>
+        <details class="expopts">
+          <summary class="btn ghost sm" title="Figure size, resolution and content for SVG and PNG">Figure&hellip;</summary>
+          <div class="expopts-panel">
+            <label for="expWidth">Width</label>
+            <select id="expWidth">
+              <option value="screen">As on screen</option>
+              <option value="85" selected>85 mm (single column)</option>
+              <option value="120">120 mm (1.5 columns)</option>
+              <option value="175">175 mm (double column)</option>
+            </select>
+            <label for="expDpi">PNG resolution</label>
+            <select id="expDpi"><option value="300">300 dpi</option><option value="600" selected>600 dpi</option><option value="1200">1200 dpi (line art)</option></select>
+            <label for="expBg">Background</label>
+            <select id="expBg"><option value="white">White</option><option value="transparent">Transparent</option></select>
+            <label class="check"><input type="checkbox" id="expLabels" checked> Point labels</label>
+            <label class="check"><input type="checkbox" id="expLegend" checked> Legend</label>
+            <div class="hint">Exports always use the light palette. PNG files record their resolution.</div>
+          </div>
+        </details>
       </div>
     </div>
 

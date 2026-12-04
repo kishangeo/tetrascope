@@ -132,5 +132,5 @@ figure,curve,name,kind,seq,x_px,y_px,uncertainty_px,note
 10,olHB,30 kb: triangle olivine-H-B,tie,4,1512.3,485.3,3,
 10,olHp,30 kb: probable olivine-H' in natural compositions,natural,1,1512.3,485.3,3,
 10,olHp,30 kb: probable olivine-H' in natural compositions,natural,2,879,1620,3,H'
-10,M,olivine control line from liquid M (40 kb),tie,1,967.5,1697.5,3,edge of the circle M
-10,M,olivine control line from liquid M (40 kb),tie,2,1105,1392.5,3,end of the drawn line (points at the olivine apex)
+10,M,30 kb: olivine control line from liquid M (formed at 40 kb),tie,1,967.5,1697.5,3,edge of the circle M
+10,M,30 kb: olivine control line from liquid M (formed at 40 kb),tie,2,1105,1392.5,3,end of the drawn line (points at the olivine apex)
