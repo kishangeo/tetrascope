@@ -326,6 +326,13 @@
       </div>
       <label for="fxPct" style="margin-top:8px">Fractionation vectors: remove <input id="fxPct" type="number" value="10" min="1" max="50" step="1" style="width:54px;display:inline-block;padding:2px 4px"> wt % of</label>
       <div class="chips" id="fxChips" aria-label="Minerals to fractionate"></div>
+      <label style="margin-top:8px">Experimental liquids in CMAS (Presnall and co-workers)</label>
+      <div class="chips" id="liqChips" aria-label="Experimental liquid compositions">
+        <button type="button" data-liq="solidus" aria-pressed="false" title="Liquids on the CMAS lherzolite solidus, 1 atm to 3 GPa (Presnall et al. 1979; Milholland &amp; Presnall 1998)">Solidus 1 atm&ndash;3 GPa</button>
+        <button type="button" data-liq="join" aria-pressed="false" title="Piercing points on the Di&ndash;Fo&ndash;An join, 1 atm to 2 GPa (Presnall et al. 1978)">Di&ndash;Fo&ndash;An join</button>
+        <button type="button" data-liq="gpa2" aria-pressed="false" title="Invariant points at 2.0 GPa (Liu &amp; Presnall 2000)">2.0 GPa</button>
+        <button type="button" data-liq="gpa3" aria-pressed="false" title="Invariant points at 3.0 GPa (Milholland &amp; Presnall 1998)">3.0 GPa</button>
+      </div>
 
       <div class="row" style="margin-top:12px">
         <button class="btn" id="calc" title="Results also update as you type">Calculate</button>

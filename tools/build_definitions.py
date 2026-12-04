@@ -49,6 +49,55 @@ def _read(path):
         return list(csv.DictReader(fh))
 
 
+LIQ_SOURCES = {
+    "presnall1978": "Presnall, D. C., Dixon, S. A., Dixon, J. R., O'Donnell, T. H., "
+                    "Brenner, N. L., Schrock, R. L. & Dycus, D. W. (1978). Contrib. "
+                    "Mineral. Petrol. 66, 203-220. https://doi.org/10.1007/BF00372159",
+    "presnall1979": "Presnall, D. C., Dixon, J. R., O'Donnell, T. H. & Dixon, S. A. "
+                    "(1979). J. Petrol. 20, 3-35. https://doi.org/10.1093/petrology/20.1.3",
+    "liu2000": "Liu, T.-C. & Presnall, D. C. (2000). J. Petrol. 41, 3-20. "
+               "https://doi.org/10.1093/petrology/41.1.3",
+    "milholland1998": "Milholland, C. S. & Presnall, D. C. (1998). J. Petrol. 39, "
+                      "3-27. https://doi.org/10.1093/petroj/39.1.3"}
+LIQ_SERIES = [
+    ("solidus", "line", "Lherzolite solidus melts, 1 atm to 3 GPa"),
+    ("pierce_fo", "line", "Fo + Di (+ An or Sp) + liquid on the Di-Fo-An join"),
+    ("pierce_an", "line", "Di + Sp + An + liquid on the Di-Fo-An join"),
+    ("gpa2_path", "line", "2.0 GPa: diopside-saturated liquid path F-R-A-C-T"),
+    ("gpa2_points", "points", "2.0 GPa: other invariant points"),
+    ("gpa3_points", "points", "3.0 GPa: invariant points")]
+_LIQ_MW = {"SiO2": 60.0843, "Al2O3": 101.9613, "MgO": 40.3044, "CaO": 56.0774}
+_LIQ_COMP = {"An": {"CaO": 1, "Al2O3": 1, "SiO2": 2}, "Di": {"CaO": 1, "MgO": 1, "SiO2": 2},
+             "Fo": {"MgO": 2, "SiO2": 1}, "Q": {"SiO2": 1}}
+
+
+def _liq_oxides(r):
+    """Published oxides, or oxides from An-Di-Fo-Q weight per cent."""
+    if r["basis"] == "oxide":
+        return {k: float(r[k]) for k in _LIQ_MW}
+    out = {k: 0.0 for k in _LIQ_MW}
+    for c, recipe in _LIQ_COMP.items():
+        w = float(r[c] or 0)
+        m = sum(n * _LIQ_MW[k] for k, n in recipe.items())
+        for k, n in recipe.items():
+            out[k] += w * n * _LIQ_MW[k] / m
+    return {k: round(v, 4) for k, v in out.items()}
+
+
+def cmas_liquids():
+    rows = _read("data/cmas_liquids.csv")
+    series = []
+    for sid, kind, name in LIQ_SERIES:
+        pts = [{"label": r["label"], "p_gpa": float(r["p_gpa"]),
+                "t_c": float(r["t_c"]) if r["t_c"] else None,
+                "assemblage": r["assemblage"], "source": r["source"],
+                "table": r["table"], "note": r["note"], "oxides": _liq_oxides(r)}
+               for r in rows if r["series"] == sid]
+        series.append({"id": sid, "kind": kind, "name": name, "points": pts})
+    return {"title": "Experimental CMAS liquids (Presnall and co-workers)",
+            "sources": LIQ_SOURCES, "series": series}
+
+
 def render_datasets():
     yt = []
     for r in _read("data/yoder_tilley_1962_table2.csv"):
@@ -81,6 +130,7 @@ def render_datasets():
                              figure_check.composition(c).items()} for c in comps},
         "point_tolerance": 0.6, "mean_tolerance": 0.35}
     data = {
+        "cmas_liquids": cmas_liquids(),
         "ohara_1968_figures": figures,
         "yoder_tilley_1962": {
             "title": "Yoder & Tilley (1962) Table 2 - basalts investigated (*) "

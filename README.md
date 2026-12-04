@@ -181,6 +181,16 @@ Three panes: input on the left, diagrams in the middle, an inspector on the righ
   Wo45En45Fs10, orthopyroxene En85, plagioclase An70 or magnetite. A mineral
   on the projection line (olivine, when projecting from olivine) does not move
   the point, and the caption says so.
+* **Experimental liquids in CMAS**: liquid compositions transcribed from the
+  tables of Presnall et al. (1978, 1979), Milholland & Presnall (1998) and Liu
+  & Presnall (2000) (`data/cmas_liquids.csv`, with provenance), reduced and
+  projected like any analysis, so they appear in every diagram and in the 3-D
+  view: the CMAS lherzolite-solidus melts from 1 atm to 3 GPa, the piercing
+  points on the Di-Fo-An join to 2 GPa, and the invariant points at 2.0 and
+  3.0 GPa. Lines join successive compositions of a series; between invariant
+  points the true boundary curves need not be straight. The test suite checks
+  the transcription: the CIPW norms of Presnall et al. (1979) are reproduced
+  within 0.1 wt %.
 * **Fe3+/ΣFe from oxygen fugacity**: from temperature, pressure and ΔQFM, with
   the melt model of Kress & Carmichael (1991) and the QFM buffer of Frost
   (1991); on the command line `--dqfm 0 --temperature 1200 [--pressure 1]`

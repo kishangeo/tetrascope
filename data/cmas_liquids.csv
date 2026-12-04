@@ -1,0 +1,34 @@
+series,label,source,table,p_gpa,t_c,assemblage,basis,SiO2,Al2O3,MgO,CaO,An,Di,Fo,Q,note
+solidus,1 atm,presnall1979,Table 2 (run 9),0.0001,1242,fo+en+di+an+liq,oxide,55.79,15.43,12.02,15.52,,,,,glass analysis; analytical total 98.76
+solidus,0.7 GPa,presnall1979,Table 2 (run 122-9),0.7,1285,fo+en+di+an+liq,oxide,49.82,18.65,14.43,15.51,,,,,glass analysis; total 98.41
+solidus,0.93 GPa,presnall1979,Table 2 (run 116-5),0.93,1310,fo+en+di+sp+liq,oxide,48.85,20.24,14.09,15.36,,,,,glass analysis; total 98.54
+solidus,1.1 GPa,presnall1979,Table 2 (run 116-3),1.1,1350,fo+en+di+sp+liq,oxide,48.60,19.51,15.52,15.30,,,,,glass analysis; total 98.93
+solidus,1.4 GPa,presnall1979,Table 2 (run 124-2),1.4,1370,fo+en+di+sp+liq,oxide,48.30,18.23,17.26,15.02,,,,,glass analysis; total 98.81
+solidus,2.0 GPa,presnall1979,Table 2 (run FEDS-12),2.0,1443,fo+en+di+sp+liq,oxide,47.47,17.19,19.90,13.86,,,,,glass analysis; total 98.42
+solidus,3.0 GPa,milholland1998,Table 7 (point P),3.0,1568,fo+en+di+gt+sp+liq,oxide,47.4,17.0,22.1,13.5,,,,,invariant point
+pierce_fo,1 atm,presnall1978,Table 2 (run 55),0.0001,1272,fo+di+an+liq,oxide,48.51,15.87,13.34,22.40,,,,,glass close to piercing point a on the Di-Fo-An join
+pierce_fo,0.7 GPa,presnall1978,Table 8,0.7,,fo+di+sp+liq,component,,,,,54.0,30.7,15.3,,piercing point on the Di-Fo-An join; read from the paper's Fig. 4
+pierce_fo,1.0 GPa,presnall1978,Table 8,1.0,,fo+di+sp+liq,component,,,,,52.0,30.0,18.0,,piercing point on the Di-Fo-An join
+pierce_fo,1.5 GPa,presnall1978,Table 8,1.5,,fo+di+sp+liq,component,,,,,49.9,27.8,22.3,,piercing point on the Di-Fo-An join
+pierce_fo,2.0 GPa,presnall1978,Table 8,2.0,,fo+di+sp+liq,component,,,,,47.9,25.7,26.4,,piercing point on the Di-Fo-An join
+pierce_an,0.7 GPa,presnall1978,Table 8,0.7,,di+sp+an+liq,component,,,,,57.0,31.0,12.0,,piercing point on the Di-Fo-An join
+pierce_an,1.0 GPa,presnall1978,Table 8,1.0,,di+sp+an+liq,component,,,,,59.4,30.6,10.0,,piercing point on the Di-Fo-An join
+pierce_an,1.5 GPa,presnall1978,Table 8,1.5,,di+sp+an+liq,component,,,,,66.4,27.4,6.2,,piercing point on the Di-Fo-An join
+gpa2_path,F,liu2000,Table 8,2.0,1470,fo+en+di+sp+liq,component,,,,,50.0,15.7,28.7,5.6,from Walter & Presnall (1994)
+gpa2_path,R,liu2000,Table 8,2.0,1455,en+di+sp+sa+liq,component,,,,,58.2,8.0,23.2,10.6,bracketed by glass analyses and quenching experiments
+gpa2_path,A,liu2000,Table 8,2.0,1420,en+sa+di+gt+liq,component,,,,,59.6,7.7,19.8,12.9,glass analysis at the invariant point
+gpa2_path,C,liu2000,Table 8,2.0,1385,an+gt+di+en+liq,component,,,,,60.0,7.0,16.9,16.1,bracketed by glass analyses and quenching experiments
+gpa2_path,T,liu2000,Table 8,2.0,1350,en+di+an+qz+liq,component,,,,,57.2,5.3,12.7,24.8,glass analysis at the invariant point (eutectic)
+gpa2_points,B,liu2000,Table 8,2.0,1390,sa+an+di+gt+liq,component,,,,,63.3,9.0,15.8,11.9,estimated composition and temperature
+gpa2_points,M,liu2000,Table 8,2.0,1395,en+an+gt+sa+liq,component,,,,,62.0,4.1,17.5,16.4,estimated composition and temperature
+gpa2_points,N,liu2000,Table 8,2.0,1420,sp+di+sa+an+liq,component,,,,,68.0,11.4,12.4,8.2,estimated composition and temperature
+gpa2_points,S,liu2000,Table 8,2.0,1460,cor+sp+sa+an+liq,component,,,,,73,3,15,9,estimated composition and temperature
+gpa2_points,U,liu2000,Table 8,2.0,1470,di+sp+cor+an+liq,component,,,,,71,17,7,5,estimated composition and temperature
+gpa3_points,H,milholland1998,Table 7,3.0,1460,en+di+gt+qz+liq,oxide,58.3,19.3,9.3,13.1,,,,,invariant point
+gpa3_points,L,milholland1998,Table 7,3.0,1410,di+gt+ky+co+liq,oxide,54.8,23.4,6.8,15.0,,,,,invariant point
+gpa3_points,M,milholland1998,Table 7,3.0,1400,di+qz+ky+gt+liq,oxide,56.2,22.8,6.5,14.5,,,,,invariant point
+gpa3_points,N,milholland1998,Table 7,3.0,,di+qz+ky+co+liq,oxide,55.6,23.5,4.8,16.1,,,,,invariant point; temperature given as <1400 C; assemblage printed as di+gz+ky+co (gz read as qz)
+gpa3_points,W,milholland1998,Table 7,3.0,1550,di+sp+gt+sa+liq,oxide,47.4,22.1,15.8,14.7,,,,,invariant point
+gpa3_points,X,milholland1998,Table 7,3.0,1540,di+sp+gt+co+liq,oxide,48.4,21.9,13.8,16.0,,,,,invariant point
+gpa3_points,Y,milholland1998,Table 7,3.0,1545,di+sp+sa+co+liq,oxide,46.7,23.7,11.8,17.7,,,,,invariant point
+gpa3_points,Z,milholland1998,Table 7,3.0,,sp+gt+sa+co+liq,oxide,47.6,23.8,14.0,14.6,,,,,invariant point; no temperature given

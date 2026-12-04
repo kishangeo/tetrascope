@@ -1,0 +1,16 @@
+{
+ "dataset": "data/cmas_liquids.csv",
+ "transcription": {
+  "date": "2026-12-04",
+  "by": "K. Tiwari (AI-assisted transcription from the published tables; each page rendered with PyMuPDF and read at 150-300 dpi)",
+  "checks": "tests/test_liquids.py: CIPW norms of the Presnall et al. (1979) glasses reproduce the printed norms within 0.1 wt%; the An-Di-Fo-Qz to oxide recalculation reproduces Milholland & Presnall (1998) Table 7 within 0.1 wt%"
+ },
+ "basis": "oxide = published SiO2, Al2O3, MgO, CaO (wt%); component = published wt% of An (CaAl2Si2O8), Di (CaMgSi2O6), Fo (Mg2SiO4) and Q (SiO2), recalculated to oxides by stoichiometry in tools/build_definitions.py",
+ "sources": {
+  "presnall1978": {"citation": "Presnall, D. C., Dixon, S. A., Dixon, J. R., O'Donnell, T. H., Brenner, N. L., Schrock, R. L. & Dycus, D. W. (1978). Liquidus phase relations on the join diopside-forsterite-anorthite from 1 atm to 20 kbar: their bearing on the generation and crystallization of basaltic magma. Contributions to Mineralogy and Petrology 66, 203-220.", "doi": "10.1007/BF00372159", "used": "Table 2 (glass of run 55, 1 atm) and Table 8 (piercing points; the authors note the values describe positions on their Fig. 4)"},
+  "presnall1979": {"citation": "Presnall, D. C., Dixon, J. R., O'Donnell, T. H. & Dixon, S. A. (1979). Generation of mid-ocean ridge tholeiites. Journal of Petrology 20, 3-35.", "doi": "10.1093/petrology/20.1.3", "used": "Table 2 (glasses on the CMAS lherzolite solidus); temperatures from Table 1 and the footnotes of Table 2"},
+  "liu2000": {"citation": "Liu, T.-C. & Presnall, D. C. (2000). Liquidus phase relations in the system CaO-MgO-Al2O3-SiO2 at 2.0 GPa: applications to basalt fractionation, eclogites, and igneous sapphirine. Journal of Petrology 41, 3-20.", "doi": "10.1093/petrology/41.1.3", "used": "Table 8 (invariant points); path F-R-A-C-T as described in the text"},
+  "milholland1998": {"citation": "Milholland, C. S. & Presnall, D. C. (1998). Liquidus phase relations in the CaO-MgO-Al2O3-SiO2 system at 3.0 GPa: the aluminous pyroxene thermal divide and high-pressure fractionation of picritic and komatiitic magmas. Journal of Petrology 39, 3-27.", "doi": "10.1093/petroj/39.1.3", "used": "Table 7 (invariant points, oxide rows); point N printed as di+gz+ky+co, read as di+qz+ky+co"}
+ },
+ "not_included": "Andersen (1915) and Longhi (1987) are scanned without a text layer and report liquids only in large run tables; O'Hara (1968) draws its boundary curves without tabulating them. These would need digitising and are not part of this file."
+}

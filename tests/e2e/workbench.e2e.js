@@ -270,6 +270,9 @@ async function projected(page) {
     assert(await page.locator("#svgwrap circle").count() > 200, "Monte Carlo cloud missing");
     assert(/Yoder & Tilley group across the draws/.test(await page.textContent("#mcout")), "uncertainty summary missing");
     assert(/Arrows: the liquid after removing 10 wt %/.test(await page.textContent("#cap2d")), "fractionation caption missing");
+    await page.click('[data-liq="solidus"]');
+    assert(await page.locator("#svgwrap rect[transform]").count() === 7, "solidus liquids missing");
+    assert(/Lherzolite solidus melts/.test(await page.textContent("#legend2d")), "liquids legend missing");
     await page.fill("#ox_FeO", ""); await page.fill("#ox_Fe2O3", ""); await page.fill("#ox_FeOT", "10");
     await page.click("#redoxBox summary");
     await page.click("#rxApply");

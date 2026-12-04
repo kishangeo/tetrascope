@@ -1,6 +1,554 @@
 /* GENERATED from data/*.csv by tools/build_definitions.py - do not edit by hand. */
 (function (root) {
   var DATA = {
+ "cmas_liquids": {
+  "series": [
+   {
+    "id": "solidus",
+    "kind": "line",
+    "name": "Lherzolite solidus melts, 1 atm to 3 GPa",
+    "points": [
+     {
+      "assemblage": "fo+en+di+an+liq",
+      "label": "1 atm",
+      "note": "glass analysis; analytical total 98.76",
+      "oxides": {
+       "Al2O3": 15.43,
+       "CaO": 15.52,
+       "MgO": 12.02,
+       "SiO2": 55.79
+      },
+      "p_gpa": 0.0001,
+      "source": "presnall1979",
+      "t_c": 1242.0,
+      "table": "Table 2 (run 9)"
+     },
+     {
+      "assemblage": "fo+en+di+an+liq",
+      "label": "0.7 GPa",
+      "note": "glass analysis; total 98.41",
+      "oxides": {
+       "Al2O3": 18.65,
+       "CaO": 15.51,
+       "MgO": 14.43,
+       "SiO2": 49.82
+      },
+      "p_gpa": 0.7,
+      "source": "presnall1979",
+      "t_c": 1285.0,
+      "table": "Table 2 (run 122-9)"
+     },
+     {
+      "assemblage": "fo+en+di+sp+liq",
+      "label": "0.93 GPa",
+      "note": "glass analysis; total 98.54",
+      "oxides": {
+       "Al2O3": 20.24,
+       "CaO": 15.36,
+       "MgO": 14.09,
+       "SiO2": 48.85
+      },
+      "p_gpa": 0.93,
+      "source": "presnall1979",
+      "t_c": 1310.0,
+      "table": "Table 2 (run 116-5)"
+     },
+     {
+      "assemblage": "fo+en+di+sp+liq",
+      "label": "1.1 GPa",
+      "note": "glass analysis; total 98.93",
+      "oxides": {
+       "Al2O3": 19.51,
+       "CaO": 15.3,
+       "MgO": 15.52,
+       "SiO2": 48.6
+      },
+      "p_gpa": 1.1,
+      "source": "presnall1979",
+      "t_c": 1350.0,
+      "table": "Table 2 (run 116-3)"
+     },
+     {
+      "assemblage": "fo+en+di+sp+liq",
+      "label": "1.4 GPa",
+      "note": "glass analysis; total 98.81",
+      "oxides": {
+       "Al2O3": 18.23,
+       "CaO": 15.02,
+       "MgO": 17.26,
+       "SiO2": 48.3
+      },
+      "p_gpa": 1.4,
+      "source": "presnall1979",
+      "t_c": 1370.0,
+      "table": "Table 2 (run 124-2)"
+     },
+     {
+      "assemblage": "fo+en+di+sp+liq",
+      "label": "2.0 GPa",
+      "note": "glass analysis; total 98.42",
+      "oxides": {
+       "Al2O3": 17.19,
+       "CaO": 13.86,
+       "MgO": 19.9,
+       "SiO2": 47.47
+      },
+      "p_gpa": 2.0,
+      "source": "presnall1979",
+      "t_c": 1443.0,
+      "table": "Table 2 (run FEDS-12)"
+     },
+     {
+      "assemblage": "fo+en+di+gt+sp+liq",
+      "label": "3.0 GPa",
+      "note": "invariant point",
+      "oxides": {
+       "Al2O3": 17.0,
+       "CaO": 13.5,
+       "MgO": 22.1,
+       "SiO2": 47.4
+      },
+      "p_gpa": 3.0,
+      "source": "milholland1998",
+      "t_c": 1568.0,
+      "table": "Table 7 (point P)"
+     }
+    ]
+   },
+   {
+    "id": "pierce_fo",
+    "kind": "line",
+    "name": "Fo + Di (+ An or Sp) + liquid on the Di-Fo-An join",
+    "points": [
+     {
+      "assemblage": "fo+di+an+liq",
+      "label": "1 atm",
+      "note": "glass close to piercing point a on the Di-Fo-An join",
+      "oxides": {
+       "Al2O3": 15.87,
+       "CaO": 22.4,
+       "MgO": 13.34,
+       "SiO2": 48.51
+      },
+      "p_gpa": 0.0001,
+      "source": "presnall1978",
+      "t_c": 1272.0,
+      "table": "Table 2 (run 55)"
+     },
+     {
+      "assemblage": "fo+di+sp+liq",
+      "label": "0.7 GPa",
+      "note": "piercing point on the Di-Fo-An join; read from the paper's Fig. 4",
+      "oxides": {
+       "Al2O3": 19.7907,
+       "CaO": 18.8346,
+       "MgO": 14.4799,
+       "SiO2": 46.8948
+      },
+      "p_gpa": 0.7,
+      "source": "presnall1978",
+      "t_c": null,
+      "table": "Table 8"
+     },
+     {
+      "assemblage": "fo+di+sp+liq",
+      "label": "1.0 GPa",
+      "note": "piercing point on the Di-Fo-An join",
+      "oxides": {
+       "Al2O3": 19.0577,
+       "CaO": 18.2502,
+       "MgO": 15.8965,
+       "SiO2": 46.7956
+      },
+      "p_gpa": 1.0,
+      "source": "presnall1978",
+      "t_c": null,
+      "table": "Table 8"
+     },
+     {
+      "assemblage": "fo+di+sp+liq",
+      "label": "1.5 GPa",
+      "note": "piercing point on the Di-Fo-An join",
+      "oxides": {
+       "Al2O3": 18.288,
+       "CaO": 17.2572,
+       "MgO": 17.9507,
+       "SiO2": 46.504
+      },
+      "p_gpa": 1.5,
+      "source": "presnall1978",
+      "t_c": null,
+      "table": "Table 8"
+     },
+     {
+      "assemblage": "fo+di+sp+liq",
+      "label": "2.0 GPa",
+      "note": "piercing point on the Di-Fo-An join",
+      "oxides": {
+       "Al2O3": 17.5551,
+       "CaO": 16.3103,
+       "MgO": 19.9089,
+       "SiO2": 46.2257
+      },
+      "p_gpa": 2.0,
+      "source": "presnall1978",
+      "t_c": null,
+      "table": "Table 8"
+     }
+    ]
+   },
+   {
+    "id": "pierce_an",
+    "kind": "line",
+    "name": "Di + Sp + An + liquid on the Di-Fo-An join",
+    "points": [
+     {
+      "assemblage": "di+sp+an+liq",
+      "label": "0.7 GPa",
+      "note": "piercing point on the Di-Fo-An join",
+      "oxides": {
+       "Al2O3": 20.8902,
+       "CaO": 19.517,
+       "MgO": 12.645,
+       "SiO2": 46.9478
+      },
+      "p_gpa": 0.7,
+      "source": "presnall1978",
+      "t_c": null,
+      "table": "Table 8"
+     },
+     {
+      "assemblage": "di+sp+an+liq",
+      "label": "1.0 GPa",
+      "note": "piercing point on the Di-Fo-An join",
+      "oxides": {
+       "Al2O3": 21.7697,
+       "CaO": 19.8972,
+       "MgO": 11.4247,
+       "SiO2": 46.9084
+      },
+      "p_gpa": 1.0,
+      "source": "presnall1978",
+      "t_c": null,
+      "table": "Table 8"
+     },
+     {
+      "assemblage": "di+sp+an+liq",
+      "label": "1.5 GPa",
+      "note": "piercing point on the Di-Fo-An join",
+      "oxides": {
+       "Al2O3": 24.3352,
+       "CaO": 20.4795,
+       "MgO": 8.6519,
+       "SiO2": 46.5334
+      },
+      "p_gpa": 1.5,
+      "source": "presnall1978",
+      "t_c": null,
+      "table": "Table 8"
+     }
+    ]
+   },
+   {
+    "id": "gpa2_path",
+    "kind": "line",
+    "name": "2.0 GPa: diopside-saturated liquid path F-R-A-C-T",
+    "points": [
+     {
+      "assemblage": "fo+en+di+sp+liq",
+      "label": "F",
+      "note": "from Walter & Presnall (1994)",
+      "oxides": {
+       "Al2O3": 18.3247,
+       "CaO": 14.144,
+       "MgO": 19.3655,
+       "SiO2": 48.1658
+      },
+      "p_gpa": 2.0,
+      "source": "liu2000",
+      "t_c": 1470.0,
+      "table": "Table 8"
+     },
+     {
+      "assemblage": "en+di+sp+sa+liq",
+      "label": "R",
+      "note": "bracketed by glass analyses and quenching experiments",
+      "oxides": {
+       "Al2O3": 21.3299,
+       "CaO": 13.8029,
+       "MgO": 14.7812,
+       "SiO2": 50.086
+      },
+      "p_gpa": 2.0,
+      "source": "liu2000",
+      "t_c": 1455.0,
+      "table": "Table 8"
+     },
+     {
+      "assemblage": "en+sa+di+gt+liq",
+      "label": "A",
+      "note": "glass analysis at the invariant point",
+      "oxides": {
+       "Al2O3": 21.843,
+       "CaO": 14.0074,
+       "MgO": 12.7774,
+       "SiO2": 51.3722
+      },
+      "p_gpa": 2.0,
+      "source": "liu2000",
+      "t_c": 1420.0,
+      "table": "Table 8"
+     },
+     {
+      "assemblage": "an+gt+di+en+liq",
+      "label": "C",
+      "note": "bracketed by glass analyses and quenching experiments",
+      "oxides": {
+       "Al2O3": 21.9896,
+       "CaO": 13.9067,
+       "MgO": 10.9855,
+       "SiO2": 53.1181
+      },
+      "p_gpa": 2.0,
+      "source": "liu2000",
+      "t_c": 1385.0,
+      "table": "Table 8"
+     },
+     {
+      "assemblage": "en+di+an+qz+liq",
+      "label": "T",
+      "note": "glass analysis at the invariant point (eutectic)",
+      "oxides": {
+       "Al2O3": 20.9635,
+       "CaO": 12.9021,
+       "MgO": 8.2628,
+       "SiO2": 57.8717
+      },
+      "p_gpa": 2.0,
+      "source": "liu2000",
+      "t_c": 1350.0,
+      "table": "Table 8"
+     }
+    ]
+   },
+   {
+    "id": "gpa2_points",
+    "kind": "points",
+    "name": "2.0 GPa: other invariant points",
+    "points": [
+     {
+      "assemblage": "sa+an+di+gt+liq",
+      "label": "B",
+      "note": "estimated composition and temperature",
+      "oxides": {
+       "Al2O3": 23.1991,
+       "CaO": 15.0898,
+       "MgO": 10.7275,
+       "SiO2": 50.9836
+      },
+      "p_gpa": 2.0,
+      "source": "liu2000",
+      "t_c": 1390.0,
+      "table": "Table 8"
+     },
+     {
+      "assemblage": "en+an+gt+sa+liq",
+      "label": "M",
+      "note": "estimated composition and temperature",
+      "oxides": {
+       "Al2O3": 22.7226,
+       "CaO": 13.5589,
+       "MgO": 10.7896,
+       "SiO2": 52.9289
+      },
+      "p_gpa": 2.0,
+      "source": "liu2000",
+      "t_c": 1395.0,
+      "table": "Table 8"
+     },
+     {
+      "assemblage": "sp+di+sa+an+liq",
+      "label": "N",
+      "note": "estimated composition and temperature",
+      "oxides": {
+       "Al2O3": 24.9216,
+       "CaO": 16.6587,
+       "MgO": 9.2262,
+       "SiO2": 49.1935
+      },
+      "p_gpa": 2.0,
+      "source": "liu2000",
+      "t_c": 1420.0,
+      "table": "Table 8"
+     },
+     {
+      "assemblage": "cor+sp+sa+an+liq",
+      "label": "S",
+      "note": "estimated composition and temperature",
+      "oxides": {
+       "Al2O3": 26.7541,
+       "CaO": 15.4913,
+       "MgO": 9.1525,
+       "SiO2": 48.6022
+      },
+      "p_gpa": 2.0,
+      "source": "liu2000",
+      "t_c": 1460.0,
+      "table": "Table 8"
+     },
+     {
+      "assemblage": "di+sp+cor+an+liq",
+      "label": "U",
+      "note": "estimated composition and temperature",
+      "oxides": {
+       "Al2O3": 26.0211,
+       "CaO": 18.7135,
+       "MgO": 7.1746,
+       "SiO2": 48.0908
+      },
+      "p_gpa": 2.0,
+      "source": "liu2000",
+      "t_c": 1470.0,
+      "table": "Table 8"
+     }
+    ]
+   },
+   {
+    "id": "gpa3_points",
+    "kind": "points",
+    "name": "3.0 GPa: invariant points",
+    "points": [
+     {
+      "assemblage": "en+di+gt+qz+liq",
+      "label": "H",
+      "note": "invariant point",
+      "oxides": {
+       "Al2O3": 19.3,
+       "CaO": 13.1,
+       "MgO": 9.3,
+       "SiO2": 58.3
+      },
+      "p_gpa": 3.0,
+      "source": "milholland1998",
+      "t_c": 1460.0,
+      "table": "Table 7"
+     },
+     {
+      "assemblage": "di+gt+ky+co+liq",
+      "label": "L",
+      "note": "invariant point",
+      "oxides": {
+       "Al2O3": 23.4,
+       "CaO": 15.0,
+       "MgO": 6.8,
+       "SiO2": 54.8
+      },
+      "p_gpa": 3.0,
+      "source": "milholland1998",
+      "t_c": 1410.0,
+      "table": "Table 7"
+     },
+     {
+      "assemblage": "di+qz+ky+gt+liq",
+      "label": "M",
+      "note": "invariant point",
+      "oxides": {
+       "Al2O3": 22.8,
+       "CaO": 14.5,
+       "MgO": 6.5,
+       "SiO2": 56.2
+      },
+      "p_gpa": 3.0,
+      "source": "milholland1998",
+      "t_c": 1400.0,
+      "table": "Table 7"
+     },
+     {
+      "assemblage": "di+qz+ky+co+liq",
+      "label": "N",
+      "note": "invariant point; temperature given as <1400 C; assemblage printed as di+gz+ky+co (gz read as qz)",
+      "oxides": {
+       "Al2O3": 23.5,
+       "CaO": 16.1,
+       "MgO": 4.8,
+       "SiO2": 55.6
+      },
+      "p_gpa": 3.0,
+      "source": "milholland1998",
+      "t_c": null,
+      "table": "Table 7"
+     },
+     {
+      "assemblage": "di+sp+gt+sa+liq",
+      "label": "W",
+      "note": "invariant point",
+      "oxides": {
+       "Al2O3": 22.1,
+       "CaO": 14.7,
+       "MgO": 15.8,
+       "SiO2": 47.4
+      },
+      "p_gpa": 3.0,
+      "source": "milholland1998",
+      "t_c": 1550.0,
+      "table": "Table 7"
+     },
+     {
+      "assemblage": "di+sp+gt+co+liq",
+      "label": "X",
+      "note": "invariant point",
+      "oxides": {
+       "Al2O3": 21.9,
+       "CaO": 16.0,
+       "MgO": 13.8,
+       "SiO2": 48.4
+      },
+      "p_gpa": 3.0,
+      "source": "milholland1998",
+      "t_c": 1540.0,
+      "table": "Table 7"
+     },
+     {
+      "assemblage": "di+sp+sa+co+liq",
+      "label": "Y",
+      "note": "invariant point",
+      "oxides": {
+       "Al2O3": 23.7,
+       "CaO": 17.7,
+       "MgO": 11.8,
+       "SiO2": 46.7
+      },
+      "p_gpa": 3.0,
+      "source": "milholland1998",
+      "t_c": 1545.0,
+      "table": "Table 7"
+     },
+     {
+      "assemblage": "sp+gt+sa+co+liq",
+      "label": "Z",
+      "note": "invariant point; no temperature given",
+      "oxides": {
+       "Al2O3": 23.8,
+       "CaO": 14.6,
+       "MgO": 14.0,
+       "SiO2": 47.6
+      },
+      "p_gpa": 3.0,
+      "source": "milholland1998",
+      "t_c": null,
+      "table": "Table 7"
+     }
+    ]
+   }
+  ],
+  "sources": {
+   "liu2000": "Liu, T.-C. & Presnall, D. C. (2000). J. Petrol. 41, 3-20. https://doi.org/10.1093/petrology/41.1.3",
+   "milholland1998": "Milholland, C. S. & Presnall, D. C. (1998). J. Petrol. 39, 3-27. https://doi.org/10.1093/petroj/39.1.3",
+   "presnall1978": "Presnall, D. C., Dixon, S. A., Dixon, J. R., O'Donnell, T. H., Brenner, N. L., Schrock, R. L. & Dycus, D. W. (1978). Contrib. Mineral. Petrol. 66, 203-220. https://doi.org/10.1007/BF00372159",
+   "presnall1979": "Presnall, D. C., Dixon, J. R., O'Donnell, T. H. & Dixon, S. A. (1979). J. Petrol. 20, 3-35. https://doi.org/10.1093/petrology/20.1.3"
+  },
+  "title": "Experimental CMAS liquids (Presnall and co-workers)"
+ },
  "examples": {
   "rows": [
    {

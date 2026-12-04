@@ -1,6 +1,6 @@
 {
   "name": "ohara-projection-workbench",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "author": "Kishan Tiwari (https://kishangeo.github.io/)",
   "private": true,
   "description": "Browser end-to-end tests for the O'Hara projection workbench",

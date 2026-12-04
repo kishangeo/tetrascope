@@ -267,6 +267,7 @@ function runProjection() {
   });
   state.mc = monteCarlo(spec);
   state.fx = fractionationVectors(spec);
+  state.liq = liquidOverlay(spec);
   renderAll();
 }
 
@@ -311,6 +312,39 @@ function fractionationVectors(spec) {
       return { m: m, res: O.projectSpec(c, spec), xyzC: O.tetraXYZ(c.cmasVec), xyzB: O.tetraXYZ(c.basaltVec) };
     } catch (e) { return { m: m, err: e.message }; }
   });
+}
+/* Experimental CMAS liquids: compositions are reduced once, projected per diagram */
+var LIQ_GROUPS = { solidus: ["solidus"], join: ["pierce_fo", "pierce_an"], gpa2: ["gpa2_path", "gpa2_points"], gpa3: ["gpa3_points"] };
+var LIQ_COLORS = { solidus: "#d1495b", pierce_fo: "#00798c", pierce_an: "#3d9bd1", gpa2_path: "#c98b12", gpa2_points: "#c98b12", gpa3_points: "#5b8c3a" };
+var LIQ_AUTHORS = { presnall1978: "Presnall et al. 1978", presnall1979: "Presnall et al. 1979",
+                    liu2000: "Liu & Presnall 2000", milholland1998: "Milholland & Presnall 1998" };
+var LIQ = (DATA.cmas_liquids ? DATA.cmas_liquids.series : []).map(function (s) {
+  return { id: s.id, kind: s.kind, name: s.name, points: s.points.map(function (p) {
+    var c = new O.Composition(p.oxides, { label: p.label });
+    var tip = p.label + ": " + p.assemblage + ", " + (p.p_gpa < 0.01 ? "1 atm" : p.p_gpa + " GPa")
+      + (p.t_c ? ", " + p.t_c + " °C" : "") + " (" + (LIQ_AUTHORS[p.source] || p.source) + ", " + p.table + ")";
+    return { p: p, comp: c, tip: tip, xyzC: O.tetraXYZ(c.cmasVec), xyzB: O.tetraXYZ(c.basaltVec) };
+  }) };
+});
+function activeLiquids() {
+  var on = [];
+  Array.prototype.forEach.call($("liqChips").querySelectorAll("button"), function (b) {
+    if (b.getAttribute("aria-pressed") === "true") on = on.concat(LIQ_GROUPS[b.dataset.liq]);
+  });
+  return LIQ.filter(function (s) { return on.indexOf(s.id) >= 0; });
+}
+function liquidOverlay(spec) {
+  return activeLiquids().map(function (s) {
+    return { s: s, pts: s.points.map(function (q) {
+      var r = null; try { r = O.projectSpec(q.comp, spec); } catch (e) { r = null; }
+      return { q: q, res: r };
+    }) };
+  });
+}
+function liqLegend() {
+  return (state.liq || []).map(function (L) {
+    return '<span><span class="sw" style="background:' + LIQ_COLORS[L.s.id] + '"></span>' + esc(L.s.name) + '</span>';
+  }).join("");
 }
 /* Seeded so the cloud does not jump on every redraw */
 function rng(seed) {
@@ -606,6 +640,22 @@ function draw2D() {
     if (showDataLabels) items.push({ x: p[0], y: p[1], text: shortLabel(d.label), size: 10, r: 4.5, priority: 2, fill: col });
     else reserved.push({ x0: p[0] - 5.5, y0: p[1] - 5.5, x1: p[0] + 5.5, y1: p[1] + 5.5 });
   });
+  (state.liq || []).forEach(function (L) {
+    var col = LIQ_COLORS[L.s.id], pts = L.pts.filter(function (t) { return t.res; }).map(function (t) {
+      return { t: t, p: binary ? P(t.res.xy[0], 0) : P(t.res.xy[0], t.res.xy[1]) };
+    }).filter(function (o) { return inView(o.p); });
+    if (L.s.kind === "line" && pts.length > 1)
+      s.push('<polyline points="' + pts.map(function (o) { return o.p[0].toFixed(1) + "," + o.p[1].toFixed(1); }).join(" ")
+        + '" fill="none" stroke="' + col + '" stroke-width="1.6" stroke-linejoin="round" stroke-opacity="0.9"/>');
+    pts.forEach(function (o) {
+      var x = o.p[0], y = o.p[1];
+      s.push('<rect x="' + (x - 3).toFixed(1) + '" y="' + (y - 3).toFixed(1) + '" width="6" height="6" transform="rotate(45 '
+        + x.toFixed(1) + ' ' + y.toFixed(1) + ')" fill="' + col + '" stroke="' + panel + '" stroke-width="0.8"><title>'
+        + esc(o.t.q.tip) + '</title></rect>');
+      markers.push({ x: x, y: y, r: 4 });
+      items.push({ x: x, y: y, text: o.t.q.p.label, size: 9.5, r: 4, priority: 3, fill: col });
+    });
+  });
   if (state.mc && state.mc.pts) {
     s.push('<g fill="' + cSample + '" fill-opacity="0.22">');
     state.mc.pts.forEach(function (q) {
@@ -662,7 +712,7 @@ function draw2D() {
   });
   s.push('</svg>');
   wrap.innerHTML = s.join("");
-  $("legend2d").innerHTML = legendHTML();
+  $("legend2d").innerHTML = legendHTML() + liqLegend();
 
   var cap = (spec.source ? spec.source + ". " : "") + "Grey points are the reference phases of the system in this projection (hover for names)."
     + (binary ? "" : " Each edge is graduated in per cent of the vertex it runs towards.");
@@ -676,6 +726,8 @@ function draw2D() {
         cap += " " + v.m.name + ": removing it does not move the point in this projection (it lies on the projection line).";
     });
   }
+  if (state.liq && state.liq.length) cap += " Diamonds: experimental liquids in CMAS, projected like any composition (hover for assemblage, P, T and source)."
+    + " Lines join successive compositions in each series; between invariant points the real boundary curves need not be straight.";
   var hidden = items.filter(function (i) { return !i.placed; }).length;
   if (hidden) cap += " " + hidden + " label(s) omitted to avoid overlaps; hover the points.";
   if (offDiagram.length) cap += " Outside the visible diagram: " + offDiagram.slice(0, 6).join(", ")
@@ -778,6 +830,19 @@ function draw3D() {
       placed3.push(box); ctx.fillStyle = muted; ctx.fillText(k, p[0] + 5, p[1] - 3);
     }
   });
+  (state.liq || []).forEach(function (L) {
+    var col = LIQ_COLORS[L.s.id], pts = L.s.points.map(function (q) {
+      var x = space === "cmas" ? q.xyzC : q.xyzB; return x ? { q: q, p: proj3(x) } : null;
+    }).filter(Boolean);
+    ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 1.6;
+    if (L.s.kind === "line" && pts.length > 1) {
+      ctx.beginPath(); pts.forEach(function (o, i) { if (i) ctx.lineTo(o.p[0], o.p[1]); else ctx.moveTo(o.p[0], o.p[1]); }); ctx.stroke();
+    }
+    pts.forEach(function (o) {
+      ctx.save(); ctx.translate(o.p[0], o.p[1]); ctx.rotate(Math.PI / 4); ctx.fillRect(-2.8, -2.8, 5.6, 5.6); ctx.restore();
+      hits3d.push({ x: o.p[0], y: o.p[1], text: o.q.tip });
+    });
+  });
   var cSample = cssVar("--sample");
   state.dataRes.forEach(function (d) {
     var xyz = space === "cmas" ? d.rep.xyzCmas : d.rep.xyzBasalt; if (!xyz) return;
@@ -831,7 +896,7 @@ function draw3D() {
     + " Hidden edges are dashed. Drag to rotate; hover a point for its name.";
   $("legend3d").innerHTML =
     '<span><span class="sw" style="background:' + rgba(planeCols[0], 0.7) + '"></span>Critical plane of undersaturation</span>'
-    + '<span><span class="sw" style="background:' + rgba(planeCols[1], 0.7) + '"></span>Plane of silica saturation</span>' + legendHTML();
+    + '<span><span class="sw" style="background:' + rgba(planeCols[1], 0.7) + '"></span>Plane of silica saturation</span>' + legendHTML() + liqLegend();
   if (state.spec) $("viewProjKey").textContent = state.spec.points[0];
 }
 var drag = null;
@@ -1315,7 +1380,7 @@ document.querySelectorAll("[data-doc]").forEach(function (b) { b.addEventListene
 var TODAY = new Date().toISOString().slice(0, 10);
 // keep TOOL_VERSION equal to pyproject.toml (tools/build_definitions.py checks it);
 // TOOL_DOI is the Zenodo concept DOI, which resolves to the latest version
-var TOOL_VERSION = "0.4.0", TOOL_DOI = "10.5281/zenodo.24820778";
+var TOOL_VERSION = "0.5.0", TOOL_DOI = "10.5281/zenodo.24820778";
 var TOOL_CITE = "Tiwari, K. (2026). TetraScope: O'Hara projection workbench (version " + TOOL_VERSION + ") [Software]. Zenodo. https://doi.org/" + TOOL_DOI;
 $("citeTool").textContent = TOOL_CITE;
 $("copyCite").addEventListener("click", function () {
@@ -1572,6 +1637,11 @@ fillProjections();
 renderCollection();
 ["mcOn", "mcSig", "mcN", "fxPct"].forEach(function (id) {
   $(id).addEventListener("change", function () { if (state.comp) runProjection(); });
+});
+$("liqChips").addEventListener("click", function (e) {
+  var b = e.target.closest("button"); if (!b) return;
+  b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") === "true" ? "false" : "true");
+  runProjection();
 });
 $("fxChips").addEventListener("click", function (e) {
   var b = e.target.closest("button"); if (!b) return;
