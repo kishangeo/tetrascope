@@ -22,7 +22,7 @@ import json
 import sys
 
 from .api import Composition, available_projections, project, report
-from .components import InputError, unknown_columns
+from .components import InputError, fe_ratio_from_fo2, unknown_columns
 from .defs import DEFS
 from .geometry import ProjectionError
 from .spaces import PROJECTION_BY_ID, PROJECTIONS
@@ -202,6 +202,14 @@ def main(argv=None):
                     help="projection id (repeatable); default: all valid ones")
     ap.add_argument("--fe-ratio", type=float, default=0.15,
                     help="atomic Fe3+/total Fe when only total Fe is given")
+    ap.add_argument("--dqfm", type=float, default=None,
+                    help="instead of --fe-ratio: oxygen fugacity in log units "
+                         "relative to QFM; Fe3+/total Fe then follows from "
+                         "Kress & Carmichael (1991). Needs --temperature")
+    ap.add_argument("--temperature", type=float, default=None,
+                    help="melt temperature in degrees C (with --dqfm)")
+    ap.add_argument("--pressure", type=float, default=1.0,
+                    help="pressure in bar (with --dqfm; default 1)")
     ap.add_argument("--plag-mode", choices=("plag", "ab"), default="plag",
                     help="basalt-tetrahedron treatment of feldspar")
     ap.add_argument("--vertex-weights", choices=("mg", "femg"), default="mg",
@@ -228,6 +236,8 @@ def main(argv=None):
         if unknown:
             raise UsageError("unknown projection %s (see --list)"
                              % ", ".join(unknown))
+        if (args.dqfm is None) != (args.temperature is None):
+            raise UsageError("--dqfm and --temperature go together")
         if not args.oxides and not args.csv:
             raise UsageError("give --oxides or --csv")
         samples = []
@@ -250,9 +260,20 @@ def main(argv=None):
                 raise ox
             settings = dict(fe_ratio=args.fe_ratio, plag_mode=args.plag_mode,
                             vertex_weights=args.vertex_weights)
+            redox = None
+            if args.dqfm is not None and "fe_ratio" not in row_opts:
+                fr, lf = fe_ratio_from_fo2(ox, args.temperature, args.dqfm,
+                                           args.pressure, args.lenient)
+                settings["fe_ratio"] = round(fr, 4)
+                redox = ("Fe3+/total Fe = %.4f from Kress & Carmichael (1991)"
+                         " at %g C, %g bar, QFM%+g (log fO2 %.2f)"
+                         % (fr, args.temperature, args.pressure, args.dqfm,
+                            lf))
             settings.update(row_opts)
             comp = Composition(ox, label=label, lenient=args.lenient,
                                **settings)
+            if redox:
+                comp.assumptions.insert(0, redox)
         except InputError as exc:
             _err("%s: %s" % (where, exc))
             if not line:            # the single --oxides sample is unusable

@@ -171,6 +171,20 @@ Three panes: input on the left, diagrams in the middle, an inspector on the righ
   dividing plane; warnings as callouts; the projected position with its
   condition number; CMAS and Di-Ol-Ne-Qz percentages; the CIPW norm in two
   columns; every assumption in a collapsible list.
+* **Overlays** (diagram only, nothing changes in the results): *analytical
+  uncertainty* draws each oxide from a normal distribution (1σ as a per cent of
+  the value, default 2 %, 300 draws, fixed seed) and plots the cloud with its
+  95 % confidence ellipse, and reports the mean and 1σ of each projected
+  component and how often each Yoder & Tilley group occurs among the draws;
+  *fractionation vectors* draw an arrow from the sample to the liquid left
+  after removing 10 wt % (adjustable) of olivine Fo88, clinopyroxene
+  Wo45En45Fs10, orthopyroxene En85, plagioclase An70 or magnetite. A mineral
+  on the projection line (olivine, when projecting from olivine) does not move
+  the point, and the caption says so.
+* **Fe3+/ΣFe from oxygen fugacity**: from temperature, pressure and ΔQFM, with
+  the melt model of Kress & Carmichael (1991) and the QFM buffer of Frost
+  (1991); on the command line `--dqfm 0 --temperature 1200 [--pressure 1]`
+  replaces `--fe-ratio` (a CSV `fe_ratio` column still wins row by row).
 * **Validation tab**: re-runs the stoichiometric checks, the comparison with
   Table 2 and the comparison with O'Hara's figures in the page.
 * **Share** (a link that reproduces the exact composition, options and

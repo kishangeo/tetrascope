@@ -261,6 +261,22 @@ async function projected(page) {
     errors.length = 0;          // the dummy project cannot complete a real Google sign-in
   });
 
+  await test("overlays: uncertainty cloud, fractionation arrows and fO2-derived iron ratio", async (page) => {
+    await ready(page);
+    await page.click("#mcOn");
+    await page.click('[data-fx="pl"]');
+    await page.click('[data-tab="t2d"]');
+    await page.waitForFunction(() => document.querySelector("#svgwrap ellipse"));
+    assert(await page.locator("#svgwrap circle").count() > 200, "Monte Carlo cloud missing");
+    assert(/Yoder & Tilley group across the draws/.test(await page.textContent("#mcout")), "uncertainty summary missing");
+    assert(/Arrows: the liquid after removing 10 wt %/.test(await page.textContent("#cap2d")), "fractionation caption missing");
+    await page.fill("#ox_FeO", ""); await page.fill("#ox_Fe2O3", ""); await page.fill("#ox_FeOT", "10");
+    await page.click("#redoxBox summary");
+    await page.click("#rxApply");
+    assert(/^Fe³⁺\/ΣFe = 0\.\d{3}/.test(await page.textContent("#rxOut")), "redox result missing");
+    assert(Number(await page.inputValue("#feratio")) > 0.05, "Fe ratio not applied");
+  });
+
   await test("works offline after the service worker installs (incl. QR code)", async (page, context) => {
     await ready(page);
     await page.evaluate(() => navigator.serviceWorker.ready);

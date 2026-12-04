@@ -390,7 +390,18 @@ collection, offline use) are tested in Chromium.</p>
       are the safest comparison with experiments.</li>
   <li><b>Alteration.</b> Weathering, spilitisation and high LOI change Na, K, Ca and the iron oxidation state; the normative group
       of an altered basalt can be spurious.</li>
-  <li><b>Iron oxidation.</b> Report the Fe<sup>3+</sup>/&Sigma;Fe you used; it can move a composition across the plane of silica saturation.</li>
+  <li><b>Iron oxidation.</b> Report the Fe<sup>3+</sup>/&Sigma;Fe you used; it can move a composition across the plane of silica saturation.
+      <i>Estimate from oxygen fugacity</i> (under the Fe<sup>3+</sup>/&Sigma;Fe field) computes it for a melt at a given temperature,
+      pressure and &Delta;QFM with the model of Kress &amp; Carmichael (1991) and the QFM buffer of Frost (1991). It applies when iron is
+      entered as total iron (FeO*).</li>
+  <li><b>How robust is the result?</b> Tick <i>Analytical uncertainty</i> under Overlays: each oxide is varied at random (1&sigma; as a per cent
+      of its value) and every draw is recomputed. The diagram shows the cloud and its 95&nbsp;% confidence ellipse; the inspector gives the
+      spread of each projected component and how often each Yoder &amp; Tilley group occurs. A group that changes between draws means
+      the sample sits close to a dividing plane.</li>
+  <li><b>Fractionation vectors.</b> The arrows show where the liquid moves when 10&nbsp;wt&nbsp;% (adjustable) of olivine (Fo<sub>88</sub>),
+      clinopyroxene (Wo<sub>45</sub>En<sub>45</sub>Fs<sub>10</sub>), orthopyroxene (En<sub>85</sub>), plagioclase (An<sub>70</sub>) or magnetite
+      crystallises and is removed. The mineral compositions are fixed and stoichiometric; the vectors show directions, not a
+      fractionation model. A mineral that is the projection point does not move the projected position.</li>
   <li><b>Pressure.</b> Boundaries shift strongly with pressure (&sect;4); compare with experiments at the relevant pressure.</li>
   <li><b>Near a plane,</b> treat the side as uncertain: an analytical error of a few tenths of a per cent in SiO<sub>2</sub> or Na<sub>2</sub>O can
       move a composition across it.</li>
@@ -439,6 +450,8 @@ collection, offline use) are tested in Chromium.</p>
 <h2 id="refs">16. References</h2>
 <ul class="refs">
   <li>Cross, W., Iddings, J. P., Pirsson, L. V. &amp; Washington, H. S. (1902). A quantitative chemico-mineralogical classification and nomenclature of igneous rocks. <i>Journal of Geology</i> 10, 555&ndash;690.</li>
+  <li>Frost, B. R. (1991). Introduction to oxygen fugacity and its petrologic importance. <i>Reviews in Mineralogy</i> 25, 1&ndash;10. <a href="https://doi.org/10.1515/9781501508684-004" target="_blank" rel="noopener">doi:10.1515/9781501508684-004</a></li>
+  <li>Kress, V. C. &amp; Carmichael, I. S. E. (1991). The compressibility of silicate liquids containing Fe<sub>2</sub>O<sub>3</sub> and the effect of composition, temperature, oxygen fugacity and pressure on their redox states. <i>Contributions to Mineralogy and Petrology</i> 108, 82&ndash;92. <a href="https://doi.org/10.1007/BF00307328" target="_blank" rel="noopener">doi:10.1007/BF00307328</a></li>
   <li>O'Hara, M. J. (1968). The bearing of phase equilibria studies in synthetic and natural systems on the origin and evolution of basic and ultrabasic rocks. <i>Earth-Science Reviews</i> 4, 69&ndash;133.</li>
   <li>Tilley, C. E., Yoder, H. S. &amp; Schairer, J. F. (1963). Melting relations of basalts. <i>Carnegie Institution of Washington Year Book</i> 62, 77&ndash;84.</li>
   <li>Tilley, C. E., Yoder, H. S. &amp; Schairer, J. F. (1964). New relations on melting of basalts. <i>Carnegie Institution of Washington Year Book</i> 63, 92&ndash;97.</li>

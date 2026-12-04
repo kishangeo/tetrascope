@@ -259,6 +259,38 @@
     return { oxides: ox, notes: notes };
   }
 
+  /* Kress & Carmichael (1991, Contrib. Mineral. Petrol. 108, 82-92), eq. 7 and
+   * Table 7; QFM buffer of Frost (1991). Identical to
+   * ohara.components.fe_ratio_from_fo2. Returns {ratio, logFo2}. */
+  var KC91_D = { Al2O3: -2.243, FeO: -1.828, CaO: 3.201, Na2O: 5.854, K2O: 6.215 };
+  var KC91_OXIDES = ["SiO2", "TiO2", "Al2O3", "FeO", "MnO", "MgO", "CaO", "Na2O", "K2O", "P2O5"];
+  function logFo2QFM(tK, pBar) {
+    if (pBar === undefined) pBar = 1;
+    return -25096.3 / tK + 8.735 + 0.110 * (pBar - 1) / tK;
+  }
+  function feRatioFromFo2(raw, tC, dqfm, pBar, lenient) {
+    if (dqfm === undefined) dqfm = 0;
+    if (pBar === undefined) pBar = 1;
+    [["temperature", tC], ["delta QFM", dqfm], ["pressure", pBar]].forEach(function (a) {
+      if (typeof a[1] !== "number" || !isFinite(a[1])) throw InputError(a[0] + " must be a number (got " + a[1] + ")");
+    });
+    if (tC < 600 || tC > 2000) throw InputError("temperature must be between 600 and 2000 C");
+    if (!(pBar > 0 && pBar <= 1e5)) throw InputError("pressure must be between 0 and 100000 bar");
+    var ox = parseOxides(raw, 0, lenient).oxides;
+    var feoT = ox.FeO + ox.Fe2O3 * 2 * MW.FeO / MW.Fe2O3;
+    if (feoT <= 0) throw InputError("the analysis contains no iron");
+    var mol = {}, tot = 0;
+    KC91_OXIDES.forEach(function (k) { mol[k] = (k === "FeO" ? feoT : ox[k]) / MW[k]; tot += mol[k]; });
+    var t = tC + 273.15, p = pBar * 1e5, t0 = 1673;
+    var logFo2 = logFo2QFM(t, pBar) + dqfm, sumD = 0;
+    Object.keys(KC91_D).forEach(function (k) { sumD += KC91_D[k] * mol[k] / tot; });
+    var lnR = 0.196 * logFo2 * Math.log(10) + 11492 / t - 6.675 + sumD
+      - 3.36 * (1 - t0 / t - Math.log(t / t0))
+      - 7.01e-7 * p / t - 1.54e-10 * (t - t0) * p / t + 3.85e-17 * p * p / t;
+    var r = Math.exp(lnR);
+    return { ratio: 2 * r / (1 + 2 * r), logFo2: logFo2 };
+  }
+
   function molProps(ox) {
     var n = {};
     OXIDES.forEach(function (k) { n[k] = (ox[k] || 0) / MW[k]; });
@@ -625,6 +657,7 @@
     tetraXYZ: tetraXYZ, ternaryXY: ternaryXY, availableProjections: availableProjections,
     endmemberName: endmemberName, cipwNorm: cipwNorm, cmas: cmas, vertexWeights: vertexWeights,
     parseOxides: parseOxides, suggest: suggest, unknownColumns: unknownColumns, solveProjection: solveProjection,
-    conditionNumber: conditionNumber, sideOfPlane: sideOfPlane
+    conditionNumber: conditionNumber, sideOfPlane: sideOfPlane,
+    feRatioFromFo2: feRatioFromFo2, logFo2QFM: logFo2QFM
   };
 }));

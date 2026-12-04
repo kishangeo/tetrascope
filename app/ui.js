@@ -265,12 +265,123 @@ function runProjection() {
     try { r = O.projectSpec(d.comp, spec); } catch (e) { err = e.message; }
     return { label: d.label, comp: d.comp, res: r, err: err, rep: d.rep, group: d.group, color: d.color };
   });
+  state.mc = monteCarlo(spec);
+  state.fx = fractionationVectors(spec);
   renderAll();
+}
+
+// --------------------------------------------------------------- overlays
+/* Minerals for fractionation vectors: ideal formula units as moles of oxide */
+var MINERALS = [
+  { key: "ol", name: "Ol", title: "olivine Fo88, (Mg0.88Fe0.12)2SiO4", ox: { MgO: 1.76, FeO: 0.24, SiO2: 1 } },
+  { key: "cpx", name: "Cpx", title: "clinopyroxene Wo45En45Fs10, Ca0.9Mg0.9Fe0.2Si2O6", ox: { CaO: 0.9, MgO: 0.9, FeO: 0.2, SiO2: 2 } },
+  { key: "opx", name: "Opx", title: "orthopyroxene En85, Mg1.7Fe0.3Si2O6", ox: { MgO: 1.7, FeO: 0.3, SiO2: 2 } },
+  { key: "pl", name: "Pl", title: "plagioclase An70, Ca0.7Na0.3Al1.7Si2.3O8", ox: { CaO: 0.7, Na2O: 0.15, Al2O3: 0.85, SiO2: 2.3 } },
+  { key: "mt", name: "Mt", title: "magnetite, Fe3O4", ox: { FeO: 1, Fe2O3: 1 } }
+];
+var FX_COLORS = { ol: "#2e9e5b", cpx: "#1f7fbf", opx: "#9a6b1f", pl: "#8e5bd0", mt: "#666666" };
+function mineralWt(m) {
+  var w = {}, t = 0;
+  Object.keys(m.ox).forEach(function (k) { w[k] = m.ox[k] * O.MW[k]; t += w[k]; });
+  Object.keys(w).forEach(function (k) { w[k] = w[k] / t * 100; });
+  return w;
+}
+$("fxChips").innerHTML = MINERALS.map(function (m) {
+  return '<button type="button" data-fx="' + m.key + '" aria-pressed="false" title="' + esc(m.title) + '">' + m.name + '</button>';
+}).join("");
+function activeMinerals() {
+  return MINERALS.filter(function (m) { return $("fxChips").querySelector('[data-fx="' + m.key + '"]').getAttribute("aria-pressed") === "true"; });
+}
+/* The sample minus f of its anhydrous mass as the mineral, projected */
+function fractionationVectors(spec) {
+  var f = Number($("fxPct").value) / 100, list = activeMinerals();
+  if (!state.comp || !state.res || !list.length || !(f > 0 && f <= 0.5)) return [];
+  var base = state.comp.oxides, opts = readOptions(), mass = 0;
+  O.OXIDES.forEach(function (k) { if (k !== "H2O" && k !== "CO2") mass += base[k] || 0; });
+  return list.map(function (m) {
+    var w = mineralWt(m), ox = {}, short = [];
+    O.OXIDES.forEach(function (k) {
+      var v = (base[k] || 0) - f * mass * (w[k] || 0) / 100;
+      if (v < -1e-9) short.push(k);
+      ox[k] = Math.max(0, v);
+    });
+    if (short.length) return { m: m, err: "too little " + short.join(", ") + " to remove " + (f * 100) + " % " + m.name };
+    try {
+      var c = new O.Composition(ox, { label: m.name, feRatio: 0.15, plagMode: opts.plagMode, vertexWeights: opts.vertexWeights });
+      return { m: m, res: O.projectSpec(c, spec), xyzC: O.tetraXYZ(c.cmasVec), xyzB: O.tetraXYZ(c.basaltVec) };
+    } catch (e) { return { m: m, err: e.message }; }
+  });
+}
+/* Seeded so the cloud does not jump on every redraw */
+function rng(seed) {
+  return function () {
+    seed = (seed + 0x6D2B79F5) | 0;
+    var t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function gauss(r) { var u = 0; while (!u) u = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * r()); }
+function monteCarlo(spec) {
+  if (!$("mcOn").checked || !state.comp) return null;
+  var sig = Number($("mcSig").value) / 100, n = Math.round(Number($("mcN").value));
+  if (!(sig > 0 && sig <= 0.5) || !(n >= 10 && n <= 5000)) return { error: "uncertainty: 1σ must be 0.1–50 % and draws 10–5000" };
+  var raw = readOxides(), opts = readOptions(), r = rng(20261204), pts = [], groups = {}, fails = 0;
+  for (var i = 0; i < n; i++) {
+    var ox = {};
+    Object.keys(raw).forEach(function (k) {
+      var v = raw[k];
+      ox[k] = NUMBER_RE.test(v) ? Math.max(0, Number(v) * (1 + sig * gauss(r))) : v;
+    });
+    try {
+      var c = new O.Composition(ox, opts), res = null;
+      try { res = state.res ? O.projectSpec(c, spec) : null; } catch (e) { res = null; }
+      pts.push({ res: res, xyzC: O.tetraXYZ(c.cmasVec), xyzB: O.tetraXYZ(c.basaltVec) });
+      groups[c.ytGroup] = (groups[c.ytGroup] || 0) + 1;
+    } catch (e) { fails++; }
+  }
+  var stats = {}, xy = pts.filter(function (p) { return p.res; }).map(function (p) { return p.res.xy; });
+  if (state.res) Object.keys(state.res.components).forEach(function (k) {
+    var v = pts.filter(function (p) { return p.res; }).map(function (p) { return p.res.components[k]; });
+    var mean = v.reduce(function (a, b) { return a + b; }, 0) / v.length;
+    var sd = Math.sqrt(v.reduce(function (a, b) { return a + (b - mean) * (b - mean); }, 0) / Math.max(1, v.length - 1));
+    stats[k] = { mean: mean, sd: sd };
+  });
+  return { n: n, sig: sig, pts: pts, groups: groups, fails: fails, stats: stats, ellipse: ellipse95(xy) };
+}
+/* 95 % confidence ellipse of 2-D points: centre, semi-axes, angle (rad) */
+function ellipse95(xy) {
+  if (xy.length < 10) return null;
+  var mx = 0, my = 0; xy.forEach(function (p) { mx += p[0]; my += p[1]; }); mx /= xy.length; my /= xy.length;
+  var sxx = 0, syy = 0, sxy = 0;
+  xy.forEach(function (p) { var dx = p[0] - mx, dy = p[1] - my; sxx += dx * dx; syy += dy * dy; sxy += dx * dy; });
+  var k = xy.length - 1; sxx /= k; syy /= k; sxy /= k;
+  var tr = (sxx + syy) / 2, det = Math.sqrt(Math.max(0, (sxx - syy) * (sxx - syy) / 4 + sxy * sxy));
+  var l1 = tr + det, l2 = Math.max(0, tr - det), chi = 5.991;      // chi-square, 2 d.f., p = 0.95
+  return { cx: mx, cy: my, a: Math.sqrt(chi * l1), b: Math.sqrt(chi * l2), angle: 0.5 * Math.atan2(2 * sxy, sxx - syy) };
+}
+function renderMC() {
+  var el = $("mcout"), mc = state.mc;
+  if (!mc) { el.innerHTML = ""; return; }
+  if (mc.error) { el.innerHTML = '<div class="callout">' + esc(mc.error) + '</div>'; return; }
+  var h = '<h2 class="sec">Uncertainty <small>' + mc.n + ' draws, 1σ ' + (mc.sig * 100).toFixed(1) + ' % of each oxide</small></h2>';
+  if (Object.keys(mc.stats).length) {
+    h += '<table><tr><th>Component</th><th class="n">mean</th><th class="n">± 1σ</th></tr>';
+    Object.keys(mc.stats).forEach(function (k) {
+      h += '<tr><td>' + chemHTML(k) + '</td><td class="n">' + fmt(mc.stats[k].mean, 2) + '</td><td class="n">' + fmt(mc.stats[k].sd, 2) + '</td></tr>';
+    });
+    h += '</table>';
+  }
+  var total = mc.n - mc.fails, g = Object.keys(mc.groups).sort(function (a, b) { return mc.groups[b] - mc.groups[a]; });
+  h += '<div class="sub" style="margin-top:4px">Yoder &amp; Tilley group across the draws: ' + g.map(function (k) {
+    return esc(k.split(" (")[0]) + " " + (100 * mc.groups[k] / total).toFixed(0) + " %";
+  }).join("; ") + (mc.fails ? " (" + mc.fails + " draws unusable)" : "") + '</div>';
+  el.innerHTML = h;
 }
 
 // -------------------------------------------------------------- rendering
 function renderAll() {
-  renderClass(); renderWarnings(); renderProj(); renderComp(); renderAssume(); renderTable();
+  renderClass(); renderWarnings(); renderProj(); renderMC(); renderComp(); renderAssume(); renderTable();
   draw3D(); draw2D();
 }
 function groupNumber(g) { var m = /^(\d)\./.exec(g || ""); return m ? m[1] : "0"; }
@@ -495,6 +606,35 @@ function draw2D() {
     if (showDataLabels) items.push({ x: p[0], y: p[1], text: shortLabel(d.label), size: 10, r: 4.5, priority: 2, fill: col });
     else reserved.push({ x0: p[0] - 5.5, y0: p[1] - 5.5, x1: p[0] + 5.5, y1: p[1] + 5.5 });
   });
+  if (state.mc && state.mc.pts) {
+    s.push('<g fill="' + cSample + '" fill-opacity="0.22">');
+    state.mc.pts.forEach(function (q) {
+      if (!q.res) return;
+      var p = binary ? P(q.res.xy[0], 0) : P(q.res.xy[0], q.res.xy[1]);
+      if (inView(p)) s.push('<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="1.6"/>');
+    });
+    s.push('</g>');
+    var el95 = state.mc.ellipse;
+    if (el95 && !binary) {
+      var c95 = P(el95.cx, el95.cy);
+      s.push('<ellipse cx="' + c95[0].toFixed(1) + '" cy="' + c95[1].toFixed(1) + '" rx="' + Math.max(0.5, el95.a * side).toFixed(1)
+        + '" ry="' + Math.max(0.5, el95.b * side).toFixed(1) + '" transform="rotate(' + (-el95.angle * 180 / Math.PI).toFixed(2) + ' '
+        + c95[0].toFixed(1) + ' ' + c95[1].toFixed(1) + ')" fill="none" stroke="' + cSample + '" stroke-width="1.2" stroke-dasharray="4,3"><title>95 % confidence ellipse</title></ellipse>');
+    }
+  }
+  if (state.res && state.fx) state.fx.forEach(function (v) {
+    if (!v.res) return;
+    var a0 = binary ? P(state.res.xy[0], 0) : P(state.res.xy[0], state.res.xy[1]);
+    var a1 = binary ? P(v.res.xy[0], 0) : P(v.res.xy[0], v.res.xy[1]);
+    var dx = a1[0] - a0[0], dy = a1[1] - a0[1], L = Math.hypot(dx, dy);
+    if (L < 1.5) return;
+    var col = FX_COLORS[v.m.key], ux = dx / L, uy = dy / L, hx = a1[0] - ux * 8, hy = a1[1] - uy * 8;
+    s.push(ln(a0, a1, col, 2));
+    s.push('<polygon points="' + a1[0].toFixed(1) + ',' + a1[1].toFixed(1) + ' ' + (hx - uy * 4).toFixed(1) + ',' + (hy + ux * 4).toFixed(1)
+      + ' ' + (hx + uy * 4).toFixed(1) + ',' + (hy - ux * 4).toFixed(1) + '" fill="' + col + '"><title>' + esc("−" + $("fxPct").value + " % " + v.m.title) + '</title></polygon>');
+    markers.push({ x: a1[0], y: a1[1], r: 4 });
+    items.push({ x: a1[0], y: a1[1], text: "−" + v.m.name, size: 10.5, r: 4, priority: 5, fill: col, weight: 600 });
+  });
   if (state.res) {
     var sp = binary ? P(state.res.xy[0], 0) : P(state.res.xy[0], state.res.xy[1]);
     if (inView(sp)) {
@@ -526,6 +666,16 @@ function draw2D() {
 
   var cap = (spec.source ? spec.source + ". " : "") + "Grey points are the reference phases of the system in this projection (hover for names)."
     + (binary ? "" : " Each edge is graduated in per cent of the vertex it runs towards.");
+  if (state.mc && state.mc.pts) cap += " Small dots: " + state.mc.n + " Monte Carlo draws with each oxide varied by " + (state.mc.sig * 100).toFixed(1)
+    + " % (1σ, relative)" + (binary ? "." : "; dashed ellipse: 95 % confidence region.");
+  if (state.fx && state.fx.length) {
+    cap += " Arrows: the liquid after removing " + $("fxPct").value + " wt % of the mineral (fractionation direction).";
+    state.fx.forEach(function (v) {
+      if (v.err) cap += " " + v.m.name + ": " + v.err + ".";
+      else if (Math.hypot(v.res.xy[0] - state.res.xy[0], v.res.xy[1] - state.res.xy[1]) < 1e-4)
+        cap += " " + v.m.name + ": removing it does not move the point in this projection (it lies on the projection line).";
+    });
+  }
   var hidden = items.filter(function (i) { return !i.placed; }).length;
   if (hidden) cap += " " + hidden + " label(s) omitted to avoid overlaps; hover the points.";
   if (offDiagram.length) cap += " Outside the visible diagram: " + offDiagram.slice(0, 6).join(", ")
@@ -649,6 +799,25 @@ function draw3D() {
           ctx.fillStyle = cSample; ctx.beginPath(); ctx.arc(a[0], a[1], 3.5, 0, 6.3); ctx.fill();
         }
       }
+      if (state.mc && state.mc.pts) {
+        ctx.fillStyle = cSample; ctx.globalAlpha = 0.25;
+        state.mc.pts.forEach(function (q) {
+          var x = space === "cmas" ? q.xyzC : q.xyzB; if (!x) return;
+          var p = proj3(x); ctx.beginPath(); ctx.arc(p[0], p[1], 1.5, 0, 6.3); ctx.fill();
+        });
+        ctx.globalAlpha = 1;
+      }
+      (state.fx || []).forEach(function (v) {
+        var x = v.res && (space === "cmas" ? v.xyzC : v.xyzB); if (!x) return;
+        var e = proj3(x), dx = e[0] - sp[0], dy = e[1] - sp[1], L = Math.hypot(dx, dy); if (L < 1.5) return;
+        var ux = dx / L, uy = dy / L, col = FX_COLORS[v.m.key];
+        ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(sp[0], sp[1]); ctx.lineTo(e[0], e[1]); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(e[0], e[1]); ctx.lineTo(e[0] - ux * 8 - uy * 4, e[1] - uy * 8 + ux * 4);
+        ctx.lineTo(e[0] - ux * 8 + uy * 4, e[1] - uy * 8 - ux * 4); ctx.closePath(); ctx.fill();
+        ctx.font = "600 11px Segoe UI, sans-serif"; ctx.fillText("−" + v.m.name, e[0] + 5, e[1] + 12);
+        hits3d.push({ x: e[0], y: e[1], text: "after removing " + $("fxPct").value + " % " + v.m.title });
+      });
       ctx.fillStyle = cSample; ctx.strokeStyle = panel; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(sp[0], sp[1], 6, 0, 6.3); ctx.fill(); ctx.stroke();
       ctx.fillStyle = ink; ctx.font = "600 12px Segoe UI, sans-serif";
@@ -1146,7 +1315,7 @@ document.querySelectorAll("[data-doc]").forEach(function (b) { b.addEventListene
 var TODAY = new Date().toISOString().slice(0, 10);
 // keep TOOL_VERSION equal to pyproject.toml (tools/build_definitions.py checks it);
 // TOOL_DOI is the Zenodo concept DOI, which resolves to the latest version
-var TOOL_VERSION = "0.3.2", TOOL_DOI = "10.5281/zenodo.22930791";
+var TOOL_VERSION = "0.4.0", TOOL_DOI = "10.5281/zenodo.22930791";
 var TOOL_CITE = "Tiwari, K. (2026). TetraScope: O'Hara projection workbench (version " + TOOL_VERSION + ") [Software]. Zenodo. https://doi.org/" + TOOL_DOI;
 $("citeTool").textContent = TOOL_CITE;
 $("copyCite").addEventListener("click", function () {
@@ -1401,6 +1570,26 @@ window.addEventListener("hashchange", function () { if (readHash() === true) cal
 syncThemeSwitch();
 fillProjections();
 renderCollection();
+["mcOn", "mcSig", "mcN", "fxPct"].forEach(function (id) {
+  $(id).addEventListener("change", function () { if (state.comp) runProjection(); });
+});
+$("fxChips").addEventListener("click", function (e) {
+  var b = e.target.closest("button"); if (!b) return;
+  b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") === "true" ? "false" : "true");
+  if (state.comp) runProjection();
+});
+$("rxApply").addEventListener("click", function () {
+  try {
+    var r = O.feRatioFromFo2(readOxides(), Number($("rxT").value), Number($("rxDQ").value), Number($("rxP").value));
+    $("feratio").value = r.ratio.toFixed(3);
+    $("rxOut").textContent = "Fe³⁺/ΣFe = " + r.ratio.toFixed(3) + " (log fO₂ " + r.logFo2.toFixed(2) + ")"
+      + (readOxides()["FeO*"] === undefined ? "; applies only when iron is entered as FeO*" : "");
+    updateTotal(); calculate();
+  } catch (e) {
+    if (e.name !== "InputError") throw e;
+    $("rxOut").textContent = e.message;
+  }
+});
 var restored = readHash();
 if (restored !== true) {
   var first = "Y&T 14* Olivine tholeiite";

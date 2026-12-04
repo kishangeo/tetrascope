@@ -415,3 +415,52 @@ def cipw_norm(ox, mol_round=None):
                      "lc": lc, "ks": ks, "cs": cs, "wo": wo, "di": di,
                      "hy": hy, "ol": ol, "ac": ac, "ns": ns, "xmg": xmg}
     return out, notes
+
+
+# ------------------------------------------------------------------ redox --
+# Kress & Carmichael (1991, Contrib. Mineral. Petrol. 108, 82-92), eq. 7 and
+# Table 7; QFM buffer of Frost (1991, Rev. Mineral. 25, 1-10). Identical in
+# app/ohara.js (feRatioFromFo2).
+_KC91_D = {"Al2O3": -2.243, "FeO": -1.828, "CaO": 3.201, "Na2O": 5.854,
+           "K2O": 6.215}
+_KC91_OXIDES = ("SiO2", "TiO2", "Al2O3", "FeO", "MnO", "MgO", "CaO", "Na2O",
+                "K2O", "P2O5")
+
+
+def log_fo2_qfm(t_kelvin, p_bar=1.0):
+    """log10 fO2 of the quartz-fayalite-magnetite buffer (Frost 1991)."""
+    return -25096.3 / t_kelvin + 8.735 + 0.110 * (p_bar - 1.0) / t_kelvin
+
+
+def fe_ratio_from_fo2(raw, t_celsius, dqfm=0.0, p_bar=1.0, lenient=False):
+    """Atomic Fe3+/total Fe of a melt at the given T, P and fO2 (log units
+    relative to QFM), from Kress & Carmichael (1991).
+
+    Returns (ratio, log10 fO2). Raises InputError.
+    """
+    for name, v in (("temperature", t_celsius), ("delta QFM", dqfm),
+                    ("pressure", p_bar)):
+        if not isinstance(v, (int, float)) or isinstance(v, bool) \
+                or not math.isfinite(v):
+            raise InputError("%s must be a number (got %r)" % (name, v))
+    if not 600.0 <= t_celsius <= 2000.0:
+        raise InputError("temperature must be between 600 and 2000 C")
+    if not 0.0 < p_bar <= 1e5:
+        raise InputError("pressure must be between 0 and 100000 bar")
+    ox, _ = parse_oxides(raw, fe_ratio=0.0, lenient=lenient)
+    feo_t = ox["FeO"] + ox["Fe2O3"] * 2 * MW["FeO"] / MW["Fe2O3"]
+    if feo_t <= 0:
+        raise InputError("the analysis contains no iron")
+    mol = {k: (feo_t if k == "FeO" else ox[k]) / MW[k] for k in _KC91_OXIDES}
+    tot = sum(mol.values())
+    t = t_celsius + 273.15
+    p = p_bar * 1e5                          # Pa
+    log_fo2 = log_fo2_qfm(t, p_bar) + dqfm
+    t0 = 1673.0
+    ln_r = (0.196 * log_fo2 * math.log(10) + 11492.0 / t - 6.675
+            + sum(d * mol[k] / tot for k, d in _KC91_D.items())
+            - 3.36 * (1 - t0 / t - math.log(t / t0))
+            - 7.01e-7 * p / t - 1.54e-10 * (t - t0) * p / t
+            + 3.85e-17 * p * p / t)
+    r = math.exp(ln_r)                       # X(Fe2O3) / X(FeO)
+    return 2 * r / (1 + 2 * r), log_fo2
