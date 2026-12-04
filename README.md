@@ -184,10 +184,13 @@ Three panes: input on the left, diagrams in the middle, an inspector on the righ
 * **O'Hara (1968) phase boundaries**: the 1 atm and 10 kb boundaries of his
   Fig. 4A, the 15 kb boundaries of Fig. 4B, the 20 and 30 kb boundaries of
   Fig. 4C, and the 30 kb solid-solution limits and three-phase triangles of his
-  Fig. 9, digitised from 300 dpi renders and converted with each figure's own
-  tick calibration (`data/ohara_1968_curves.csv`, with provenance). They are
-  positions in the diagram, not compositions, so they are drawn only in the
-  projection from olivine into CS-MS-A.
+  Fig. 9 (projection from olivine into CS-MS-A); the 1 atm to 30 kb
+  boundaries of Fig. 5 and the 30 kb triangles of Fig. 10 (projection from
+  orthopyroxene into M2S-C2S3-A2S3). Digitised from 300 dpi renders and
+  converted with each figure's own tick calibration
+  (`data/ohara_1968_curves.csv`, with provenance). They are positions in the
+  diagram, not compositions, so they are drawn only in the projection of the
+  figure they come from.
 * **Experimental liquids in CMAS**: liquid compositions transcribed from the
   tables of Presnall et al. (1978, 1979), Milholland & Presnall (1998) and Liu
   & Presnall (2000) (`data/cmas_liquids.csv`, with provenance), reduced and

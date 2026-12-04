@@ -28,6 +28,15 @@ const uid = 'uid_ABC123';
 const obj = {a: 'x', b: 3, c: 2.5, d: true, e: null, f: [1, 'two', {g: 4.25}], h: {i: {j: 'k'}}};
 check(JSON.stringify(C.decodeFields(C.encodeFields(obj))) === JSON.stringify(obj), 'encode/decode round trip');
 check(C.encodeValue(3).integerValue === '3' && C.encodeValue(2.5).doubleValue === 2.5, 'number encodings');
+check([NaN, Infinity, -Infinity].every(v => 'nullValue' in C.encodeValue(v)), 'non-finite numbers become null, not doubleValue null');
+// fO2 provenance survives the cloud round trip; junk is dropped
+const rxItem = {label: 'r', oxides: {SiO2: '50'}, feRatio: 0.12, redox: {tC: 1200, dqfm: -1, pBar: 1}};
+C.ensureIds([rxItem]);
+const rx = C.toSavedSample(rxItem, uid);
+check(C.isValidSavedSample(rx, uid), 'sample with redox satisfies the rule');
+const rxBack = C.fromSavedSample(C.decodeFields(C.encodeFields(rx)));
+check(rxBack.redox && rxBack.redox.tC === 1200 && rxBack.redox.dqfm === -1 && rxBack.redox.pBar === 1, 'redox round trip');
+check(!('redox' in C.toSavedSample({label: 'r', oxides: {}, redox: {tC: 'hot'}}, uid).tetrascope), 'invalid redox dropped');
 
 // 2. RockMin schema for a range of items
 const items = [

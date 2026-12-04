@@ -287,10 +287,14 @@ async function projected(page) {
     await page.click('[data-liq="ohara1968"]');
     await page.waitForFunction(() => document.querySelectorAll("#svgwrap polyline[stroke-opacity='0.75']").length === 23);
     assert(/O'Hara \(1968\) Figs 4A/.test(await page.textContent("#cap2d")), "curve caption missing");
-    const other = await page.$$eval("#proj option", (o) => o.map((x) => x.value).find((v) => v !== "cmas_ol_CS_MS_A"));
+    await page.selectOption("#proj", "cmas_opx_M2S_C2S3_A2S3");
+    await page.waitForFunction(() => document.querySelectorAll("#svgwrap polyline[stroke-opacity='0.75']").length === 17);
+    assert(/Figs 5, 10/.test(await page.textContent("#cap2d")), "Fig 5 and 10 curves missing");
+    const other = await page.$$eval("#proj option", (o) => o.map((x) => x.value)
+      .find((v) => v !== "cmas_ol_CS_MS_A" && v !== "cmas_opx_M2S_C2S3_A2S3"));
     await page.selectOption("#proj", other);
     await page.waitForFunction(() => document.querySelectorAll("#svgwrap polyline[stroke-opacity='0.75']").length === 0);
-    assert(/drawn only in the projection from olivine/.test(await page.textContent("#cap2d")), "mismatch note missing");
+    assert(/drawn only in his projections from olivine/.test(await page.textContent("#cap2d")), "mismatch note missing");
     const version = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).version;
     assert((await page.textContent("#verBadge")) === "v" + version, "version badge wrong");
     await page.click("#verBadge");

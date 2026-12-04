@@ -1,0 +1,13 @@
+# Serve only the site, not the repository (tests, rules, packaging, data).
+# The app bundles its datasets in app/datasets.js; it needs nothing else.
+/*
+!/app
+!/index.html
+!/robots.txt
+!/sitemap.xml
+!/google1cbffc9e9dc2cd06.html
+!/vercel.json
+!/LICENSE
+!/THIRD_PARTY_NOTICES.md
+!/licenses
+!/google2406562d7e11171d.html

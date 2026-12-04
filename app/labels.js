@@ -22,11 +22,26 @@
     return a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
   }
 
+  /* does the segment s = [x1, y1, x2, y2] cross or touch box b? (Liang-Barsky) */
+  function segmentHitsBox(s, b) {
+    var x = s[0], y = s[1], dx = s[2] - s[0], dy = s[3] - s[1], t0 = 0, t1 = 1;
+    var p = [-dx, dx, -dy, dy], q = [x - b.x0, b.x1 - x, y - b.y0, b.y1 - y];
+    for (var i = 0; i < 4; i++) {
+      if (p[i] === 0) { if (q[i] < 0) return false; continue; }
+      var t = q[i] / p[i];
+      if (p[i] < 0) { if (t > t1) return false; if (t > t0) t0 = t; }
+      else { if (t < t0) return false; if (t < t1) t1 = t; }
+    }
+    return true;
+  }
+
   /* items: [{x, y, text, size, r (marker radius), priority (higher first),
    *          required (never drop)}]
    * reserved: [{x0,y0,x1,y1}]  bounds: {x0,y0,x1,y1}
    * opts.measure(text, size, weight) -> rendered width in px (the browser
    * passes a canvas measureText; the width estimate is only a fallback).
+   * opts.segments: [[x1,y1,x2,y2]] lines (diagram edges, curves) that a
+   * label should not cross; used when some position avoids them all.
    * returns items with {lx, ly, anchor, box, leader, placed} filled in. */
   function place(items, reserved, bounds, opts) {
     var measure = (opts && opts.measure) || function (t, size) { return textWidth(t, size); };
@@ -41,7 +56,8 @@
     order.forEach(function (idx) {
       var it = items[idx], size = it.size || 11, w = measure(it.text, size, it.weight) + 3,
           h = Math.ceil(size * 1.4);
-      var best = null;
+      var best = null, segs = (opts && opts.segments) || [];
+      for (var pass = segs.length ? 0 : 1; pass < 2 && !best; pass++)
       for (var ring = 0; ring < 5 && !best; ring++) {
         var gap = (it.r || 3) + 3 + ring * (size * 0.9);
         for (var k = 0; k < DIRS.length; k++) {
@@ -56,6 +72,9 @@
           for (var j = 0; j < boxes.length; j++) {
             if (boxes[j].owner === idx) continue;
             if (overlaps(box, boxes[j])) { hit = true; break; }
+          }
+          if (!hit && pass === 0) {
+            for (var m = 0; m < segs.length; m++) if (segmentHitsBox(segs[m], box)) { hit = true; break; }
           }
           if (!hit) { best = { box: box, ring: ring }; break; }
         }
@@ -90,5 +109,6 @@
     return null;
   }
 
-  return { place: place, textWidth: textWidth, overlaps: overlaps, anyOverlap: anyOverlap };
+  return { place: place, textWidth: textWidth, overlaps: overlaps, anyOverlap: anyOverlap,
+           segmentHitsBox: segmentHitsBox };
 }));

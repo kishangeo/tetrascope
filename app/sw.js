@@ -2,7 +2,7 @@
  * GENERATED from tools/sw.template.js by tools/build_definitions.py - do not
  * edit app/sw.js by hand. The cache name embeds the package version and a hash
  * of every cached file, so any change to the app invalidates old caches. */
-const CACHE = 'ohara-workbench-0.7.0-ae35c7331596';
+const CACHE = 'ohara-workbench-0.8.0-0e79d138a8af';
 const SHELL = [
   "./",
   "./cloud.js",

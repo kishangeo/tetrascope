@@ -7,7 +7,9 @@
    "4A": "printed p. 86 (PDF page index 17), upper panel: 1 atm and 10 kb boundaries in the projection from olivine into CS-MS-A",
    "9": "printed p. 108 (PDF page index 39): 30 kb solid-solution limits ABC and DEF, triangles GHE and BHE, probable natural boundary E'H'",
    "4B": "printed p. 86 (PDF page index 17), lower panel: 15 kb boundaries (solid); its light broken 10 kb lines repeat Fig. 4A and are not digitised again",
-   "4C": "printed p. 87 (PDF page index 18): 20 and 30 kb boundaries (solid); its light broken 15 kb lines repeat Fig. 4B and are not digitised again"
+   "4C": "printed p. 87 (PDF page index 18): 20 and 30 kb boundaries (solid); its light broken 15 kb lines repeat Fig. 4B and are not digitised again",
+   "5": "printed p. 88 (PDF page index 19, page printed sideways): boundaries at 1 atm, 10, 15, 20 and 30 kb in the projection from orthopyroxene into M2S-C2S3-A2S3",
+   "10": "printed p. 112 (PDF page index 43): 30 kb triangles olivine-G-H and olivine-H-B, the probable natural line olivine-H', and the olivine control line from liquid M, in the projection from enstatite into M2S-C2S3-A2S3"
   }
  },
  "digitisation": {
@@ -18,7 +20,8 @@
   "uncertainty": "3 px per vertex (about 0.1 wt %), dominated by line width and curvature between vertices",
   "calibration": "converted to O'Hara's coordinates (wt% CS, MS, A) by the least-squares affine map fitted only to the printed ticks of the same figure (tools/figure_check.calibrate); done in tools/build_definitions.py",
   "fig4B_calibration": "Fig. 4B had no tick rows before; its base-scale ticks were located automatically (the method reproduces the Fig. 4A ticks to 0.0 px) and its three unlabelled ticks on the MS-A edge read at 6x zoom and assigned A = 10, 20, 30 wt% as labelled on panel A (data/ohara_1968_digitised.csv). The PYROPE arrow then reads within 0.14 wt% of pyrope.",
-  "date_4B_4C": "2026-12-04"
+  "date_4B_4C": "2026-12-04",
+  "date_5_10": "2026-12-04"
  },
  "kinds": {
   "boundary": "field boundary (Fig. 4A)",
@@ -34,11 +37,17 @@
   "Fig 4C, label 15kb at lower left": "belongs to the end of the light broken 15 kb line from the upper B through point 75, not to the solid line reaching the 30 kb point B; that solid line is read as the 30 kb cpx / gt boundary",
   "Fig 4C, pair of lines below the points B": "the left line descends from the 20 kb point B and the right line from the 30 kb point B; both are read as cpx / opx boundaries at their pressures",
   "Fig 4C, curve labelled gr.": "branches from the 20 kb cpx boundary and is read as the 20 kb sp / gt boundary",
-  "field names": "fields taken from the labels cpx, opx, sp, gr. printed around each invariant point; O'Hara labels the fields, not the curves"
+  "field names": "fields taken from the labels cpx, opx, sp, gr. printed around each invariant point; O'Hara labels the fields, not the curves",
+  "Fig 5 curve names": "O'Hara prints field labels (Plag, ol., cpx, sp, gt) beside the curves, often abbreviated and overlapping, so the curves are named by pressure and the labels printed beside them are given in brackets; no phase pair is claimed beyond those labels",
+  "Fig 5, 1 atm": "the long-dashed 1 atm line and the short solid line labelled 1atm. are read as three boundaries meeting at the 1 atm point B beside ML (fields Plag, ol. and Cpx); a short parallel dash above the long-dashed line is not digitised (its role is unclear)",
+  "Fig 5, 20 kb": "two short lines crossing near the sp and gt labels are digitised as drawn, without a phase assignment",
+  "Fig 10, triangles": "solid lines from the olivine apex to G, H and B with G-H and H-B are the triangles olivine-H-G and olivine-H-B; the dashed line beside olivine-G belongs to the dashed triangle olivine-H'-G and is not drawn twice",
+  "Fig 10, M": "the short line from the circle M points at the olivine apex (its extension passes through the apex); digitised as drawn"
  },
  "not_digitised": {
   "Thermal divide plag-di-olivine": "a construction line, not a phase boundary",
   "Fig 4B and 4C light broken lines": "repeat the boundaries of the previous panel (10 kb in 4B, 15 kb in 4C), already digitised there",
-  "Fig 4B and 4C olivine-garnet peridotite-enstatite-liquid control plane": "a construction line, not a phase boundary"
+  "Fig 4B and 4C olivine-garnet peridotite-enstatite-liquid control plane": "a construction line, not a phase boundary",
+  "Fig 5 and 10 construction lines": "the olivine-orthopyroxene-liquid control plane, the divide planes and the diopside-pyrope (garnet) joins are constructions, not phase boundaries"
  }
 }

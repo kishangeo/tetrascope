@@ -134,9 +134,10 @@ function updateTotal() {
   });
   var bar = $("totalbar"), lo = O.DEFS.validation.total_min, hi = O.DEFS.validation.total_max;
   bar.className = "totalbar" + (n ? (tot >= lo && tot <= hi && !bad ? " ok" : " warn") : "");
-  bar.firstElementChild.textContent = n ? "Anhydrous total " + tot.toFixed(2) + " wt%" : "Total —";
-  bar.lastElementChild.textContent = !n ? "" : bad ? "check the highlighted value"
-    : (tot >= lo && tot <= hi ? "within " + lo + "-" + hi : "outside " + lo + "-" + hi);
+  bar.firstElementChild.textContent = n ? "Anhydrous " + tot.toFixed(2) + " wt%" : "Total —";
+  bar.lastElementChild.textContent = !n ? "" : bad ? "check value"
+    : (tot >= lo && tot <= hi ? lo + "–" + hi + " ✓" : "outside " + lo + "–" + hi);
+  bar.title = n ? "Anhydrous total " + tot.toFixed(2) + " wt% (accepted range " + lo + "–" + hi + " wt%)" : "";
   // the Fe3+ ratio only matters when total iron is entered
   var hasTotal = $("ox_FeOT").value.trim() !== "";
   $("feratio").disabled = !hasTotal;
@@ -156,9 +157,20 @@ grid.addEventListener("input", function (e) {
   updateTotal(); scheduleCalc();
 });
 $("label").addEventListener("input", scheduleCalc);
+/* short option text in the selects; the full definition is the option's
+   title, shown as the select's tooltip and in a hint line where there is one */
+function syncSelectHints() {
+  ["space", "plagmode", "vweights"].forEach(function (id) {
+    var sel = $(id), opt = sel.options[sel.selectedIndex], t = (opt && opt.title) || "";
+    sel.title = t;
+    var h = document.querySelector('[data-hint-for="' + id + '"]'); if (h) h.textContent = t;
+  });
+}
+["space", "plagmode", "vweights"].forEach(function (id) { $(id).addEventListener("change", syncSelectHints); });
+syncSelectHints();
 $("feChips").addEventListener("click", function (e) {
   var b = e.target.closest("button"); if (!b || b.disabled) return;
-  $("feratio").value = b.dataset.fe; updateTotal(); calculate();
+  $("feratio").value = b.dataset.fe; redoxSource = null; updateTotal(); calculate();
 });
 
 var EXAMPLES = {};
@@ -175,6 +187,7 @@ function readOxides() {
   return out;
 }
 function writeOxides(ox) {
+  redoxSource = null;                    // a new composition: the fO2-derived ratio no longer applies
   grid.querySelectorAll("input").forEach(function (i) {
     var v = ox[i.dataset.ox];
     i.value = (v !== undefined && v !== null) ? v : "";
@@ -236,6 +249,7 @@ function updateCustomNote() {
 
 // ------------------------------------------------------------ calculation
 function calculate(silent) {
+  syncSelectHints();                     // selects may have been set from a saved sample or a link
   var opts = readOptions(), ox = readOxides();
   try {
     state.comp = new O.Composition(ox, opts);
@@ -354,6 +368,11 @@ function curveOverlay(spec) {
   };
   return { match: DATA.ohara_1968_curves.curves.filter(function (c) { return same(c.projection); }) };
 }
+function curveFigs() {
+  var seen = [];
+  (state.curves ? state.curves.match : []).forEach(function (c) { if (seen.indexOf(c.figure) < 0) seen.push(c.figure); });
+  return seen.sort(function (a, b) { return parseInt(a, 10) - parseInt(b, 10) || a.localeCompare(b); });
+}
 function liqLegend() {
   return (state.liq || []).map(function (L) {
     return '<span><span class="sw" style="background:' + LIQ_COLORS[L.s.id] + '"></span>' + esc(L.s.name) + '</span>';
@@ -459,25 +478,47 @@ function renderProj() {
   if (state.err) { el.innerHTML = '<div class="bad">' + esc(state.err) + '</div>'; return; }
   var r = state.res; if (!r) { el.innerHTML = "&mdash;"; return; }
   var h = '<div><b style="font-weight:600">' + esc(r.title) + '</b></div>' + (r.source ? '<div class="sub" style="margin-top:2px">' + esc(r.source) + '</div>' : "")
-    + '<table style="margin-top:6px"><tr><th>Component</th><th class="n">wt %</th><th class="n">formula units</th></tr>';
+    + '<table style="margin-top:6px"><tr><th>Component</th><th class="n">wt %</th><th class="n">formula units ' + copyBtn("proj") + '</th></tr>';
   Object.keys(r.components).forEach(function (k) {
     h += '<tr><td>' + chemHTML(k) + '</td><td class="n">' + fmt(r.components[k], 3) + '</td><td class="n">' + fmt(r.formulaUnits[k], 4) + '</td></tr>';
   });
   h += '</table><div class="sub">Plot x = ' + fmt(r.xy[0], 4) + ', y = ' + fmt(r.xy[1], 4)
-    + ' (unit-side ' + (r.diagram === "ternary" ? "triangle" : "join") + ') &middot; condition number ' + fmt(r.conditionNumber, 1) + '</div>';
-  r.projectionLine.forEach(function (l) { h += '<div class="sub" style="margin-top:2px">' + esc(l) + '</div>'; });
+    + ' (unit-side ' + (r.diagram === "ternary" ? "triangle" : "join") + ') &middot; <span class="tip" tabindex="0" title="'
+    + esc("How strongly errors in the analysis are amplified by solving for the projection. Near 1-10: well conditioned. Above "
+      + O.COND_WARN + ": the projection points and plane are nearly dependent and the result is flagged as unreliable.")
+    + '">condition number</span> ' + fmt(r.conditionNumber, 1) + '</div>';
+  r.projectionLine.forEach(function (l) {
+    h += '<div class="sub tip" tabindex="0" style="margin-top:2px" title="' + esc("Amount of the projection phase (formula units per 100 g)"
+      + " added to or subtracted from the sample to reach the plane. Negative: the phase is added, i.e. the sample lies on the far side of the plane"
+      + " from that phase. Its size says how far the sample is from the plane, not how good the result is.") + '">' + esc(l) + '</div>';
+  });
   if (r.note) h += '<div class="sub">' + esc(r.note) + '</div>';
   el.innerHTML = h;
 }
 var FELSIC = ["quartz", "orthoclase", "albite", "anorthite", "nepheline", "leucite", "kalsilite", "acmite", "sodium_metasilicate", "corundum"];
 var MAFIC = ["diopside", "hypersthene", "olivine", "wollastonite", "larnite", "magnetite", "ilmenite", "chromite", "hematite", "apatite", "rutile"];
 function mineralName(k) { k = k.replace(/_/g, " "); return k.charAt(0).toUpperCase() + k.slice(1); }
+/* one-click copy of a result block as tab-separated text (pastes into a spreadsheet as two rows) */
+function copyBtn(what) {
+  return ' <button type="button" class="copytsv" data-copy="' + what + '" title="Copy as tab-separated values" aria-label="Copy as tab-separated values">TSV</button>';
+}
+function resultTSV(what) {
+  var r = state.rep, p = state.res, keys, vals, lab = (state.comp && state.comp.label) || "sample";
+  if (what === "cmas") { keys = ["C", "M", "A", "S"]; vals = keys.map(function (k) { return r.cmasPct[k]; }); }
+  else if (what === "basalt") { keys = ["Di", "Ol", "Ne", "Qz"]; vals = keys.map(function (k) { return r.basaltPct[k]; }); }
+  else { keys = Object.keys(p.components); vals = keys.map(function (k) { return p.components[k]; }); }
+  return ["label"].concat(keys).join("\t") + "\n" + [lab].concat(vals.map(function (v) { return v.toFixed(4); })).join("\t") + "\n";
+}
+document.addEventListener("click", function (e) {
+  var b = e.target.closest && e.target.closest("button.copytsv"); if (!b) return;
+  try { copyText(resultTSV(b.dataset.copy)); } catch (err) { toast("Nothing to copy yet"); }
+});
 function renderComp() {
   var r = state.rep, el = $("compout");
   if (!r) { el.innerHTML = "&mdash;"; return; }
-  var h = '<div class="strip"><div class="box"><h3>CMAS (wt %)</h3>';
+  var h = '<div class="strip"><div class="box"><h3>CMAS (wt %)' + copyBtn("cmas") + '</h3>';
   ["C", "M", "A", "S"].forEach(function (k) { h += '<div class="kv"><span>' + k + '</span><span>' + fmt(r.cmasPct[k], 2) + '</span></div>'; });
-  h += '</div><div class="box"><h3>Di-Ol-Ne-Qz (wt %)</h3>';
+  h += '</div><div class="box"><h3>Di-Ol-Ne-Qz (wt %)' + copyBtn("basalt") + '</h3>';
   ["Di", "Ol", "Ne", "Qz"].forEach(function (k) { h += '<div class="kv"><span>' + k + '</span><span>' + fmt(r.basaltPct[k], 2) + '</span></div>'; });
   h += '</div></div>';
   function col(keys) {
@@ -562,7 +603,8 @@ function draw2D() {
   function inView(p) { return p[0] >= bounds.x0 && p[0] <= bounds.x1 && p[1] >= bounds.y0 && p[1] <= bounds.y1; }
   function txt(x, y, t, anchor, size, fill, weight) {
     return '<text x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" text-anchor="' + anchor + '" font-size="' + size
-      + '" fill="' + fill + '"' + (weight ? ' font-weight="' + weight + '"' : "") + '>' + esc(t) + '</text>';
+      + '" fill="' + fill + '"' + (weight ? ' font-weight="' + weight + '"' : "")
+      + ' stroke="' + panel + '" stroke-width="3" stroke-linejoin="round" paint-order="stroke">' + esc(t) + '</text>';
   }
   function ln(a, b, c, w, dash, op) {
     return '<line x1="' + a[0].toFixed(1) + '" y1="' + a[1].toFixed(1) + '" x2="' + b[0].toFixed(1) + '" y2="' + b[1].toFixed(1)
@@ -721,7 +763,15 @@ function draw2D() {
     var hit = markers.some(function (m) { return LABELS.overlaps(box, { x0: m.x - m.r, y0: m.y - m.r, x1: m.x + m.r, y1: m.y + m.r }); });
     if (!hit) { s.splice(tickInsert, 0, txt(tk.x, tk.y, tk.t, tk.anchor, 9.5, muted)); reserved.push(box); }
   });
-  LABELS.place(items, reserved, bounds, { measure: measureText });
+  // labels keep clear of the diagram edges and of the overlay curves where they can
+  var segs = [];
+  function addPolyline(pts) { for (var i = 1; i < pts.length; i++) segs.push([pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]]); }
+  if (binary) addPolyline([P(0, 0), P(1, 0)]);
+  else addPolyline([P(0, 0), P(1, 0), P(0.5, Math.sqrt(3) / 2), P(0, 0)]);
+  if (state.curves) state.curves.match.forEach(function (c) {
+    addPolyline(c.vertices.map(function (v) { var xy = O.ternaryXY(v); return P(xy[0], xy[1]); }));
+  });
+  LABELS.place(items, reserved, bounds, { measure: measureText, segments: segs });
   items.forEach(function (it) {
     if (!it.placed) return;
     if (it.leader) {
@@ -749,8 +799,9 @@ function draw2D() {
   if (state.liq && state.liq.length) cap += " Diamonds: experimental liquids in CMAS, projected like any composition (hover for assemblage, P, T and source)."
     + " Lines join successive compositions in each series; between invariant points the real boundary curves need not be straight.";
   if (state.curves) cap += state.curves.match.length
-    ? " Grey lines: phase boundaries digitised from O'Hara (1968) Figs 4A (1 atm, 10 kb), 4B (15 kb), 4C (20 and 30 kb) and 9 (30 kb, synthetic solid solutions); solid = field boundary, thick = solid-solution limit, dotted = tie triangle, dashed = probable boundary in natural compositions. Hover a line for its name."
-    : " O'Hara (1968) boundaries are drawn only in the projection from olivine into CS–MS–A.";
+    ? " Grey lines: phase boundaries digitised from O'Hara (1968) Fig" + (curveFigs().length > 1 ? "s " : ". ") + curveFigs().join(", ")
+      + "; solid = field boundary, thick = solid-solution limit, dotted = tie triangle, dashed = probable boundary in natural compositions. Hover a line for its name and pressure."
+    : " O'Hara (1968) boundaries are drawn only in his projections from olivine into CS–MS–A (Figs 4, 9) and from orthopyroxene into M₂S–C₂S₃–A₂S₃ (Figs 5, 10).";
   var hidden = items.filter(function (i) { return !i.placed; }).length;
   if (hidden) cap += " " + hidden + " label(s) omitted to avoid overlaps; hover the points.";
   if (offDiagram.length) cap += " Outside the visible diagram: " + offDiagram.slice(0, 6).join(", ")
@@ -1093,7 +1144,8 @@ function renderCollection() {
   ul.innerHTML = list.map(function (it, i) {
     var st = itemSettings(it);
     return '<li><span title="' + esc(it.label) + '">' + esc(it.label)
-      + ' <span class="meta">Fe ' + st.feRatio.toFixed(2) + ' &middot; ' + st.plagMode + (st.vertexWeights === "femg" ? " &middot; Fe-Mg" : "") + '</span></span>'
+      + ' <span class="meta">Fe ' + st.feRatio.toFixed(2) + ' &middot; ' + st.plagMode + (st.vertexWeights === "femg" ? " &middot; Fe-Mg" : "")
+      + (it.redox ? ' &middot; <span title="Fe³⁺/ΣFe from Kress &amp; Carmichael (1991)">' + esc(redoxText(it.redox)) + '</span>' : "") + '</span></span>'
       + '<span style="display:flex;gap:4px;flex:none"><button class="btn ghost sm" data-load="' + i + '">Load</button>'
       + '<button class="btn ghost sm" data-del="' + i + '" aria-label="Delete ' + esc(it.label) + '">&times;</button></span></li>';
   }).join("");
@@ -1113,9 +1165,18 @@ $("collection").addEventListener("click", function (e) {
     }).catch(function (err) { toast("Removed here; it will be removed from your account at the next sync (" + err.message + ")"); });
   }
 });
+/* conditions of the Fe3+/total Fe in the field, if it came from fO2; any
+   manual edit of the field drops them (they are saved with the sample) */
+var redoxSource = null;
+function redoxText(r) {
+  return "QFM" + (r.dqfm >= 0 ? "+" : "") + r.dqfm + ", " + r.tC + " °C, " + r.pBar + " bar";
+}
 function applySaved(it) {
   var st = itemSettings(it);
   writeOxides(it.oxides); $("label").value = it.label;
+  redoxSource = it.redox || null;
+  if (redoxSource) { $("rxT").value = redoxSource.tC; $("rxDQ").value = redoxSource.dqfm; $("rxP").value = redoxSource.pBar;
+    $("rxOut").textContent = "Saved Fe³⁺/ΣFe was computed at " + redoxText(redoxSource) + "."; }
   $("feratio").value = st.feRatio; $("plagmode").value = st.plagMode; $("vweights").value = st.vertexWeights;
   updateTotal();
 }
@@ -1124,6 +1185,7 @@ $("saveSample").addEventListener("click", function () {
   var list = collection(), o = readOptions();
   var item = { label: o.label, oxides: readOxides(), feRatio: o.feRatio, plagMode: o.plagMode,
                vertexWeights: o.vertexWeights, savedAt: new Date().toISOString() };
+  if (redoxSource) item.redox = redoxSource;
   if (CLOUD) CLOUD.ensureIds([item]);
   list.unshift(item);
   if (list.length > MAX_COLLECTION) toast("The collection keeps the newest " + MAX_COLLECTION + " compositions");
@@ -1403,7 +1465,7 @@ document.querySelectorAll("[data-doc]").forEach(function (b) { b.addEventListene
 var TODAY = new Date().toISOString().slice(0, 10);
 // keep TOOL_VERSION equal to pyproject.toml (tools/build_definitions.py checks it);
 // TOOL_DOI is the Zenodo concept DOI, which resolves to the latest version
-var TOOL_VERSION = "0.7.0", TOOL_DOI = "10.5281/zenodo.24820778";
+var TOOL_VERSION = "0.8.0", TOOL_DOI = "10.5281/zenodo.24820778";
 var TOOL_CITE = "Tiwari, K. (2026). TetraScope: O'Hara projection workbench (version " + TOOL_VERSION + ") [Software]. Zenodo. https://doi.org/" + TOOL_DOI;
 /* Version badge and What's new (release notes bundled by tools/build_definitions.py) */
 (function () {
@@ -1688,10 +1750,12 @@ $("fxChips").addEventListener("click", function (e) {
   b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") === "true" ? "false" : "true");
   if (state.comp) runProjection();
 });
+$("feratio").addEventListener("input", function () { redoxSource = null; });
 $("rxApply").addEventListener("click", function () {
   try {
     var r = O.feRatioFromFo2(readOxides(), Number($("rxT").value), Number($("rxDQ").value), Number($("rxP").value));
     $("feratio").value = r.ratio.toFixed(3);
+    redoxSource = { tC: Number($("rxT").value), dqfm: Number($("rxDQ").value), pBar: Number($("rxP").value) };
     $("rxOut").textContent = "Fe³⁺/ΣFe = " + r.ratio.toFixed(3) + " (log fO₂ " + r.logFo2.toFixed(2) + ")"
       + (readOxides()["FeO*"] === undefined ? "; applies only when iron is entered as FeO*" : "");
     updateTotal(); calculate();

@@ -76,3 +76,61 @@ figure,curve,name,kind,seq,x_px,y_px,uncertainty_px,note
 4C,kb30_cpx_opx,30 kb: cpx / opx,boundary,1,665,484,3,30 kb invariant point B
 4C,kb30_cpx_opx,30 kb: cpx / opx,boundary,2,671,520,3,right line of the pair below B
 4C,kb30_cpx_opx,30 kb: cpx / opx,boundary,3,682.5,570,3,end of the drawn line
+5,atm_a,1 atm (Plag / ol.),boundary,1,502.5,1730,3,end at the label 1atm.; long-dashed in the original
+5,atm_a,1 atm (Plag / ol.),boundary,2,557.5,1768.5,3,
+5,atm_a,1 atm (Plag / ol.),boundary,3,608.5,1802.5,3,
+5,atm_a,1 atm (Plag / ol.),boundary,4,645,1826,3,1 atm point B (beside ML)
+5,atm_b,1 atm (ol. / Cpx),boundary,1,645,1826,3,1 atm point B
+5,atm_b,1 atm (ol. / Cpx),boundary,2,670,1838.5,3,
+5,atm_b,1 atm (ol. / Cpx),boundary,3,721,1865,3,
+5,atm_b,1 atm (ol. / Cpx),boundary,4,778.5,1892.5,3,
+5,atm_b,1 atm (ol. / Cpx),boundary,5,795,1900,3,end at the label 1 atm
+5,atm_c,1 atm (Plag / Cpx),boundary,1,645,1826,3,1 atm point B
+5,atm_c,1 atm (Plag / Cpx),boundary,2,607.5,1877.5,3,end at the label 1atm.
+5,kb10_a,10 kb (sp / ol.),boundary,1,690,1450,3,end at the labels sp ol. 10kb
+5,kb10_a,10 kb (sp / ol.),boundary,2,710,1480,3,
+5,kb10_a,10 kb (sp / ol.),boundary,3,730,1505,3,10 kb point B
+5,kb10_b,10 kb (below B),boundary,1,730,1505,3,10 kb point B
+5,kb10_b,10 kb (below B),boundary,2,770,1540,3,
+5,kb10_b,10 kb (below B),boundary,3,815,1577.5,3,end at the label 10kb
+5,kb10_c,10 kb (towards Plag),boundary,1,657.5,1495,3,end of the drawn line; Plag field below
+5,kb10_c,10 kb (towards Plag),boundary,2,730,1505,3,10 kb point B
+5,kb15_a,15 kb (sp / ol.),boundary,1,712.5,1322.5,3,end at the labels sp ol. 15kb
+5,kb15_a,15 kb (sp / ol.),boundary,2,740,1362.5,3,
+5,kb15_a,15 kb (sp / ol.),boundary,3,765,1401,3,15 kb point B
+5,kb15_b,15 kb (below B),boundary,1,765,1401,3,15 kb point B
+5,kb15_b,15 kb (below B),boundary,2,810,1442.5,3,
+5,kb15_b,15 kb (below B),boundary,3,845,1470,3,
+5,kb15_b,15 kb (below B),boundary,4,870,1485,3,end beside A3 and the label 15kb
+5,kb15_c,15 kb (sp / cpx),boundary,1,765,1401,3,15 kb point B
+5,kb15_c,15 kb (sp / cpx),boundary,2,745,1437.5,3,
+5,kb15_c,15 kb (sp / cpx),boundary,3,727.5,1472.5,3,end at the labels sp cpx
+5,kb20_a,20 kb (ol. / sp then ol. / cpx),boundary,1,780,1340,3,end at the labels ol. 20kb
+5,kb20_a,20 kb (ol. / sp then ol. / cpx),boundary,2,805,1370,3,
+5,kb20_a,20 kb (ol. / sp then ol. / cpx),boundary,3,820,1387.5,3,
+5,kb20_a,20 kb (ol. / sp then ol. / cpx),boundary,4,855,1415,3,
+5,kb20_a,20 kb (ol. / sp then ol. / cpx),boundary,5,900,1440,3,
+5,kb20_a,20 kb (ol. / sp then ol. / cpx),boundary,6,945,1455,3,
+5,kb20_a,20 kb (ol. / sp then ol. / cpx),boundary,7,980,1462.5,3,end at the label 20kb
+5,kb20_b,20 kb (short line through the sp-gt labels),boundary,1,767.5,1379,3,
+5,kb20_b,20 kb (short line through the sp-gt labels),boundary,2,812.5,1401,3,
+5,kb20_c,20 kb (short line through the sp-gt labels),boundary,1,816,1386,3,
+5,kb20_c,20 kb (short line through the sp-gt labels),boundary,2,801,1425,3,
+5,kb30_a,30 kb (gt / ol. then ol. / cpx),boundary,1,825,1307.5,3,end at the labels ol. gt 30kb
+5,kb30_a,30 kb (gt / ol. then ol. / cpx),boundary,2,855,1337.5,3,
+5,kb30_a,30 kb (gt / ol. then ol. / cpx),boundary,3,885,1362.5,3,
+5,kb30_a,30 kb (gt / ol. then ol. / cpx),boundary,4,915,1375,3,
+5,kb30_a,30 kb (gt / ol. then ol. / cpx),boundary,5,970,1395,3,
+5,kb30_a,30 kb (gt / ol. then ol. / cpx),boundary,6,1035,1412.5,3,end at the label 30kb
+10,olGH,30 kb: triangle olivine-G-H (garnet harzburgite residua),tie,1,1512.3,485.3,3,olivine apex (A3 Olivine)
+10,olGH,30 kb: triangle olivine-G-H (garnet harzburgite residua),tie,2,483.3,1409.3,3,G garnet
+10,olGH,30 kb: triangle olivine-G-H (garnet harzburgite residua),tie,3,788.5,1563.5,3,H first liquid
+10,olGH,30 kb: triangle olivine-G-H (garnet harzburgite residua),tie,4,1512.3,485.3,3,
+10,olHB,30 kb: triangle olivine-H-B,tie,1,1512.3,485.3,3,
+10,olHB,30 kb: triangle olivine-H-B,tie,2,788.5,1563.5,3,H first liquid
+10,olHB,30 kb: triangle olivine-H-B,tie,3,1009.3,1956,3,B clinopyroxene
+10,olHB,30 kb: triangle olivine-H-B,tie,4,1512.3,485.3,3,
+10,olHp,30 kb: probable olivine-H' in natural compositions,natural,1,1512.3,485.3,3,
+10,olHp,30 kb: probable olivine-H' in natural compositions,natural,2,879,1620,3,H'
+10,M,olivine control line from liquid M (40 kb),tie,1,967.5,1697.5,3,edge of the circle M
+10,M,olivine control line from liquid M (40 kb),tie,2,1105,1392.5,3,end of the drawn line (points at the olivine apex)

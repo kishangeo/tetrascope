@@ -66,6 +66,8 @@ def tetra_from_norm(norm, plag_mode="plag", weights="mg"):
                      "(Mg2Si2O6 = Mg2SiO4 + SiO2)")
     if plag_mode == "ab":
         ne_t += m["ab"]
+        # moles are per mole Na2O (two formula units):
+        # 2 NaAlSi3O8 = 2 NaAlSiO4 + 4 SiO2, hence 4 silica per mole of albite
         qz_t += 4 * m["ab"]
         if m["ab"]:
             notes.append("normative albite recast as nepheline + 2 silica "

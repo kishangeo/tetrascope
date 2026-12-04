@@ -15,13 +15,28 @@ CURVES = {c["id"]: c for c in DATA["curves"]}
 TOL = 0.25   # wt%: 3 px reading uncertainty at ~24 px per wt%, plus tick RMS
 
 
-def test_all_in_olivine_projection():
-    assert len(CURVES) == 23
+def test_projection_per_figure():
+    assert len(CURVES) == 40
     for c in CURVES.values():
-        assert c["projection"] == "cmas_ol_CS_MS_A"
+        assert c["projection"] == ("cmas_opx_M2S_C2S3_A2S3" if c["figure"] in ("5", "10")
+                                   else "cmas_ol_CS_MS_A")
         for v in c["vertices"]:
             assert abs(sum(v) - 100) < 0.01
             assert min(v) > -TOL, (c["id"], v)
+
+
+def test_csv_rows_well_formed():
+    # a stray comma in a name or note shifts the columns silently
+    import csv
+    with open(os.path.join(ROOT, "data", "ohara_1968_curves.csv"), encoding="utf-8") as fh:
+        rows = list(csv.reader(fh))
+    assert {len(r) for r in rows} == {9}
+
+
+def test_fig10_olivine_apex():
+    # every Fig. 10 tie line starts at the olivine apex (M2S = 100)
+    for cid in ("10:olGH", "10:olHB", "10:olHp"):
+        assert CURVES[cid]["vertices"][0][0] > 99.5
 
 
 def test_fig9_end_points_on_edges():
@@ -52,6 +67,11 @@ def test_invariant_points_shared():
     b30 = CURVES["4C:kb30_cpx_gt"]["vertices"][-1]
     for cid in ("4C:kb30_gt_opx", "4C:kb30_cpx_opx"):
         assert same(CURVES[cid]["vertices"][0], b30)
+    for p in ("atm", "kb10", "kb15"):
+        b = CURVES["5:%s_a" % p]["vertices"][-1] if p != "atm" else CURVES["5:atm_a"]["vertices"][-1]
+        for suffix in ("_b", "_c"):
+            v = CURVES["5:" + p + suffix]["vertices"]
+            assert same(v[0], b) or same(v[-1], b), (p, suffix)
     e = CURVES["9:DEF"]["vertices"][2]
     assert same(CURVES["9:GHE"]["vertices"][2], e)
     assert same(CURVES["9:BHE"]["vertices"][2], e)
@@ -59,7 +79,7 @@ def test_invariant_points_shared():
 
 
 def test_tie_triangles_closed():
-    for cid in ("9:GHE", "9:BHE"):
+    for cid in ("9:GHE", "9:BHE", "10:olGH", "10:olHB"):
         v = CURVES[cid]["vertices"]
         assert v[0] == v[-1]
 

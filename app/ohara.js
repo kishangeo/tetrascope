@@ -423,6 +423,8 @@
     var olT = m.ol + m.hy / 2, qzT = m.qz + m.hy / 2, neT = m.ne;
     if (m.hy > 0) notes.push("normative hypersthene recast as olivine + silica (Mg2Si2O6 = Mg2SiO4 + SiO2)");
     if (plagMode === "ab") {
+      // norm moles are per mole Na2O (two formula units):
+      // Na2O.Al2O3.6SiO2 = Na2O.Al2O3.2SiO2 + 4 SiO2, i.e. 2 NaAlSi3O8 = 2 NaAlSiO4 + 4 SiO2
       neT += m.ab; qzT += 4 * m.ab;
       if (m.ab) notes.push("normative albite recast as nepheline + 2 silica (NaAlSi3O8 = NaAlSiO4 + 2SiO2)");
       if (m.an) notes.push("normative anorthite omitted: it has no representation in Di-Ol-Ne-Qz");

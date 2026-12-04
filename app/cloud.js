@@ -32,6 +32,9 @@
     if (v === null || v === undefined) return { nullValue: null };
     if (typeof v === "boolean") return { booleanValue: v };
     if (typeof v === "number") {
+      // JSON turns NaN and Infinity into null inside doubleValue, which
+      // Firestore rejects; store an explicit null instead
+      if (!isFinite(v)) return { nullValue: null };
       return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
     }
     if (typeof v === "string") return { stringValue: v };
@@ -91,7 +94,16 @@
                     plagMode: item.plagMode === "ab" ? "ab" : "plag",
                     vertexWeights: item.vertexWeights === "femg" ? "femg" : "mg" }
     };
+    var rx = cleanRedox(item.redox);
+    if (rx) doc.tetrascope.redox = rx;
     return doc;
+  }
+  /* Conditions of a Fe3+/total Fe computed from oxygen fugacity (Kress &
+     Carmichael 1991), kept so a saved ratio still says where it came from */
+  function cleanRedox(r) {
+    if (!r || typeof r !== "object") return null;
+    var out = { tC: Number(r.tC), dqfm: Number(r.dqfm), pBar: Number(r.pBar) };
+    return isFinite(out.tC) && isFinite(out.dqfm) && isFinite(out.pBar) ? out : null;
   }
   function fromSavedSample(doc) {
     var ox = {};
@@ -101,6 +113,7 @@
              feRatio: typeof ts.feRatio === "number" ? ts.feRatio : 0.15,
              plagMode: ts.plagMode === "ab" ? "ab" : "plag",
              vertexWeights: ts.vertexWeights === "femg" ? "femg" : "mg",
+             redox: cleanRedox(ts.redox),
              savedAt: doc.createdAt, source: (doc.tags || []).indexOf("tetrascope") >= 0 ? "tetrascope" : "rockmin" };
   }
   /* The constraints of RockMin's isValidSavedSample, for tests. */
@@ -116,6 +129,7 @@
       (!("tetrascope" in d) || (d.tetrascope && typeof d.tetrascope === "object" && Object.keys(d.tetrascope).length <= 8)) &&
       (!("notes" in d) || (typeof d.notes === "string" && d.notes.length <= 2000)) &&
       (!("tags" in d) || (Array.isArray(d.tags) && d.tags.length <= 15)) &&
+      (!("databaseRefs" in d) || (d.databaseRefs && typeof d.databaseRefs === "object" && Object.keys(d.databaseRefs).length <= 20)) &&
       typeof d.createdAt === "string" && d.createdAt.length <= 40;
   }
   /* Union by id. Returns {merged, upload, remove}: items only held locally
@@ -175,6 +189,9 @@
         state.listeners.forEach(function (fn) { try { fn(state.user); } catch (e) {} });
       });
       return state.app;
+    }).catch(function (err) {
+      state.loading = null;              // a network blip must not block later sign-in attempts
+      throw err;
     });
     return state.loading;
   }
