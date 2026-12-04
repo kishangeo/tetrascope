@@ -55,7 +55,7 @@ class InputError(ValueError):
 _NUMBER_RE = re.compile(r"^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$")
 # laboratory tokens for "not detected / below detection / trace", read as 0
 _NOT_DETECTED_RE = re.compile(
-    r"^(n\.?d\.?|b\.?d\.?l\.?|tr\.?|trace|nil|-|<\s*(\d+\.?\d*|\.\d+))$", re.I)
+    r"^(n\.?d\.?|b\.?d\.?l\.?|tr\.?|trace|nil|-|<\s*(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?)$", re.I)
 
 
 def _to_number(key, val):

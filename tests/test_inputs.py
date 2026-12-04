@@ -155,7 +155,7 @@ def test_unused_component_values_are_not_read():
 
 def test_not_detected_tokens_read_as_zero():
     for tok in ("n.d.", "nd", "b.d.l.", "bdl", "tr.", "nil", "-", "<0.01",
-                "< 0.005"):
+                "< 0.005", "<1e-4", "< 2.5E-3"):
         ox, notes = parse_oxides(dict(BASALT, MnO=tok))
         assert ox["MnO"] == 0.0, tok
         assert any("not detected" in n for n in notes), tok
@@ -228,3 +228,9 @@ if __name__ == "__main__":
                 print("FAIL %s: %s" % (name, exc))
     print("\n%s" % ("all checks passed" if not fails else "%d FAILED" % fails))
     sys.exit(1 if fails else 0)
+
+
+# ------------------------------------------------- v0.9.4 regressions --
+def test_zero_column_condition_number_is_infinite():
+    from ohara.geometry import condition_number
+    assert condition_number([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 0]]) == float("inf")

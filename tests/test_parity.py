@@ -84,6 +84,9 @@ MALFORMED = [
 LENIENT_AND_UNUSED = [
     dict(oxides={"Si02": 50, "MgO": 40, "sio2": 1}, lenient=True),
     dict(oxides={"SiO2": 50, "MgO": 40, "Foo": 2}, lenient=True),
+    # prototype names as column headers: unknown in both engines, not Object methods
+    dict(oxides={"SiO2": 50, "MgO": 40, "constructor": 2, "toString": 1}, lenient=True),
+    dict(oxides={"SiO2": 50, "MgO": 40, "MnO": "<1e-4"}, lenient=False),
     dict(oxides={"SiO2": 48, "MgO": 10, "CaO": 11, "Al2O3": 15, "SrO": 0.1,
                  "SO3": 0.07, "H2O-": 0.2, "BaO": 0.05}, lenient=False),
     # unused components are not read; not-detected tokens are zero

@@ -35,7 +35,7 @@
       // JSON turns NaN and Infinity into null inside doubleValue, which
       // Firestore rejects; store an explicit null instead
       if (!isFinite(v)) return { nullValue: null };
-      return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
+      return Number.isSafeInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
     }
     if (typeof v === "string") return { stringValue: v };
     if (Array.isArray(v)) return { arrayValue: { values: v.map(encodeValue) } };
@@ -144,9 +144,11 @@
     cloud.forEach(function (c) {
       if (gone[c.id]) remove.push(c.id); else byId[c.id] = c;
     });
+    // same id on both sides: keep the account's copy. TetraScope never edits a
+    // saved item, but RockMin ID can (e.g. a rename), and the cloud has it.
     local.forEach(function (l) {
       if (!byId[l.id]) upload.push(l);
-      merged.push(l);
+      merged.push(byId[l.id] || l);
       delete byId[l.id];
     });
     Object.keys(byId).forEach(function (id) { merged.push(byId[id]); });
@@ -212,8 +214,13 @@
       var provider = new window.firebase.auth.GoogleAuthProvider();
       provider.setCustomParameters({ prompt: "select_account" });
       return app.auth().signInWithPopup(provider).catch(function (e) {
-        if (e && (e.code === "auth/popup-blocked" || e.code === "auth/operation-not-supported-in-this-environment"))
+        if (e && (e.code === "auth/popup-blocked" || e.code === "auth/operation-not-supported-in-this-environment")) {
+          // the page unloads before onAuthStateChanged runs: set the flag now so
+          // init() loads the SDK on return and completes the redirect sign-in
+          // (onAuthStateChanged clears it again if the sign-in was abandoned)
+          flag(true);
           return app.auth().signInWithRedirect(provider);
+        }
         throw e;
       });
     });
@@ -266,9 +273,16 @@
     ensureIds(local);
     return listSamples().then(function (cloud) {
       var m = mergeCollections(local, cloud, deleted);
-      return Promise.all(m.upload.map(putSample).concat(m.remove.map(deleteSample))).then(function () {
-        return { merged: m.merged, uploaded: m.upload.length, removed: m.remove,
-                 downloaded: m.merged.length - local.length };
+      // allSettled: one failed request must not hide the ones that succeeded.
+      // Failed uploads stay local and are retried next sync; only deletions
+      // that went through are reported, so the rest keep their tombstones.
+      var jobs = m.upload.map(putSample).concat(m.remove.map(deleteSample));
+      return Promise.allSettled(jobs).then(function (res) {
+        var ok = res.map(function (r) { return r.status === "fulfilled"; });
+        var nUp = m.upload.length, failed = ok.filter(function (x) { return !x; }).length;
+        return { merged: m.merged, uploaded: ok.slice(0, nUp).filter(Boolean).length,
+                 removed: m.remove.filter(function (id, i) { return ok[nUp + i]; }),
+                 failed: failed, downloaded: m.merged.length - local.length };
       });
     });
   }

@@ -85,6 +85,10 @@ check(again.upload.length === 0 && again.merged.length === 3, 'merge is idempote
 // an item deleted here while offline is removed from the account, not brought back
 const del = C.mergeCollections([{id: 'a', savedAt: '3'}], cloud, ['c']);
 check(del.merged.map(x => x.id).join() === 'a,b' && del.remove.join() === 'c', 'deleted item not resurrected');
+// same id on both sides: the account's copy wins (RockMin ID can rename a saved item)
+const ren = C.mergeCollections([{id: 'b', label: 'old', savedAt: '2'}], [{id: 'b', label: 'new', savedAt: '2'}]);
+check(ren.merged[0].label === 'new' && ren.upload.length === 0, 'cloud copy kept for a shared id');
+check(C.encodeValue(1e21).doubleValue === 1e21 && C.encodeValue(42).integerValue === '42', 'unsafe integers stored as double');
 // documents keep to the tightened rules: only known fields, bounded oxides
 check(!C.isValidSavedSample(Object.assign({}, C.toSavedSample(items[0], uid), {extra: 1}), uid), 'unknown field rejected');
 check(C.toSavedSample({id: 'x1', label: 'v', oxides: {}, vertexWeights: 'femg'}, uid).tetrascope.vertexWeights === 'femg',

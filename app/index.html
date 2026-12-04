@@ -72,10 +72,12 @@
   #themeSwitch{width:32px;padding:0}
   #accountIcon img{width:18px;height:18px;border-radius:50%;display:block}
   @media (max-width:760px){ .iconbtn .lbl{display:none} .brand p{display:none} }
+  /* small phones: the header badge would run into the buttons; the footer link names the version */
+  @media (max-width:440px){ .verbadge{display:none} }
 
   /* ------------------------------------------------------------ layout */
   main.wrap{display:grid;grid-template-columns:340px minmax(0,1fr) 360px;background:var(--panel)}
-  .pane{min-width:0;padding:12px 14px 16px;overflow:auto}
+  .pane{min-width:0;padding:12px 14px 28px;overflow:auto}
   .pane + .pane{border-left:1px solid var(--line)}
   /* desktop: header, workbench and footer share exactly one screen, whatever
      height the header and the (wrapping) footer take */
@@ -171,6 +173,8 @@
   .expopts-panel{position:absolute;right:0;top:calc(100% + 4px);z-index:15;width:230px;padding:10px;background:var(--panel);
     border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.18)}
   .expopts-panel select{margin-bottom:6px}
+  /* figure options open as a sheet along the bottom of the screen, never off the edge */
+  @media (max-width:600px){ .expopts-panel{position:fixed;left:16px;right:16px;top:auto;bottom:16px;width:auto;max-height:70vh;overflow:auto} }
   .viewbar .seg{max-width:100%;overflow-x:auto;scrollbar-width:none}
   .viewbar .seg button{flex:0 0 auto}
   #custom{margin-top:8px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--sunk)}
@@ -270,19 +274,19 @@
   </div>
   <div class="actions">
     <button class="iconbtn" id="btnShare" title="Share this result or the workbench">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>
       <span class="lbl">Share</span></button>
     <button class="iconbtn" id="btnFeedback" title="Feedback and suggestions">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
       <span class="lbl">Feedback</span></button>
     <button class="iconbtn" id="btnHelp" title="Manual, glossary and how to cite">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>
       <span class="lbl">Docs</span></button>
     <button class="iconbtn hidden" id="btnAccount" title="Sign in with Google to keep your collection in your account">
       <span id="accountIcon"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.9 6.1C12.5 13.6 17.8 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17.1z"/><path fill="#FBBC05" d="M10.6 28.6c-.5-1.4-.7-2.9-.7-4.6s.3-3.2.7-4.6l-7.9-6.1C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.8 2.3-8.5 2.3-6.2 0-11.5-4.1-13.4-9.9l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/></svg></span>
       <span class="lbl" id="accountLabel">Sign in</span></button>
     <button class="iconbtn hidden" id="btnInstall" title="Install as an app (works offline)">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>
       <span class="lbl">Install</span></button>
     <button class="iconbtn" id="themeSwitch" aria-pressed="false" title="Switch to dark mode" aria-label="Switch colour theme"><span id="themeThumb"></span></button>
   </div>
@@ -578,12 +582,12 @@
   <div class="dlg-body">
     <form id="fbForm">
       <label>category</label>
-      <div class="cats" id="fbCats">
-        <button type="button" data-cat="bug">Bug</button>
+      <div class="cats" id="fbCats" role="group" aria-label="category">
+        <button type="button" data-cat="bug" aria-pressed="false">Bug</button>
         <button type="button" data-cat="feature" aria-pressed="true">Feature idea</button>
-        <button type="button" data-cat="data">Data / science</button>
-        <button type="button" data-cat="ux">Usability</button>
-        <button type="button" data-cat="other">Other</button>
+        <button type="button" data-cat="data" aria-pressed="false">Data / science</button>
+        <button type="button" data-cat="ux" aria-pressed="false">Usability</button>
+        <button type="button" data-cat="other" aria-pressed="false">Other</button>
       </div>
       <label style="margin-top:10px">rating</label>
       <div class="stars" id="fbStars" role="radiogroup" aria-label="rating"></div>

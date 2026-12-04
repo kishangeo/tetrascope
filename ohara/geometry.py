@@ -30,6 +30,9 @@ class ProjectionError(ValueError):
 
 def condition_number(cols):
     """1-norm condition number of the column-normalised matrix."""
+    norms = [float(np.linalg.norm(c)) for c in cols]
+    if not all(n > 0 for n in norms):          # zero or NaN column
+        return float("inf")
     M = np.column_stack([np.asarray(c, float) / np.linalg.norm(c) for c in cols])
     try:
         inv = np.linalg.inv(M)

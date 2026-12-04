@@ -21,6 +21,8 @@
   var MW_C = DEFS.ohara_multipliers.C, MW_M = DEFS.ohara_multipliers.M,
       MW_A = DEFS.ohara_multipliers.A, MW_S = DEFS.ohara_multipliers.S;
   var ALIASES = DEFS.aliases;
+  // own keys only: a column named e.g. "constructor" must not pick up Object.prototype
+  function alias(nk) { return Object.prototype.hasOwnProperty.call(ALIASES, nk) ? ALIASES[nk] : null; }
   var IGNORED = {};
   DEFS.ignored_components.forEach(function (c) { IGNORED[c.toLowerCase()] = c; });
   function normKey(key) { return String(key).trim().toLowerCase().replace(/\s+/g, ""); }
@@ -37,7 +39,7 @@
   var COND_FAIL = 1e10, COND_WARN = 1e3, REL_TOL = 1e-9;
   var NUMBER_RE = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
   // laboratory tokens for "not detected / below detection / trace", read as 0
-  var NOT_DETECTED_RE = /^(n\.?d\.?|b\.?d\.?l\.?|tr\.?|trace|nil|-|<\s*(\d+\.?\d*|\.\d+))$/i;
+  var NOT_DETECTED_RE = /^(n\.?d\.?|b\.?d\.?l\.?|tr\.?|trace|nil|-|<\s*(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?)$/i;
 
   var NORM_MW = {};
   Object.keys(DEFS.norm_recipes).forEach(function (k) {
@@ -96,7 +98,7 @@
     for (var c = 0; c < n; c++) {
       var p = c;
       for (var r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
-      if (M[p][c] === 0) return null;
+      if (!(Math.abs(M[p][c]) > 0)) return null;      // zero or NaN pivot: singular
       var t = M[c]; M[c] = M[p]; M[p] = t;
       var d = M[c][c];
       for (var k = 0; k < 2 * n; k++) M[c][k] /= d;
@@ -118,6 +120,7 @@
     return best;
   }
   function conditionNumber(cols) {
+    if (cols.some(function (c) { return !(norm2(c) > 0); })) return Infinity;   // zero or NaN column
     var M = toRows(cols.map(function (c) { var n = norm2(c); return c.map(function (v) { return v / n; }); }));
     var inv = inverse4(M);
     if (!inv) return Infinity;
@@ -195,7 +198,7 @@
   function unknownColumns(keys) {
     var bad = [];
     keys.forEach(function (key) {
-      var nk = normKey(key), k = ALIASES[nk] || String(key).trim();
+      var nk = normKey(key), k = alias(nk) || String(key).trim();
       if (MW.hasOwnProperty(k) || k === "FeO*" || k === "Fe2O3*" || IGNORED.hasOwnProperty(nk)) return;
       bad.push([key, suggest(key)]);
     });
@@ -212,7 +215,7 @@
       var val = raw[key];
       if (val === null || val === undefined || (typeof val === "string" && val.trim() === "")) return;
       var nk = normKey(key);
-      var k = ALIASES[nk] || String(key).trim();
+      var k = alias(nk) || String(key).trim();
       if (!ox.hasOwnProperty(k) && k !== "FeO*" && k !== "Fe2O3*") {
         if (IGNORED.hasOwnProperty(nk)) {
           notes.push(IGNORED[nk] + " is not used by this model and was excluded");

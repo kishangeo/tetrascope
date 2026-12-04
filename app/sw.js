@@ -2,7 +2,7 @@
  * GENERATED from tools/sw.template.js by tools/build_definitions.py - do not
  * edit app/sw.js by hand. The cache name embeds the package version and a hash
  * of every cached file, so any change to the app invalidates old caches. */
-const CACHE = 'ohara-workbench-0.9.3-b75d654924bb';
+const CACHE = 'ohara-workbench-0.9.4-39fce3b80b79';
 const SHELL = [
   "./",
   "./cloud.js",
@@ -32,9 +32,15 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  // one cache entry per file: share links differ only in the query string
+  const key = url.origin + url.pathname;
   e.respondWith(fetch(e.request).then(res => {
-    const copy = res.clone();
-    caches.open(CACHE).then(c => c.put(e.request, copy));
+    // keep only good responses: a 404 or 503 must not replace a cached file
+    if (res.ok && res.type === 'basic') {
+      const copy = res.clone();
+      caches.open(CACHE).then(c => c.put(key, copy)).catch(() => {});   // e.g. quota exceeded
+    }
     return res;
-  }).catch(() => caches.match(e.request, {ignoreSearch: true})));
+  }).catch(() => caches.match(key).then(hit => hit ||
+    (e.request.mode === 'navigate' ? caches.match('./index.html', {ignoreSearch: true}) : undefined))));
 });

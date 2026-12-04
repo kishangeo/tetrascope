@@ -314,6 +314,36 @@ async function projected(page) {
     assert(sent[1].auth === "Bearer tok" && sent[1].userId === "u123", "signed in: " + JSON.stringify(sent[1]));
   });
 
+  await test("small phone: header fits, figure options stay on screen, dialogs close popovers, keyboard tabs", async (page) => {
+    await page.setViewportSize({ width: 340, height: 700 });
+    await ready(page);
+    assert(await page.locator("#verBadge").isHidden(), "version badge shown on a 340 px screen");
+    assert(/What's new in v\d/.test(await page.textContent("#footNews")), "footer does not name the version");
+    const over = await page.evaluate(() => {
+      const r = (el) => el.getBoundingClientRect();
+      const h1 = r(document.querySelector(".brand h1")), first = r(document.querySelector(".actions > :not(.hidden)"));
+      return { overlap: h1.right > first.left, scroll: document.documentElement.scrollWidth - innerWidth };
+    });
+    assert(!over.overlap && over.scroll <= 0, "header overlaps or page scrolls sideways: " + JSON.stringify(over));
+    await page.click('[data-tab="t2d"]');
+    await page.click(".expopts summary");
+    const box = await page.locator(".expopts-panel").boundingBox();
+    assert(box.x >= 0 && box.x + box.width <= 340, "figure options off screen: " + JSON.stringify(box));
+    await page.evaluate(() => document.getElementById("btnShare").click());
+    assert(!(await page.evaluate(() => document.querySelector("details.expopts").open)), "figure options left open behind a dialog");
+    await page.keyboard.press("Escape");
+    // tabs: one tab stop per bar; arrow keys move and select
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.focus('[data-tab="t2d"]');
+    await page.keyboard.press("ArrowRight");
+    assert(await page.getAttribute('[data-tab="ttab"]', "aria-selected") === "true", "ArrowRight did not select the next tab");
+    assert(await page.evaluate(() => document.activeElement.dataset.tab) === "ttab", "focus did not follow");
+    const stops = await page.$$eval('.tabs [role="tab"]', (els) => els.map((e) => e.tabIndex));
+    assert(stops.filter((t) => t === 0).length === 1, "tab stops: " + stops);
+    await page.keyboard.press("Home");
+    assert(await page.getAttribute('[data-tab="t3d"]', "aria-selected") === "true", "Home did not select the first tab");
+  });
+
   await test("overlays: uncertainty cloud, fractionation arrows and fO2-derived iron ratio", async (page) => {
     await ready(page);
     await page.click("#mcOn");

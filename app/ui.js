@@ -434,6 +434,7 @@ function monteCarlo(spec) {
   var stats = {}, xy = pts.filter(function (p) { return p.res; }).map(function (p) { return p.res.xy; });
   if (state.res) Object.keys(state.res.components).forEach(function (k) {
     var v = pts.filter(function (p) { return p.res; }).map(function (p) { return p.res.components[k]; });
+    if (!v.length) return;                     // no draw reached the plane
     var mean = v.reduce(function (a, b) { return a + b; }, 0) / v.length;
     var sd = Math.sqrt(v.reduce(function (a, b) { return a + (b - mean) * (b - mean); }, 0) / Math.max(1, v.length - 1));
     stats[k] = { mean: mean, sd: sd };
@@ -1474,6 +1475,7 @@ var QR_SRI = "sha512-CNgIRecGo7nphbeZ04Sc13ka07paqdeTu0WR1IM4kNcpmBAUSHSQX0FslNh
 // --------------------------------------------------------------- dialogs
 function openDialog(id) {
   var d = $(id);
+  document.querySelectorAll("details.expopts[open]").forEach(function (x) { x.open = false; });
   if (typeof d.showModal === "function") d.showModal(); else d.setAttribute("open", "");
 }
 document.querySelectorAll("dialog").forEach(function (d) {
@@ -1493,12 +1495,13 @@ document.querySelectorAll("[data-doc]").forEach(function (b) { b.addEventListene
 var TODAY = new Date().toISOString().slice(0, 10);
 // keep TOOL_VERSION equal to pyproject.toml (tools/build_definitions.py checks it);
 // TOOL_DOI is the Zenodo concept DOI, which resolves to the latest version
-var TOOL_VERSION = "0.9.3", TOOL_DOI = "10.5281/zenodo.24820778";
+var TOOL_VERSION = "0.9.4", TOOL_DOI = "10.5281/zenodo.24820778";
 var TOOL_CITE = "Tiwari, K. (2026). TetraScope: O'Hara projection workbench (version " + TOOL_VERSION + ") [Software]. Zenodo. https://doi.org/" + TOOL_DOI;
 /* Version badge and What's new (release notes bundled by tools/build_definitions.py) */
 (function () {
   var b = $("verBadge"), seen = null;
   b.textContent = "v" + TOOL_VERSION;
+  $("footNews").textContent = "What's new in v" + TOOL_VERSION;
   try { seen = localStorage.getItem("tetrascope.seenVersion"); } catch (e) { seen = null; }
   if (seen !== TOOL_VERSION) b.classList.add("fresh");
   function open() {
@@ -1513,6 +1516,24 @@ var TOOL_CITE = "Tiwari, K. (2026). TetraScope: O'Hara projection workbench (ver
   $("footNews").addEventListener("click", open);
 })();
 $("citeTool").textContent = TOOL_CITE;
+/* Keyboard for every tab bar (WAI-ARIA tabs): only the selected tab is in the
+   Tab order; arrow keys, Home and End move between tabs and select them. */
+document.querySelectorAll('[role="tablist"]').forEach(function (list) {
+  var tabs = [].slice.call(list.querySelectorAll('[role="tab"]'));
+  function roving() { tabs.forEach(function (t) { t.tabIndex = t.getAttribute("aria-selected") === "true" ? 0 : -1; }); }
+  roving();
+  new MutationObserver(roving).observe(list, { subtree: true, attributes: true, attributeFilter: ["aria-selected"] });
+  list.addEventListener("keydown", function (e) {
+    var i = tabs.indexOf(document.activeElement), n = tabs.length, j;
+    if (i < 0) return;
+    if (e.key === "ArrowRight" || e.key === "ArrowDown") j = (i + 1) % n;
+    else if (e.key === "ArrowLeft" || e.key === "ArrowUp") j = (i - 1 + n) % n;
+    else if (e.key === "Home") j = 0;
+    else if (e.key === "End") j = n - 1;
+    else return;
+    e.preventDefault(); tabs[j].focus(); tabs[j].click();
+  });
+});
 $("copyCite").addEventListener("click", function () {
   copyText("O'Hara, M. J. (1968). The bearing of phase equilibria studies in synthetic and natural systems on the origin and evolution of basic and ultrabasic rocks. Earth-Science Reviews, 4, 69-133.\n"
     + "Yoder, H. S. & Tilley, C. E. (1962). Origin of basalt magmas: an experimental study of natural and synthetic rock systems. Journal of Petrology, 3, 342-532.\n" + TOOL_CITE);
@@ -1768,9 +1789,10 @@ function syncCollection(quiet) {
     if (r.removed.length) store(KEY_TOMB, tombstones().filter(function (id) { return r.removed.indexOf(id) < 0; }));
     renderCollection();
     var msg = "Collection synced: " + r.merged.length + " composition(s)"
-      + (r.uploaded ? ", " + r.uploaded + " uploaded" : "") + (r.downloaded ? ", " + r.downloaded + " added from your account" : "") + ".";
+      + (r.uploaded ? ", " + r.uploaded + " uploaded" : "") + (r.downloaded ? ", " + r.downloaded + " added from your account" : "") + "."
+      + (r.failed ? " " + r.failed + " change(s) could not be sent and will be retried at the next sync." : "");
     $("accStatus").textContent = msg;
-    if (!quiet || r.uploaded || r.downloaded) toast(msg);
+    if (!quiet || r.uploaded || r.downloaded || r.failed) toast(msg);
   }).catch(function (e) {
     $("accStatus").innerHTML = '<span class="bad">' + esc(e.message) + '</span>';
     toast("Could not sync: " + e.message);

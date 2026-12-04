@@ -14,9 +14,15 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  // one cache entry per file: share links differ only in the query string
+  const key = url.origin + url.pathname;
   e.respondWith(fetch(e.request).then(res => {
-    const copy = res.clone();
-    caches.open(CACHE).then(c => c.put(e.request, copy));
+    // keep only good responses: a 404 or 503 must not replace a cached file
+    if (res.ok && res.type === 'basic') {
+      const copy = res.clone();
+      caches.open(CACHE).then(c => c.put(key, copy)).catch(() => {});   // e.g. quota exceeded
+    }
     return res;
-  }).catch(() => caches.match(e.request, {ignoreSearch: true})));
+  }).catch(() => caches.match(key).then(hit => hit ||
+    (e.request.mode === 'navigate' ? caches.match('./index.html', {ignoreSearch: true}) : undefined))));
 });
