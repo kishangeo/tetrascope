@@ -41,9 +41,11 @@ service cloud.firestore {
     }
 
     function isValidSavedSample(data, userId, sampleId) {
-      return data.keys().hasOnly(['id', 'userId', 'name', 'sampleType', 'oxides', 'identifiedName',
-                                  'confidence', 'tasField', 'alkaliAffinity', 'notes', 'tags',
-                                  'databaseRefs', 'createdAt', 'tetrascope']) &&
+      // fields written by RockMin ID (types/geochem.ts SavedSample) and by TetraScope (tetrascope map)
+      return data.keys().hasOnly(['id', 'userId', 'name', 'sampleType', 'type', 'oxides', 'elements',
+                                  'identifiedName', 'identifiedAs', 'confidence', 'tasField',
+                                  'alkaliAffinity', 'notes', 'tags', 'databaseRefs', 'isSynced',
+                                  'syncedToCloud', 'createdAt', 'savedAt', 'updatedAt', 'tetrascope']) &&
              data.id is string && data.id == sampleId &&
              data.userId is string && data.userId == userId &&
              data.name is string && data.name.size() > 0 && data.name.size() <= 120 &&
@@ -51,7 +53,14 @@ service cloud.firestore {
              // rules cannot iterate map values; the clients store numbers only
              data.oxides is map && data.oxides.size() <= 30 &&
              (!('tetrascope' in data) || (data.tetrascope is map && data.tetrascope.size() <= 8)) &&
+             (!('type' in data) || data.type in ['rock', 'mineral', 'custom']) &&
+             (!('elements' in data) || (data.elements is map && data.elements.size() <= 80)) &&
              (!('identifiedName' in data) || (data.identifiedName is string && data.identifiedName.size() <= 120)) &&
+             (!('identifiedAs' in data) || (data.identifiedAs is string && data.identifiedAs.size() <= 120)) &&
+             (!('isSynced' in data) || data.isSynced is bool) &&
+             (!('syncedToCloud' in data) || data.syncedToCloud is bool) &&
+             (!('savedAt' in data) || (data.savedAt is string && data.savedAt.size() <= 40)) &&
+             (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 40)) &&
              (!('confidence' in data) || (data.confidence is number)) &&
              (!('tasField' in data) || (data.tasField is string && data.tasField.size() <= 120)) &&
              (!('alkaliAffinity' in data) || (data.alkaliAffinity is string && data.alkaliAffinity.size() <= 80)) &&

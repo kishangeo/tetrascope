@@ -66,6 +66,13 @@ check(C.toSavedSample(items[2], uid).name === 'sample', 'empty label gets a name
 // a RockMin-created sample (no tetrascope block) is read sensibly
 const rm = C.fromSavedSample({id: 'sample_1', userId: uid, name: 'Basalt from RockMin', sampleType: 'rock', oxides: {SiO2: 49.5}, createdAt: '2026-01-01', tags: []});
 check(rm.oxides.SiO2 === '49.5' && rm.source === 'rockmin' && rm.feRatio === 0.15, 'RockMin sample imported');
+// a document exactly as RockMin ID's collectionService writes it must pass the shared rules
+const rmFull = {id: 'sample_2', userId: uid, name: 'Olivine', sampleType: 'mineral', type: 'mineral',
+  oxides: {SiO2: 40.8, MgO: 49.2}, elements: {Ni: 2900}, identifiedName: 'Forsterite', identifiedAs: 'Forsterite',
+  confidence: 0.92, tasField: '', alkaliAffinity: '', notes: '', tags: ['mantle'], databaseRefs: {mindatId: '1584'},
+  isSynced: true, syncedToCloud: true, createdAt: '2026-01-01T00:00:00.000Z', savedAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z'};
+check(C.isValidSavedSample(rmFull, uid), 'RockMin ID saved-sample document passes the shared rules');
 
 // 4. merge
 const local = [{id: 'a', savedAt: '3'}, {id: 'b', savedAt: '2'}];

@@ -117,8 +117,9 @@
              savedAt: doc.createdAt, source: (doc.tags || []).indexOf("tetrascope") >= 0 ? "tetrascope" : "rockmin" };
   }
   /* The constraints of RockMin's isValidSavedSample, for tests. */
-  var SAMPLE_KEYS = ["id", "userId", "name", "sampleType", "oxides", "identifiedName", "confidence", "tasField",
-                     "alkaliAffinity", "notes", "tags", "databaseRefs", "createdAt", "tetrascope"];
+  var SAMPLE_KEYS = ["id", "userId", "name", "sampleType", "type", "oxides", "elements", "identifiedName",
+                     "identifiedAs", "confidence", "tasField", "alkaliAffinity", "notes", "tags", "databaseRefs",
+                     "isSynced", "syncedToCloud", "createdAt", "savedAt", "updatedAt", "tetrascope"];
   function isValidSavedSample(d, uid) {
     return Object.keys(d).every(function (k) { return SAMPLE_KEYS.indexOf(k) >= 0; }) &&
       typeof d.id === "string" && d.id.length <= 128 && ID_RE.test(d.id) &&
