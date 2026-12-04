@@ -74,6 +74,9 @@
   @media (max-width:760px){ .iconbtn .lbl{display:none} .brand p{display:none} }
   /* small phones: the header badge would run into the buttons; the footer link names the version */
   @media (max-width:440px){ .verbadge{display:none} }
+  /* very small phones (or wide fallback fonts): drop the logo; the title clips rather than run under the buttons */
+  @media (max-width:380px){ .brand img{display:none} }
+  .brand h1{min-width:0;overflow:hidden;text-overflow:ellipsis}
 
   /* ------------------------------------------------------------ layout */
   main.wrap{display:grid;grid-template-columns:340px minmax(0,1fr) 360px;background:var(--panel)}
