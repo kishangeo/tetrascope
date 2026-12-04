@@ -279,6 +279,38 @@ async function projected(page) {
     errors.length = 0;          // the dummy project cannot complete a real Google sign-in
   });
 
+  await test("feedback carries the ID token when signed in (rules bind userId to auth)", async (page, context) => {
+    await context.route("**/config.js", (route) => route.fulfill({
+      contentType: "text/javascript",
+      body: 'window.OHARA_CONFIG = {appUrl: null, firebase: {apiKey: "AIzaTestTestTestTestTestTestTestTestTe", ' +
+            'authDomain: "tetrascope-test.firebaseapp.com", projectId: "tetrascope-test", appId: "1:1:web:1"}};'}));
+    const sent = [];
+    await context.route(/\/documents\/feedback\?/, (route) => {
+      const r = route.request();
+      // the Authorization header makes the browser send a CORS preflight first
+      const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, content-type",
+                     "access-control-allow-methods": "POST" };
+      if (r.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+      sent.push({ auth: r.headers()["authorization"] || null, userId: JSON.parse(r.postData()).fields.userId.stringValue });
+      route.fulfill({ status: 200, headers: cors, contentType: "application/json", body: "{}" });
+    });
+    await ready(page);
+    const send = async (msg) => {
+      await page.click("#btnFeedback");
+      await page.fill("#fbMsg", msg);
+      await page.click("#fbSubmit");
+      await page.waitForFunction(() => /Thank you/.test(document.getElementById("fbStatus").textContent));
+      assert(/has been sent/.test(await page.textContent("#fbStatus")), "status: " + await page.textContent("#fbStatus"));
+      await page.click("#dlgFeedback [data-close]");
+    };
+    await send("signed out");
+    await page.evaluate(() => { window.OharaCloud.currentUser = () => ({ uid: "u123", email: "u@example.org", raw: { getIdToken: () => Promise.resolve("tok") } }); });
+    await send("signed in");
+    assert(sent.length === 2, "feedback requests: " + sent.length);
+    assert(sent[0].auth === null && sent[0].userId === "anonymous", "signed out: " + JSON.stringify(sent[0]));
+    assert(sent[1].auth === "Bearer tok" && sent[1].userId === "u123", "signed in: " + JSON.stringify(sent[1]));
+  });
+
   await test("overlays: uncertainty cloud, fractionation arrows and fO2-derived iron ratio", async (page) => {
     await ready(page);
     await page.click("#mcOn");

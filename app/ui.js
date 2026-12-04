@@ -1493,7 +1493,7 @@ document.querySelectorAll("[data-doc]").forEach(function (b) { b.addEventListene
 var TODAY = new Date().toISOString().slice(0, 10);
 // keep TOOL_VERSION equal to pyproject.toml (tools/build_definitions.py checks it);
 // TOOL_DOI is the Zenodo concept DOI, which resolves to the latest version
-var TOOL_VERSION = "0.9.1", TOOL_DOI = "10.5281/zenodo.24820778";
+var TOOL_VERSION = "0.9.2", TOOL_DOI = "10.5281/zenodo.24820778";
 var TOOL_CITE = "Tiwari, K. (2026). TetraScope: O'Hara projection workbench (version " + TOOL_VERSION + ") [Software]. Zenodo. https://doi.org/" + TOOL_DOI;
 /* Version badge and What's new (release notes bundled by tools/build_definitions.py) */
 (function () {
@@ -1556,7 +1556,7 @@ $("fbCats").addEventListener("click", function (e) {
 $("fbMsg").addEventListener("input", function () { $("fbCount").textContent = this.value.length + " / 3000"; });
 function openFeedback() {
   paintStars(); renderFbHistory(); $("fbStatus").textContent = "";
-  if (cloudUser() && !$("fbEmail").value) $("fbEmail").value = cloudUser().email;
+  if (cloudUser() && !$("fbEmail").value) $("fbEmail").value = cloudUser().email || "";
   openDialog("dlgFeedback");
 }
 function fbHistory() { return store(KEY_FB) || []; }
@@ -1592,9 +1592,16 @@ function sendToCloud(rec) {
   var url = "https://firestore.googleapis.com/v1/projects/" + encodeURIComponent(fb.projectId) + "/databases/"
     + encodeURIComponent(fb.databaseId || "(default)") + "/documents/feedback?documentId=" + encodeURIComponent(rec.id)
     + "&key=" + encodeURIComponent(fb.apiKey);
-  return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({ fields: firestoreFields(rec) }) })
-    .then(function (r) { return r.ok; }).catch(function () { return false; });
+  // signed in: the rules accept rec.userId == uid only with the caller's ID token attached
+  var u = cloudUser();
+  return (u ? u.raw.getIdToken() : Promise.resolve(null)).then(function (token) {
+    var headers = { "Content-Type": "application/json" };
+    if (token) headers.Authorization = "Bearer " + token;
+    return fetch(url, { method: "POST", headers: headers, body: JSON.stringify({ fields: firestoreFields(rec) }) });
+  }).then(function (r) {
+    if (!r.ok) r.text().then(function (t) { console.warn("feedback not sent (" + r.status + "): " + t.slice(0, 200)); });
+    return r.ok;
+  }).catch(function (e) { console.warn("feedback not sent:", e); return false; });
 }
 $("fbForm").addEventListener("submit", function (e) {
   e.preventDefault();
@@ -1615,7 +1622,7 @@ $("fbForm").addEventListener("submit", function (e) {
     $("fbStatus").innerHTML = synced
       ? '<span class="ok">Thank you! Your feedback has been sent.</span>'
       : '<span class="ok">Thank you! Your feedback is saved in this browser.</span>'
-        + (CONFIG.firebase ? ' <span class="warn">It could not be sent right now (offline?).</span>'
+        + (CONFIG.firebase ? ' <span class="warn">It could not be sent right now (see the browser console).</span>'
                            : ' <span class="muted">This copy has no cloud inbox configured; use "Download my feedback" to pass it on.</span>');
     $("fbMsg").value = ""; $("fbCount").textContent = "0 / 3000";
     renderFbHistory();
