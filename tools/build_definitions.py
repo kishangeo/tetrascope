@@ -98,6 +98,79 @@ def cmas_liquids():
             "sources": LIQ_SOURCES, "series": series}
 
 
+def ohara_curves(figure_check):
+    """Boundary curves of O'Hara (1968) Figs 4A and 9, converted from pixels
+    with the affine map fitted to the printed ticks of the same figure."""
+    from ohara.spaces import PROJECTION_BY_ID
+    ticks = figure_check.load()
+    curves, cal = [], {}
+    for r in _read("data/ohara_1968_curves.csv"):
+        fig = r["figure"]
+        if fig not in cal:
+            rows = ticks[fig]
+            spec = PROJECTION_BY_ID[rows[0]["projection"]]
+            inverse = figure_check.calibrate(
+                [t for t in rows if t["kind"] == "tick"], spec["basis"])[0]
+            cal[fig] = (spec, inverse)
+        spec, inverse = cal[fig]
+        c = inverse(float(r["x_px"]), float(r["y_px"]))
+        if not curves or curves[-1]["id"] != fig + ":" + r["curve"]:
+            curves.append({"id": fig + ":" + r["curve"], "figure": fig,
+                           "projection": spec["id"], "name": r["name"],
+                           "kind": r["kind"], "vertices": []})
+        curves[-1]["vertices"].append(
+            [round(float(c[k]), 3) for k in spec["basis"]])
+    return {"title": "Phase boundaries digitised from O'Hara (1968) Figs 4A and 9",
+            "citation": "O'Hara, M. J. (1968). Earth-Science Reviews 4, 69-133. "
+                        "https://doi.org/10.1016/0012-8252(68)90147-5",
+            "curves": curves}
+
+
+def _md_inline(t):
+    import html
+
+    def link(m):
+        url, tail = m.group(0), ""
+        while url[-1] in ".":
+            url, tail = url[:-1], url[-1] + tail
+        return '<a href="%s" target="_blank" rel="noopener">%s</a>%s' % (url, url, tail)
+    t = html.escape(t, quote=False)
+    t = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", t)
+    t = re.sub(r"`(.+?)`", r"<code>\1</code>", t)
+    # URLs may contain balanced parentheses (Elsevier DOIs)
+    return re.sub(r"https://(?:[^\s()<,;]|\([^\s()]*\))+", link, t)
+
+
+def release_notes(n=4):
+    """The latest n release-notes/*.md as small HTML fragments for the
+    workbench's What's new dialog (headings, lists, bold, code, links)."""
+    folder = os.path.join(ROOT, "release-notes")
+    key = lambda f: tuple(int(x) for x in f[1:-3].split("."))
+    files = sorted((f for f in os.listdir(folder)
+                    if re.fullmatch(r"v\d+\.\d+\.\d+\.md", f)), key=key)
+    out = []
+    for f in reversed(files[-n:]):
+        lines = open(os.path.join(folder, f), encoding="utf-8").read().splitlines()
+        body, in_list = [], False
+        for ln in lines[1:]:                      # line 1 is the title
+            item = re.match(r"\s*- (.*)", ln)
+            if in_list and not item and not ln.startswith("  "):
+                body.append("</ul>"); in_list = False
+            if item:
+                if not in_list:
+                    body.append("<ul>"); in_list = True
+                body.append("<li>" + _md_inline(item.group(1)) + "</li>")
+            elif ln.startswith("### "):
+                body.append("<h5>" + _md_inline(ln[4:]) + "</h5>")
+            elif ln.strip():
+                body.append(("<p>" if not in_list else "<p class=\"cont\">")
+                            + _md_inline(ln.strip()) + "</p>")
+        if in_list:
+            body.append("</ul>")
+        out.append({"version": f[1:-3], "html": "".join(body)})
+    return out
+
+
 def render_datasets():
     yt = []
     for r in _read("data/yoder_tilley_1962_table2.csv"):
@@ -131,6 +204,8 @@ def render_datasets():
         "point_tolerance": 0.6, "mean_tolerance": 0.35}
     data = {
         "cmas_liquids": cmas_liquids(),
+        "ohara_1968_curves": ohara_curves(figure_check),
+        "release_notes": release_notes(),
         "ohara_1968_figures": figures,
         "yoder_tilley_1962": {
             "title": "Yoder & Tilley (1962) Table 2 - basalts investigated (*) "

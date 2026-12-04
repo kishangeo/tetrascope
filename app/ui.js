@@ -268,6 +268,7 @@ function runProjection() {
   state.mc = monteCarlo(spec);
   state.fx = fractionationVectors(spec);
   state.liq = liquidOverlay(spec);
+  state.curves = curveOverlay(spec);
   renderAll();
 }
 
@@ -329,7 +330,7 @@ var LIQ = (DATA.cmas_liquids ? DATA.cmas_liquids.series : []).map(function (s) {
 function activeLiquids() {
   var on = [];
   Array.prototype.forEach.call($("liqChips").querySelectorAll("button"), function (b) {
-    if (b.getAttribute("aria-pressed") === "true") on = on.concat(LIQ_GROUPS[b.dataset.liq]);
+    if (b.getAttribute("aria-pressed") === "true") on = on.concat(LIQ_GROUPS[b.dataset.liq] || []);
   });
   return LIQ.filter(function (s) { return on.indexOf(s.id) >= 0; });
 }
@@ -340,6 +341,18 @@ function liquidOverlay(spec) {
       return { q: q, res: r };
     }) };
   });
+}
+/* O'Hara (1968) boundary curves: stored as projected coordinates, so they are
+   drawn only in a diagram with the same projection points and basis */
+var CURVE_STYLE = { boundary: "", limit: "", tie: "2 3", natural: "7 4" };
+function curveOverlay(spec) {
+  var b = document.querySelector('#liqChips [data-liq="ohara1968"]');
+  if (!b || b.getAttribute("aria-pressed") !== "true" || !DATA.ohara_1968_curves) return null;
+  var same = function (id) {
+    var d = O.PROJECTIONS.filter(function (q) { return q.id === id; })[0];
+    return d && d.space === spec.space && d.points.join() === spec.points.join() && d.basis.join() === spec.basis.join();
+  };
+  return { match: DATA.ohara_1968_curves.curves.filter(function (c) { return same(c.projection); }) };
 }
 function liqLegend() {
   return (state.liq || []).map(function (L) {
@@ -640,6 +653,13 @@ function draw2D() {
     if (showDataLabels) items.push({ x: p[0], y: p[1], text: shortLabel(d.label), size: 10, r: 4.5, priority: 2, fill: col });
     else reserved.push({ x0: p[0] - 5.5, y0: p[1] - 5.5, x1: p[0] + 5.5, y1: p[1] + 5.5 });
   });
+  if (state.curves) state.curves.match.forEach(function (c) {
+    var pts = c.vertices.map(function (v) { var xy = O.ternaryXY(v); return P(xy[0], xy[1]); });
+    s.push('<polyline points="' + pts.map(function (p) { return p[0].toFixed(1) + "," + p[1].toFixed(1); }).join(" ")
+      + '" fill="none" stroke="' + ink + '" stroke-width="' + (c.kind === "limit" ? 2.2 : 1.3) + '" stroke-opacity="0.75"'
+      + (CURVE_STYLE[c.kind] ? ' stroke-dasharray="' + CURVE_STYLE[c.kind] + '"' : "") + ' stroke-linejoin="round"><title>'
+      + esc(c.name + " (O'Hara 1968, Fig. " + c.figure + ")") + '</title></polyline>');
+  });
   (state.liq || []).forEach(function (L) {
     var col = LIQ_COLORS[L.s.id], pts = L.pts.filter(function (t) { return t.res; }).map(function (t) {
       return { t: t, p: binary ? P(t.res.xy[0], 0) : P(t.res.xy[0], t.res.xy[1]) };
@@ -728,6 +748,9 @@ function draw2D() {
   }
   if (state.liq && state.liq.length) cap += " Diamonds: experimental liquids in CMAS, projected like any composition (hover for assemblage, P, T and source)."
     + " Lines join successive compositions in each series; between invariant points the real boundary curves need not be straight.";
+  if (state.curves) cap += state.curves.match.length
+    ? " Grey lines: phase boundaries digitised from O'Hara (1968) Figs 4A (1 atm, 10 kb) and 9 (30 kb); solid = field boundary, thick = solid-solution limit, dotted = tie triangle, dashed = probable boundary in natural compositions. Hover a line for its name."
+    : " O'Hara (1968) boundaries are drawn only in the projection from olivine into CS–MS–A.";
   var hidden = items.filter(function (i) { return !i.placed; }).length;
   if (hidden) cap += " " + hidden + " label(s) omitted to avoid overlaps; hover the points.";
   if (offDiagram.length) cap += " Outside the visible diagram: " + offDiagram.slice(0, 6).join(", ")
@@ -1380,8 +1403,25 @@ document.querySelectorAll("[data-doc]").forEach(function (b) { b.addEventListene
 var TODAY = new Date().toISOString().slice(0, 10);
 // keep TOOL_VERSION equal to pyproject.toml (tools/build_definitions.py checks it);
 // TOOL_DOI is the Zenodo concept DOI, which resolves to the latest version
-var TOOL_VERSION = "0.5.0", TOOL_DOI = "10.5281/zenodo.24820778";
+var TOOL_VERSION = "0.6.0", TOOL_DOI = "10.5281/zenodo.24820778";
 var TOOL_CITE = "Tiwari, K. (2026). TetraScope: O'Hara projection workbench (version " + TOOL_VERSION + ") [Software]. Zenodo. https://doi.org/" + TOOL_DOI;
+/* Version badge and What's new (release notes bundled by tools/build_definitions.py) */
+(function () {
+  var b = $("verBadge"), seen = null;
+  b.textContent = "v" + TOOL_VERSION;
+  try { seen = localStorage.getItem("tetrascope.seenVersion"); } catch (e) { seen = null; }
+  if (seen !== TOOL_VERSION) b.classList.add("fresh");
+  function open() {
+    $("newsBody").innerHTML = (DATA.release_notes || []).map(function (r) {
+      return "<h4>Version " + esc(r.version) + (r.version === TOOL_VERSION ? " (this version)" : "") + "</h4>" + r.html;
+    }).join("") + '<p class="muted" style="margin-top:12px">Full history: <a href="https://github.com/kishangeo/tetrascope/releases" target="_blank" rel="noopener">GitHub releases</a></p>';
+    b.classList.remove("fresh");
+    try { localStorage.setItem("tetrascope.seenVersion", TOOL_VERSION); } catch (e) { /* private mode */ }
+    openDialog("dlgNews");
+  }
+  b.addEventListener("click", open);
+  $("footNews").addEventListener("click", open);
+})();
 $("citeTool").textContent = TOOL_CITE;
 $("copyCite").addEventListener("click", function () {
   copyText("O'Hara, M. J. (1968). The bearing of phase equilibria studies in synthetic and natural systems on the origin and evolution of basic and ultrabasic rocks. Earth-Science Reviews, 4, 69-133.\n"

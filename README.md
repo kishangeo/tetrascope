@@ -181,6 +181,12 @@ Three panes: input on the left, diagrams in the middle, an inspector on the righ
   Wo45En45Fs10, orthopyroxene En85, plagioclase An70 or magnetite. A mineral
   on the projection line (olivine, when projecting from olivine) does not move
   the point, and the caption says so.
+* **O'Hara (1968) phase boundaries**: the 1 atm and 10 kb boundaries of his
+  Fig. 4A and the 30 kb solid-solution limits and three-phase triangles of his
+  Fig. 9, digitised from 300 dpi renders and converted with each figure's own
+  tick calibration (`data/ohara_1968_curves.csv`, with provenance). They are
+  positions in the diagram, not compositions, so they are drawn only in the
+  projection from olivine into CS-MS-A.
 * **Experimental liquids in CMAS**: liquid compositions transcribed from the
   tables of Presnall et al. (1978, 1979), Milholland & Presnall (1998) and Liu
   & Presnall (2000) (`data/cmas_liquids.csv`, with provenance), reduced and

@@ -1,0 +1,43 @@
+figure,curve,name,kind,seq,x_px,y_px,uncertainty_px,note
+4A,atm_cpx_plag,1 atm: cpx / plag,boundary,1,527.5,489,3,end at the label 1atm
+4A,atm_cpx_plag,1 atm: cpx / plag,boundary,2,675,550,3,crosses the 10 kb cpx/opx curve
+4A,atm_cpx_plag,1 atm: cpx / plag,boundary,3,760,582.5,3,thick segment past OT'
+4A,atm_cpx_plag,1 atm: cpx / plag,boundary,4,846,602,3,1 atm invariant point B
+4A,atm_plag_opx,1 atm: plag / opx,boundary,1,846,602,3,1 atm invariant point B
+4A,atm_plag_opx,1 atm: plag / opx,boundary,2,900,552.5,3,end at the label plag/1atm
+4A,atm_cpx_opx,1 atm: cpx / opx,boundary,1,846,602,3,1 atm invariant point B
+4A,atm_cpx_opx,1 atm: cpx / opx,boundary,2,852.5,630,3,
+4A,atm_cpx_opx,1 atm: cpx / opx,boundary,3,856,670,3,end at the label 1atm
+4A,kb10_cpx_plag,10 kb: cpx / plag,boundary,1,537.5,365,3,end at the label 10kb
+4A,kb10_cpx_plag,10 kb: cpx / plag,boundary,2,595,407.5,3,junction with the plag/sp branch
+4A,kb10_cpx_plag,10 kb: cpx / plag,boundary,3,635,442.5,3,
+4A,kb10_cpx_plag,10 kb: cpx / plag,boundary,4,656,472.5,3,10 kb invariant point B
+4A,kb10_plag_sp,10 kb: plag / sp,boundary,1,597.5,407.5,3,junction on the cpx/plag curve
+4A,kb10_plag_sp,10 kb: plag / sp,boundary,2,615,375,3,
+4A,kb10_plag_sp,10 kb: plag / sp,boundary,3,642.5,332.5,3,end of the drawn line
+4A,kb10_sp_opx,10 kb: sp / opx,boundary,1,656,472.5,3,10 kb invariant point B
+4A,kb10_sp_opx,10 kb: sp / opx,boundary,2,740,462.5,3,
+4A,kb10_sp_opx,10 kb: sp / opx,boundary,3,835,459,3,end at the label 10kb
+4A,kb10_cpx_opx,10 kb: cpx / opx,boundary,1,656,472.5,3,10 kb invariant point B
+4A,kb10_cpx_opx,10 kb: cpx / opx,boundary,2,667.5,510,3,
+4A,kb10_cpx_opx,10 kb: cpx / opx,boundary,3,680,560,3,
+4A,kb10_cpx_opx,10 kb: cpx / opx,boundary,4,700,620,3,end at the label 10kb
+9,ABC,30 kb: limit of cpx solid solution (ABC),limit,1,535,742,3,A
+9,ABC,30 kb: limit of cpx solid solution (ABC),limit,2,763,788,3,B
+9,ABC,30 kb: limit of cpx solid solution (ABC),limit,3,1020,885,3,
+9,ABC,30 kb: limit of cpx solid solution (ABC),limit,4,1265,998,3,C on the CS-MS edge
+9,DEF,30 kb: limit of opx solid solution (DEF),limit,1,1438,998,3,D on the CS-MS edge
+9,DEF,30 kb: limit of opx solid solution (DEF),limit,2,1390,890,3,
+9,DEF,30 kb: limit of opx solid solution (DEF),limit,3,1358,805,3,E
+9,DEF,30 kb: limit of opx solid solution (DEF),limit,4,1352,730,3,
+9,DEF,30 kb: limit of opx solid solution (DEF),limit,5,1375,658,3,F on the MS-A edge
+9,GHE,30 kb: garnet-opx-liquid triangle (GHE),tie,1,1035,467,3,G garnet
+9,GHE,30 kb: garnet-opx-liquid triangle (GHE),tie,2,876,640,3,H first liquid
+9,GHE,30 kb: garnet-opx-liquid triangle (GHE),tie,3,1358,805,3,E orthopyroxene
+9,GHE,30 kb: garnet-opx-liquid triangle (GHE),tie,4,1035,467,3,G
+9,BHE,30 kb: opx-cpx-liquid triangle (BHE),tie,1,763,788,3,B clinopyroxene
+9,BHE,30 kb: opx-cpx-liquid triangle (BHE),tie,2,876,640,3,H first liquid
+9,BHE,30 kb: opx-cpx-liquid triangle (BHE),tie,3,1358,805,3,E orthopyroxene
+9,BHE,30 kb: opx-cpx-liquid triangle (BHE),tie,4,763,788,3,B
+9,EH_nat,30 kb: probable E'H' in natural compositions,natural,1,782,668,3,H'
+9,EH_nat,30 kb: probable E'H' in natural compositions,natural,2,1390,917,3,E'

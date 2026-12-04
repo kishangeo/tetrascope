@@ -1,0 +1,35 @@
+{
+ "dataset": "data/ohara_1968_curves.csv",
+ "source": {
+  "citation": "O'Hara, M. J. (1968). The bearing of phase equilibria studies in synthetic and natural systems on the origin and evolution of basic and ultrabasic rocks. Earth-Science Reviews 4, 69-133.",
+  "doi": "10.1016/0012-8252(68)90147-5",
+  "figures": {
+   "4A": "printed p. 86 (PDF page index 17), upper panel: 1 atm and 10 kb boundaries in the projection from olivine into CS-MS-A",
+   "9": "printed p. 108 (PDF page index 39): 30 kb solid-solution limits ABC and DEF, triangles GHE and BHE, probable natural boundary E'H'"
+  }
+ },
+ "digitisation": {
+  "date": "2026-12-04",
+  "by": "K. Tiwari (AI-assisted transcription)",
+  "raster": "each page rendered at 300 dpi with PyMuPDF, the same raster as data/ohara_1968_digitised.csv; origin top-left",
+  "vertices": "curves read as polylines at 2x zoom: end points, junctions, invariant points and enough intermediate vertices to follow the curvature; shared vertices (invariant points B, E, H) are given identical pixel positions in every curve that meets there",
+  "uncertainty": "3 px per vertex (about 0.1 wt %), dominated by line width and curvature between vertices",
+  "calibration": "converted to O'Hara's coordinates (wt% CS, MS, A) by the least-squares affine map fitted only to the printed ticks of the same figure (tools/figure_check.calibrate); done in tools/build_definitions.py"
+ },
+ "kinds": {
+  "boundary": "field boundary (Fig. 4A)",
+  "limit": "limit of solid solution, hatched in the original (Fig. 9)",
+  "tie": "sides of a three-phase triangle (Fig. 9)",
+  "natural": "heavy dashed line E'H', probable position in natural compositions (Fig. 9)"
+ },
+ "reading_decisions": {
+  "Fig 4A, 1 atm cpx/plag": "taken to run from the 1atm label through the thick segment past OT' to the 1 atm invariant point B beside 1955/77",
+  "Fig 4A, 10 kb plag/sp": "the short branch rising from the 10 kb cpx/plag curve towards the label plag",
+  "Fig 9, line J-H": "not digitised; J is not explained in the caption",
+  "Fig 9, garnet join": "the horizontal line marked GARNETS is drawn at constant A in the original; not digitised"
+ },
+ "not_digitised": {
+  "Fig 4B, 4C": "pressure-labelled curves in panel B are partly schematic (dashed, labels in brackets)",
+  "Thermal divide plag-di-olivine": "a construction line, not a phase boundary"
+ }
+}

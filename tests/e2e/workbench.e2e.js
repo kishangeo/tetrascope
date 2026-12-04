@@ -280,6 +280,24 @@ async function projected(page) {
     assert(Number(await page.inputValue("#feratio")) > 0.05, "Fe ratio not applied");
   });
 
+  await test("O'Hara 1968 boundaries only in the olivine projection; version badge and What's new", async (page) => {
+    await ready(page);
+    await page.selectOption("#proj", "cmas_ol_CS_MS_A");
+    await page.click('[data-tab="t2d"]');
+    await page.click('[data-liq="ohara1968"]');
+    await page.waitForFunction(() => document.querySelectorAll("#svgwrap polyline[stroke-opacity='0.75']").length === 12);
+    assert(/O'Hara \(1968\) Figs 4A/.test(await page.textContent("#cap2d")), "curve caption missing");
+    const other = await page.$$eval("#proj option", (o) => o.map((x) => x.value).find((v) => v !== "cmas_ol_CS_MS_A"));
+    await page.selectOption("#proj", other);
+    await page.waitForFunction(() => document.querySelectorAll("#svgwrap polyline[stroke-opacity='0.75']").length === 0);
+    assert(/drawn only in the projection from olivine/.test(await page.textContent("#cap2d")), "mismatch note missing");
+    const version = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).version;
+    assert((await page.textContent("#verBadge")) === "v" + version, "version badge wrong");
+    await page.click("#verBadge");
+    assert((await page.textContent("#newsBody")).includes("Version " + version + " (this version)"), "What's new missing");
+    assert(await page.locator("#newsBody li").count() > 3, "release notes not rendered");
+  });
+
   await test("works offline after the service worker installs (incl. QR code)", async (page, context) => {
     await ready(page);
     await page.evaluate(() => navigator.serviceWorker.ready);
