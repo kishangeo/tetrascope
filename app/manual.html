@@ -413,10 +413,17 @@ collection, offline use) are tested in Chromium.</p>
       They were digitised from the figures and converted with each figure's own tick marks, so they are diagram positions, not compositions,
       and are drawn only in the projection of the figure they come from. Fig. 5 curves are named by pressure, with O'Hara's printed field labels in brackets.
       The pressure chips under the button (1&nbsp;atm, 10, 15, 20, 30&nbsp;kb) show or hide each pressure.</li>
-  <li><b>Fractionation vectors.</b> The arrows show where the liquid moves when 10&nbsp;wt&nbsp;% (adjustable) of olivine (Fo<sub>88</sub>),
-      clinopyroxene (Wo<sub>45</sub>En<sub>45</sub>Fs<sub>10</sub>), orthopyroxene (En<sub>85</sub>), plagioclase (An<sub>70</sub>) or magnetite
-      crystallises and is removed. The mineral compositions are fixed and stoichiometric; the vectors show directions, not a
-      fractionation model. A mineral that is the projection point does not move the projected position.</li>
+  <li><b>Fractionation paths.</b> Each arrow follows the liquid left as up to 10&nbsp;wt&nbsp;% (adjustable, up to 90) of the sample's anhydrous
+      mass crystallises as one mineral and is removed, with a tick every 10&nbsp;% (adjustable); hover a tick for its amount. The minerals are
+      olivine, clinopyroxene (Wo<sub>45</sub>), orthopyroxene, plagioclase and magnetite (Fe<sub>3</sub>O<sub>4</sub>). Under <i>Mineral compositions</i>
+      set olivine Fo, clinopyroxene Mg#, orthopyroxene En and plagioclase An in mol&nbsp;% (defaults Fo<sub>88</sub>, Mg#&nbsp;82, En<sub>85</sub>,
+      An<sub>70</sub>); the chip's tooltip and the caption give the formula used. Removal is subtraction by mass balance at a constant mineral
+      composition, so the paths are straight in oxide space and show directions, not a fractionation model with changing phases.
+      When an oxide runs out the path stops there and the caption says why. A mineral that is the projection point does not move the projected position.</li>
+  <li><b>Mixing curve.</b> Tick <i>Mixing curve</i> and choose two end members, the sample or any loaded dataset row (load a dataset first
+      under Batch CSV or Yoder &amp; Tilley). The dashed orange line joins their mixtures in weight proportions, with a tick every 10&nbsp;%;
+      hover a tick for its proportions. A mixing line is straight in oxide space but, after the projection's division, need not be straight
+      on the diagram and equal steps of mixing need not be equally spaced.</li>
   <li><b>Pressure.</b> Boundaries shift strongly with pressure (&sect;4); compare with experiments at the relevant pressure.</li>
   <li><b>Near a plane,</b> treat the side as uncertain: an analytical error of a few tenths of a per cent in SiO<sub>2</sub> or Na<sub>2</sub>O can
       move a composition across it.</li>

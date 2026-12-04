@@ -453,7 +453,7 @@ async function projected(page) {
     await page.waitForFunction(() => document.querySelector("#svgwrap ellipse"));
     assert(await page.locator("#svgwrap circle").count() > 200, "Monte Carlo cloud missing");
     assert(/Yoder & Tilley group across the draws/.test(await page.textContent("#mcout")), "uncertainty summary missing");
-    assert(/Arrows: the liquid after removing 10 wt %/.test(await page.textContent("#cap2d")), "fractionation caption missing");
+    assert(/Arrows: the liquid left after removing up to 10 wt %/.test(await page.textContent("#cap2d")), "fractionation caption missing");
     await page.click('[data-liq="solidus"]');
     assert(await page.locator("#svgwrap rect[transform]").count() === 7, "solidus liquids missing");
     assert(/Lherzolite solidus melts/.test(await page.textContent("#legend2d")), "liquids legend missing");
@@ -462,6 +462,37 @@ async function projected(page) {
     await page.click("#rxApply");
     assert(/^Fe³⁺\/ΣFe = 0\.\d{3}/.test(await page.textContent("#rxOut")), "redox result missing");
     assert(Number(await page.inputValue("#feratio")) > 0.05, "Fe ratio not applied");
+  });
+
+  await test("custom fractionation paths and mixing lines", async (page) => {
+    await ready(page);
+    await page.click('[data-fx="pl"]');
+    await page.fill("#fxPct", "30"); await page.dispatchEvent("#fxPct", "change");
+    await page.fill("#fxStep", "10"); await page.dispatchEvent("#fxStep", "change");
+    await page.click('[data-tab="t2d"]');
+    await page.waitForFunction(() => document.querySelectorAll('#svgwrap line[stroke="#8e5bd0"]').length === 2);   // ticks at 10 and 20 %, arrowhead at 30 %
+    const path70 = await page.getAttribute('#svgwrap polyline[stroke="#8e5bd0"]', "points");
+    const plTips = await page.$$eval('#svgwrap line[stroke="#8e5bd0"] title', (t) => t.map((x) => x.textContent));
+    assert(/^−10 % plagioclase An70/.test(plTips[0]) && /^−20 %/.test(plTips[1]), "tick titles wrong: " + plTips);
+    await page.click("details.fxcomp summary");
+    await page.fill("#fxp_pl", "50"); await page.dispatchEvent("#fxp_pl", "change");
+    assert(/An50, Ca0\.5Na0\.5Al1\.5Si2\.5O8/.test(await page.getAttribute('[data-fx="pl"]', "title")), "chip title not updated");
+    await page.waitForFunction((p) => document.querySelector('#svgwrap polyline[stroke="#8e5bd0"]').getAttribute("points") !== p, path70);
+    assert(/up to 30 wt %.*ticks every 10 %.*plagioclase An50/.test(await page.textContent("#cap2d")), "caption wrong");
+    // mixing: the sample with a Yoder & Tilley rock, ticks every 10 %
+    await page.click('[data-mode="dataset"]');
+    await page.click("#loadYT");
+    await page.click('[data-mode="sample"]');                              // the overlay controls sit under the sample
+    await page.check("#mixOn");
+    await page.selectOption("#mixA", "s"); await page.selectOption("#mixB", "d3");
+    await page.waitForFunction(() => document.querySelectorAll('#svgwrap line[stroke="#d97706"]').length === 9);
+    assert(await page.locator('#svgwrap polyline[stroke="#d97706"]').count() === 1, "mixing line missing");
+    const tips = await page.$$eval('#svgwrap line[stroke="#d97706"] title', (t) => t.map((x) => x.textContent));
+    assert(/^10 % .* \+ 90 % Sample: /.test(tips[0]) && /^90 % /.test(tips[8]), "tick titles wrong: " + tips[0]);
+    assert(/Mixing Sample: /.test(await page.textContent("#legend2d")), "mixing legend missing");
+    await page.selectOption("#mixB", "s");
+    await page.waitForFunction(() => /Mixing: choose two different compositions/.test(document.getElementById("cap2d").textContent));
+    assert(await page.locator('#svgwrap polyline[stroke="#d97706"]').count() === 0, "self-mixing drawn");
   });
 
   await test("O'Hara 1968 boundaries only in the olivine projection; version badge and What's new", async (page) => {

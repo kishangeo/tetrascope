@@ -218,6 +218,10 @@
   .strip h3{margin:0 0 4px;font-size:11.5px;color:var(--muted);font-weight:600;display:flex;justify-content:space-between;align-items:center}
   .copytsv{font:600 10px/1 inherit;font-family:inherit;padding:2px 5px;border:1px solid var(--line);border-radius:4px;background:transparent;color:var(--muted);cursor:pointer}
   .copytsv:hover{color:var(--ink);border-color:var(--faint)}
+  .quad{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:6px}
+  .quad label,.duo label{font-size:12px;color:var(--muted)}
+  .duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:4px}
+  .fxcomp summary{cursor:pointer;font-size:12.5px;color:var(--muted);margin-top:6px}
   .helptip{text-decoration:underline dotted;text-underline-offset:2px;cursor:help}
   .helpbubble{position:fixed;z-index:60;background:var(--ink);color:var(--panel);font-size:12px;line-height:1.45;padding:7px 10px;
               border-radius:8px;box-shadow:var(--shadow);pointer-events:none}
@@ -378,8 +382,18 @@
         <label>1&sigma;, % of value<input id="mcSig" type="number" value="2" min="0.1" max="50" step="0.5"></label>
         <label>Draws<input id="mcN" type="number" value="300" min="50" max="2000" step="50"></label>
       </div>
-      <label for="fxPct" style="margin-top:8px">Fractionation vectors: remove <input id="fxPct" type="number" value="10" min="1" max="50" step="1" style="width:54px;display:inline-block;padding:2px 4px"> wt % of</label>
+      <label for="fxPct" style="margin-top:8px">Fractionation paths: remove up to <input id="fxPct" type="number" value="10" min="1" max="90" step="1" style="width:54px;display:inline-block;padding:2px 4px"> wt %,
+        ticks every <input id="fxStep" type="number" value="10" min="1" max="90" step="1" style="width:54px;display:inline-block;padding:2px 4px" aria-label="Tick interval, wt %"> %, of</label>
       <div class="chips" id="fxChips" aria-label="Minerals to fractionate"></div>
+      <details class="fxcomp"><summary>Mineral compositions</summary>
+        <div class="quad" id="fxComp" aria-label="Mineral compositions (mol %)"></div>
+        <div class="hint">Olivine Fo, clinopyroxene Mg# (Wo<sub>45</sub>), orthopyroxene En and plagioclase An, in mol %. Magnetite is Fe<sub>3</sub>O<sub>4</sub>.</div>
+      </details>
+      <label class="check" style="margin-top:8px"><input type="checkbox" id="mixOn"> Mixing curve between two compositions</label>
+      <div class="duo" id="mixOpts">
+        <label>A<select id="mixA"></select></label>
+        <label>B<select id="mixB"></select></label>
+      </div>
       <label style="margin-top:8px">Experimental liquids in CMAS (Presnall and co-workers)</label>
       <div class="chips" id="liqChips" aria-label="Experimental liquid compositions">
         <button type="button" data-liq="solidus" aria-pressed="false" title="Liquids on the CMAS lherzolite solidus, 1 atm to 3 GPa (Presnall et al. 1979; Milholland &amp; Presnall 1998)">Solidus 1 atm&ndash;3 GPa</button>
@@ -743,6 +757,7 @@ Yoder, H. S. & Tilley, C. E. (1962). Origin of basalt magmas: an experimental st
 <script src="labels.js"></script>
 <script src="colors.js"></script>
 <script src="png.js"></script>
+<script src="petro.js"></script>
 <script src="ui.js"></script>
 </body>
 </html>

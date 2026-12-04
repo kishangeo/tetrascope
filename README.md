@@ -185,11 +185,14 @@ Three panes: input on the left, diagrams in the middle, an inspector on the righ
   the value, default 2 %, 300 draws, fixed seed) and plots the cloud with its
   95 % confidence ellipse, and reports the mean and 1σ of each projected
   component and how often each Yoder & Tilley group occurs among the draws;
-  *fractionation vectors* draw an arrow from the sample to the liquid left
-  after removing 10 wt % (adjustable) of olivine Fo88, clinopyroxene
-  Wo45En45Fs10, orthopyroxene En85, plagioclase An70 or magnetite. A mineral
-  on the projection line (olivine, when projecting from olivine) does not move
-  the point, and the caption says so.
+  *fractionation paths* follow the liquid left after removing up to 10 wt %
+  (adjustable, up to 90, ticks every 10 % or as set) of olivine,
+  clinopyroxene Wo45, orthopyroxene, plagioclase or magnetite, with Fo, Mg#,
+  En and An set under *Mineral compositions* (defaults Fo88, Mg# 82, En85,
+  An70); a path stops where an oxide runs out. A mineral on the projection
+  line (olivine, when projecting from olivine) does not move the point, and
+  the caption says so. A *mixing curve* joins the sample and any dataset row
+  (or two rows) in weight proportions, ticked every 10 %.
 * **O'Hara (1968) phase boundaries**: the 1 atm and 10 kb boundaries of his
   Fig. 4A, the 15 kb boundaries of Fig. 4B, the 20 and 30 kb boundaries of
   Fig. 4C, and the 30 kb solid-solution limits and three-phase triangles of his
