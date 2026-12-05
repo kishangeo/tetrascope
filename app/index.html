@@ -241,6 +241,12 @@
   #tabout .sw{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:middle}
   .legend .lgtitle{font-weight:600}
   #svgwrap [data-i]{cursor:pointer}
+  .stage2d{position:relative}
+  .stage2d .hud.tr{top:20px}
+  #svgwrap.zoomed{touch-action:none;cursor:grab}
+  #svgwrap.panning{cursor:grabbing}
+  .hud.tr button:disabled{opacity:.4;cursor:default}
+  @media (max-width:600px){.stage2d{display:flex;flex-direction:column}.stage2d .hud.tr{position:static;order:2;align-self:flex-end;margin-top:6px}}
   #cv:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
   .kv{display:flex;justify-content:space-between;font-family:var(--mono);font-size:12.5px;font-variant-numeric:tabular-nums}
   .callout{border-radius:7px;padding:6px 9px;margin-top:8px;font-size:12.5px;background:var(--warn-bg);color:var(--warn)}
@@ -559,7 +565,14 @@
     </div>
 
     <div id="t2d" role="tabpanel" class="hidden">
-      <div id="svgwrap"></div>
+      <div class="stage2d">
+        <div id="svgwrap" tabindex="0" role="group" aria-label="Projected diagram. Plus and minus or Ctrl and the mouse wheel zoom; when zoomed, drag or use the arrow keys to pan; 0 resets."></div>
+        <div class="hud tr">
+          <button id="z2out" title="Zoom out (minus key)" aria-label="Zoom the diagram out">&minus;</button>
+          <button id="z2in" title="Zoom in (plus key, or Ctrl + wheel)" aria-label="Zoom the diagram in">+</button>
+          <button id="z2reset" title="Show the whole diagram (0)">Reset</button>
+        </div>
+      </div>
       <div class="legend" id="legend2d"></div>
       <div class="caption" id="cap2d"></div>
     </div>

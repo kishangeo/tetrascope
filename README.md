@@ -175,7 +175,11 @@ Three panes: input on the left, diagrams in the middle, an inspector on the righ
   too. Export as SVG, PNG or CSV;
   figure presets set the width for journal columns (85, 120, 175 mm), the PNG
   resolution (300-1200 dpi, written into the file), a white or transparent
-  background, and whether labels and legend are included.
+  background, and whether labels and legend are included. Zoom (buttons,
+  Ctrl + wheel, + and − keys) and pan (drag, arrow keys) spread a crowded
+  corner apart at constant symbol size; exports show the current view, and
+  the SVG comes in named layers (frame, data, boundaries, fractionation,
+  labels, legend and so on) for Inkscape or Illustrator.
 * **Inspector**: Yoder & Tilley group, CMAS subvolume and the side of each
   dividing plane; warnings as callouts; the projected position with its
   condition number; CMAS and Di-Ol-Ne-Qz percentages; the CIPW norm in two

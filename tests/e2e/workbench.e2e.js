@@ -522,6 +522,44 @@ async function projected(page) {
     assert(await page.locator('#svgwrap text:text-is("AFC")').count() > 0, "AFC label missing");
   });
 
+  await test("2-D zoom and pan; SVG export in named layers", async (page) => {
+    await ready(page);
+    await page.click('[data-mode="dataset"]');
+    await page.click("#loadYT");
+    await page.click('[data-tab="t2d"]');
+    const cx = () => page.getAttribute('#svgwrap circle[data-i="-1"]', "cx");
+    const x0 = await cx();
+    assert(await page.isDisabled("#z2out"), "zoom out enabled at full view");
+    await page.click("#z2in"); await page.click("#z2in");
+    assert(/Zoomed ×1\.6/.test(await page.textContent("#cap2d")), "zoom caption missing");
+    assert(await page.locator("#svgwrap g[clip-path]").count() === 1, "zoomed view not clipped");
+    const x1 = await cx();
+    assert(x1 !== x0, "zoom did not move the sample");
+    const r = await page.getAttribute('#svgwrap circle[data-i="-1"]', "r");
+    assert(r === "6.5", "markers must keep their size: " + r);
+    await page.focus("#svgwrap");
+    await page.keyboard.press("ArrowLeft");
+    assert(await cx() !== x1, "arrow key did not pan");
+    // Ctrl + wheel zooms about the pointer
+    const box = await page.locator("#svgwrap svg").boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.keyboard.down("Control"); await page.mouse.wheel(0, -100); await page.keyboard.up("Control");
+    assert(/Zoomed ×1\.9/.test(await page.textContent("#cap2d")), "Ctrl + wheel did not zoom: " + (await page.textContent("#cap2d")).slice(-140));
+    // points can still be picked when zoomed
+    const pick = await page.$$eval('#svgwrap circle[data-i]', (cs) => cs.map((c) => c.dataset.i).find((i) => i !== "-1"));
+    await page.click('#svgwrap circle[data-i="' + pick + '"]');
+    assert(await page.locator("#hlring").count() === 1, "click while zoomed did not select");
+    // export keeps the zoomed view, in named layers
+    const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#dlsvg")]);
+    const svg = fs.readFileSync(await dl.path(), "utf8");
+    for (const id of ["frame", "reference-phases", "data", "boundaries", "liquids", "uncertainty", "mixing", "fractionation", "sample", "labels", "legend"])
+      assert(new RegExp('<g id="layer-' + id + '" inkscape:groupmode="layer"').test(svg), "layer missing: " + id);
+    assert(/xmlns:inkscape=/.test(svg) && /clip-path=/.test(svg), "export lacks the namespace or the clip");
+    await page.focus("#svgwrap");
+    await page.keyboard.press("0");
+    assert(await cx() === x0 && !/Zoomed/.test(await page.textContent("#cap2d")), "0 did not reset the view");
+  });
+
   await test("O'Hara 1968 boundaries only in the olivine projection; version badge and What's new", async (page) => {
     await ready(page);
     await page.selectOption("#proj", "cmas_ol_CS_MS_A");

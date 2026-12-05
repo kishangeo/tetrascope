@@ -14,7 +14,7 @@ var NUMBER_RE = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
 var KEY_THEME = "ohara_theme_preference", KEY_COLL = "ohara_collection_v1",
     KEY_FB = "ohara_feedback_history_v1";
 
-var state = { comp: null, rep: null, res: null, err: null, spec: null, dataset: [],
+var state = { view2d: { z: 1, c: null, key: "" }, comp: null, rep: null, res: null, err: null, spec: null, dataset: [],
               datasetName: "", dataRes: [], space: "cmas", custom: false,
               rotX: -0.45, rotY: 0.7 };
 
@@ -883,6 +883,62 @@ document.addEventListener("keydown", function (e) {
   });
 })();
 
+/* 2-D zoom and pan: Ctrl + wheel (or a trackpad pinch) about the pointer,
+   + and - keys or buttons about the centre; drag or arrow keys pan */
+function zoom2d(f, at) {
+  var V = state.view2d, z = Math.min(8, Math.max(1, V.z * f));
+  if (z === V.z || !V.C) return;
+  if (at) {                                  // keep the diagram point under the pointer in place
+    var w = [V.c[0] + (at[0] - V.C[0]) / V.z, V.c[1] + (at[1] - V.C[1]) / V.z];
+    V.c = [w[0] - (at[0] - V.C[0]) / z, w[1] - (at[1] - V.C[1]) / z];
+  }
+  V.z = z; draw2D();
+}
+function pan2d(dx, dy) { var V = state.view2d; if (V.z === 1) return; V.c = [V.c[0] - dx / V.z, V.c[1] - dy / V.z]; draw2D(); }
+(function () {
+  var wrap = $("svgwrap"), drag = null, swallow = false, frame = 0;
+  function svgPoint(e) {
+    var svg = wrap.querySelector("svg"), m = svg && svg.getScreenCTM(); if (!m) return null;
+    var p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; p = p.matrixTransform(m.inverse());
+    return [p.x, p.y];
+  }
+  wrap.addEventListener("wheel", function (e) {
+    if (!(e.ctrlKey || e.metaKey)) return;     // a plain wheel still scrolls the page
+    e.preventDefault(); zoom2d(e.deltaY < 0 ? 1.2 : 1 / 1.2, svgPoint(e));
+  }, { passive: false });
+  wrap.addEventListener("pointerdown", function (e) {
+    if (state.view2d.z === 1 || e.button !== 0) return;
+    drag = { id: e.pointerId, last: svgPoint(e), x: e.clientX, y: e.clientY, moved: false };
+  });
+  wrap.addEventListener("pointermove", function (e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 4) return;
+    if (!drag.moved) { drag.moved = true; wrap.setPointerCapture(e.pointerId); wrap.classList.add("panning"); }
+    var p = svgPoint(e); if (!p || !drag.last) return;
+    var V = state.view2d, d = [p[0] - drag.last[0], p[1] - drag.last[1]];
+    V.c = [V.c[0] - d[0] / V.z, V.c[1] - d[1] / V.z];
+    drag.last = p;                               // the frame is fixed in SVG units, so the next point stays comparable
+    if (!frame) frame = requestAnimationFrame(function () { frame = 0; draw2D(); });
+  });
+  function end() { if (drag && drag.moved) swallow = true; drag = null; wrap.classList.remove("panning"); }
+  wrap.addEventListener("pointerup", end);
+  wrap.addEventListener("pointercancel", end);
+  wrap.addEventListener("click", function (e) { if (swallow) { swallow = false; e.stopPropagation(); } }, true);   // a drag is not a click
+  wrap.addEventListener("keydown", function (e) {
+    var k = e.key, st = e.shiftKey ? 120 : 40;
+    if (k === "+" || k === "=") zoom2d(1.25);
+    else if (k === "-" || k === "_") zoom2d(1 / 1.25);
+    else if (k === "0" || k === "r" || k === "R") { state.view2d.z = 1; draw2D(); }
+    else if (state.view2d.z > 1 && k.indexOf("Arrow") === 0)
+      pan2d(k === "ArrowLeft" ? st : k === "ArrowRight" ? -st : 0, k === "ArrowUp" ? st : k === "ArrowDown" ? -st : 0);
+    else return;
+    e.preventDefault();
+  });
+  $("z2in").addEventListener("click", function () { zoom2d(1.25); });
+  $("z2out").addEventListener("click", function () { zoom2d(1 / 1.25); });
+  $("z2reset").addEventListener("click", function () { state.view2d.z = 1; draw2D(); });
+})();
+
 // -------------------------------------------------------------------- 2-D
 var SVG_W = 640, SVG_H = 650, PAD = 74, TOP = 96;
 function draw2D() {
@@ -893,9 +949,27 @@ function draw2D() {
   var side = SVG_W - 2 * PAD, binary = spec.basis.length === 2;
   var baseY = binary ? TOP + 220 : TOP + (Math.sqrt(3) / 2) * side + 10;
   var H = binary ? TOP + 330 : SVG_H;
-  function P(x, y) { return [PAD + x * side, baseY - y * side]; }
-  var s = [], reserved = [], items = [], offDiagram = [], ticks = [], markers = [];
+  /* zoom: z about the view centre V.c (unzoomed diagram units), drawn at the
+     centre of the plot area; points, lines and labels keep their size */
   var bounds = { x0: 4, y0: TOP - 10, x1: SVG_W - 4, y1: H - 4 };
+  var V = state.view2d, vkey = spec.space + spec.points.join() + "|" + spec.basis.join();
+  if (V.key !== vkey) { V.key = vkey; V.z = 1; V.c = null; }
+  V.C = [SVG_W / 2, (bounds.y0 + bounds.y1) / 2];
+  if (!V.c || V.z === 1) V.c = V.C.slice();
+  var ymin = binary ? baseY : baseY - Math.sqrt(3) / 2 * side;
+  V.c = [Math.min(PAD + side, Math.max(PAD, V.c[0])), Math.min(baseY, Math.max(ymin, V.c[1]))];
+  var Z = V.z;
+  function P(x, y) {
+    var px = PAD + x * side, py = baseY - y * side;
+    return Z === 1 ? [px, py] : [V.C[0] + Z * (px - V.c[0]), V.C[1] + Z * (py - V.c[1])];
+  }
+  var s = [], reserved = [], items = [], offDiagram = [], ticks = [], markers = [];
+  /* named layers (Inkscape and Illustrator open them as layers) */
+  var layerOpen = false;
+  function layer(id, name) {
+    s.push((layerOpen ? '</g>' : '') + '<g id="layer-' + id + '" inkscape:groupmode="layer" inkscape:label="' + name + '">');
+    layerOpen = true;
+  }
   function inView(p) { return p[0] >= bounds.x0 && p[0] <= bounds.x1 && p[1] >= bounds.y0 && p[1] <= bounds.y1; }
   function txt(x, y, t, anchor, size, fill, weight) {
     return '<text x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" text-anchor="' + anchor + '" font-size="' + size
@@ -909,12 +983,15 @@ function draw2D() {
   }
   function mix(a, b, f) { return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; }
 
-  s.push('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + SVG_W + ' ' + H + '" font-family="Segoe UI, Arial, sans-serif" role="img" aria-label="' + esc(spec.title || "projection") + '">');
+  s.push('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + SVG_W + ' ' + H + '" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" font-family="Segoe UI, Arial, sans-serif" role="img" aria-label="' + esc(spec.title || "projection") + '">');
   s.push('<rect class="bg" width="100%" height="100%" fill="' + panel + '"/>');
   s.push(txt(SVG_W / 2, 30, spec.title || "", "middle", 15, ink, 600));
   s.push(txt(SVG_W / 2, 50, "Projected from " + spec.points.join(" + ") + " · weight per cent", "middle", 12, muted));
   if (spec.source) s.push(txt(SVG_W / 2, 67, spec.source, "middle", 11, muted));
   reserved.push({ x0: 0, y0: 0, x1: SVG_W, y1: 76 });
+  if (Z > 1) s.push('<defs><clipPath id="clip2d"><rect x="' + bounds.x0 + '" y="' + bounds.y0 + '" width="' + (bounds.x1 - bounds.x0)
+    + '" height="' + (bounds.y1 - bounds.y0) + '"/></clipPath></defs><g clip-path="url(#clip2d)">');
+  layer("frame", "Frame");
 
   var vertexPts;
   if (binary) {
@@ -960,7 +1037,8 @@ function draw2D() {
     reserved.push({ x0: v2[0] - 40, y0: v2[1] - 32, x1: v2[0] + 40, y1: v2[1] - 6 });
   }
 
-  var tickInsert = s.length;
+  var tickInsert = s.length;                // edge numbers are inserted here, inside the frame layer
+  layer("reference-phases", "Reference phases");
   var keys = Object.keys(spec.space === "cmas" ? O.CMAS_ENDMEMBERS : O.BASALT_ENDMEMBERS);
   var refMarks = [];
   keys.forEach(function (k) {
@@ -979,6 +1057,7 @@ function draw2D() {
   });
 
   var showDataLabels = $("showDataLabels").checked;
+  layer("data", "Data");
   state.dataRes.forEach(function (d, di) {
     if (!d.res) return;
     var p = binary ? P(d.res.xy[0], 0) : P(d.res.xy[0], d.res.xy[1]);
@@ -992,6 +1071,7 @@ function draw2D() {
     if (showDataLabels) items.push({ x: p[0], y: p[1], text: shortLabel(d.label), size: 10, r: 4.5, priority: 2, fill: col });
     else reserved.push({ x0: p[0] - 5.5, y0: p[1] - 5.5, x1: p[0] + 5.5, y1: p[1] + 5.5 });
   });
+  layer("boundaries", "O'Hara 1968 boundaries");
   if (state.curves) state.curves.match.forEach(function (c) {
     var pts = c.vertices.map(function (v) { var xy = O.ternaryXY(v); return P(xy[0], xy[1]); });
     s.push('<polyline points="' + pts.map(function (p) { return p[0].toFixed(1) + "," + p[1].toFixed(1); }).join(" ")
@@ -999,6 +1079,7 @@ function draw2D() {
       + (CURVE_STYLE[c.kind] ? ' stroke-dasharray="' + CURVE_STYLE[c.kind] + '"' : "") + ' stroke-linejoin="round"><title>'
       + esc(c.name + " (O'Hara 1968, Fig. " + c.figure + ")") + '</title></polyline>');
   });
+  layer("liquids", "Experimental liquids");
   (state.liq || []).forEach(function (L) {
     var col = LIQ_COLORS[L.s.id], pts = L.pts.filter(function (t) { return t.res; }).map(function (t) {
       return { t: t, p: binary ? P(t.res.xy[0], 0) : P(t.res.xy[0], t.res.xy[1]) };
@@ -1015,6 +1096,7 @@ function draw2D() {
       items.push({ x: x, y: y, text: o.t.q.p.label, size: 9.5, r: 4, priority: 3, fill: col });
     });
   });
+  layer("uncertainty", "Uncertainty");
   if (state.mc && state.mc.pts) {
     s.push('<g fill="' + cSample + '" fill-opacity="0.22">');
     state.mc.pts.forEach(function (q) {
@@ -1026,8 +1108,8 @@ function draw2D() {
     var el95 = state.mc.ellipse;
     if (el95 && !binary) {
       var c95 = P(el95.cx, el95.cy);
-      s.push('<ellipse cx="' + c95[0].toFixed(1) + '" cy="' + c95[1].toFixed(1) + '" rx="' + Math.max(0.5, el95.a * side).toFixed(1)
-        + '" ry="' + Math.max(0.5, el95.b * side).toFixed(1) + '" transform="rotate(' + (-el95.angle * 180 / Math.PI).toFixed(2) + ' '
+      s.push('<ellipse cx="' + c95[0].toFixed(1) + '" cy="' + c95[1].toFixed(1) + '" rx="' + Math.max(0.5, el95.a * side * Z).toFixed(1)
+        + '" ry="' + Math.max(0.5, el95.b * side * Z).toFixed(1) + '" transform="rotate(' + (-el95.angle * 180 / Math.PI).toFixed(2) + ' '
         + c95[0].toFixed(1) + ' ' + c95[1].toFixed(1) + ')" fill="none" stroke="' + cSample + '" stroke-width="1.2" stroke-dasharray="4,3"><title>95 % confidence ellipse</title></ellipse>');
     }
   }
@@ -1042,6 +1124,7 @@ function draw2D() {
       + '" stroke="' + col + '" stroke-width="1.6"><title>' + esc(tip) + '</title></line>';
   }
   var overlayLines = [];
+  layer("mixing", "Mixing");
   if (state.mix && state.mix.pts) {
     var mq = state.mix.pts.filter(function (q) { return q.res; }), mp = mq.map(function (q) { return XY(q.res); });
     if (mp.length > 1) {
@@ -1051,6 +1134,7 @@ function draw2D() {
       overlayLines.push(mp);
     }
   }
+  layer("fractionation", "Fractionation");
   if (state.res && state.fx) state.fx.forEach(function (v) {
     if (!v.pts || !v.pts.length) return;
     var col = FX_COLORS[v.m.key], path = [XY(state.res)].concat(v.pts.map(function (q) { return XY(q.res); }));
@@ -1067,6 +1151,7 @@ function draw2D() {
     items.push({ x: a1[0], y: a1[1], text: v.label || "−" + v.m.name, size: 10.5, r: 4, priority: 5, fill: col, weight: 600 });
     overlayLines.push(path);
   });
+  layer("sample", "Sample");
   if (state.res) {
     var sp = binary ? P(state.res.xy[0], 0) : P(state.res.xy[0], state.res.xy[1]);
     if (inView(sp)) {
@@ -1093,6 +1178,7 @@ function draw2D() {
   });
   overlayLines.forEach(addPolyline);
   LABELS.place(items, reserved, bounds, { measure: measureText, segments: segs });
+  layer("labels", "Labels");
   items.forEach(function (it) {
     if (!it.placed) return;
     if (it.leader) {
@@ -1101,9 +1187,11 @@ function draw2D() {
     }
     s.push('<g class="plabel">' + txt(it.lx, it.ly, it.text, "start", it.size, it.fill, it.weight) + '</g>');
   });
-  s.push('</svg>');
+  s.push('</g>' + (Z > 1 ? '</g>' : '') + '</svg>');
   wrap.innerHTML = s.join("");
   ring2D();
+  $("z2out").disabled = $("z2reset").disabled = Z === 1;
+  wrap.classList.toggle("zoomed", Z > 1);      // touch drags pan the diagram instead of scrolling the page
   $("legend2d").innerHTML = legendHTML() + liqLegend()
     + (state.curves && state.curves.match.length ? '<span><span class="sw" style="background:var(--ink);opacity:.75"></span>O&rsquo;Hara (1968) boundaries, ' + esc(curvePressures().join(", ")) + '</span>' : "")
     + mixLegend();
@@ -1139,7 +1227,9 @@ function draw2D() {
     : " O'Hara (1968) boundaries are drawn only in his projections from olivine into CS–MS–A (Figs 4, 9) and from orthopyroxene into M₂S–C₂S₃–A₂S₃ (Figs 5, 10).";
   var hidden = items.filter(function (i) { return !i.placed; }).length;
   if (hidden) cap += " " + hidden + " label(s) omitted to avoid overlaps; hover the points.";
-  if (offDiagram.length) cap += " Outside the visible diagram: " + offDiagram.slice(0, 6).join(", ")
+  if (Z > 1) cap += " Zoomed ×" + (Math.round(Z * 10) / 10) + " (Ctrl + wheel or + and − to zoom, drag or arrow keys to pan, 0 to reset)"
+    + (offDiagram.length ? "; " + offDiagram.length + " point(s) outside the view" : "") + ".";
+  else if (offDiagram.length) cap += " Outside the visible diagram: " + offDiagram.slice(0, 6).join(", ")
     + (offDiagram.length > 6 ? " and " + (offDiagram.length - 6) + " more" : "") + " (see the results table).";
   $("cap2d").textContent = cap;
 }
@@ -1987,7 +2077,7 @@ document.querySelectorAll("[data-doc]").forEach(function (b) { b.addEventListene
 var TODAY = new Date().toISOString().slice(0, 10);
 // keep TOOL_VERSION equal to pyproject.toml (tools/build_definitions.py checks it);
 // TOOL_DOI is the Zenodo concept DOI, which resolves to the latest version
-var TOOL_VERSION = "0.13.0", TOOL_DOI = "10.5281/zenodo.24820778";
+var TOOL_VERSION = "0.14.0", TOOL_DOI = "10.5281/zenodo.24820778";
 var TOOL_CITE = "Tiwari, K. (2026). TetraScope: O'Hara projection workbench (version " + TOOL_VERSION + ") [Software]. Zenodo. https://doi.org/" + TOOL_DOI;
 /* Version badge and What's new (release notes bundled by tools/build_definitions.py) */
 (function () {
@@ -2196,6 +2286,7 @@ function exportFigure(o) {
   if (legend.length) {
     var NS = "http://www.w3.org/2000/svg", per = 3, colW = (w - 40) / per, rowH = 20, y0 = h + 4;
     var g = document.createElementNS(NS, "g");
+    g.setAttribute("id", "layer-legend"); g.setAttribute("inkscape:groupmode", "layer"); g.setAttribute("inkscape:label", "Legend");
     g.setAttribute("font-size", "12"); g.setAttribute("fill", "#334155");
     legend.forEach(function (it, i) {
       var x = 20 + (i % per) * colW, y = y0 + Math.floor(i / per) * rowH;
