@@ -140,6 +140,7 @@ def _md_inline(t):
         return '<a href="%s" target="_blank" rel="noopener">%s</a>%s' % (url, url, tail)
     t = html.escape(t, quote=False)
     t = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", t)
+    t = re.sub(r"(?<![\w*])\*([^*\s][^*]*?)\*(?![\w*])", r"<em>\1</em>", t)
     t = re.sub(r"`(.+?)`", r"<code>\1</code>", t)
     # URLs may contain balanced parentheses (Elsevier DOIs)
     return re.sub(r"https://(?:[^\s()<,;]|\([^\s()]*\))+", link, t)

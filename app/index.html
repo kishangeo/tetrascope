@@ -345,7 +345,7 @@
       <h2 class="sec">Iron and feldspar</h2>
       <label for="feratio">Fe<sup>3+</sup>/&Sigma;Fe, atomic</label>
       <input id="feratio" type="number" step="0.01" min="0" max="1" value="0.15" aria-describedby="feHint">
-      <div class="chips" id="feChips" aria-label="Typical values">
+      <div class="chips" id="feChips" role="group" aria-label="Typical values">
         <button type="button" data-fe="0.10" title="Typical mid-ocean ridge basalt">0.10 MORB</button>
         <button type="button" data-fe="0.15" title="Typical ocean-island basalt; the default">0.15 OIB</button>
         <button type="button" data-fe="0.25" title="Typical arc basalt">0.25 Arc</button>
@@ -382,9 +382,9 @@
         <label>1&sigma;, % of value<input id="mcSig" type="number" value="2" min="0.1" max="50" step="0.5"></label>
         <label>Draws<input id="mcN" type="number" value="300" min="50" max="2000" step="50"></label>
       </div>
-      <label for="fxPct" style="margin-top:8px">Fractionation paths: remove up to <input id="fxPct" type="number" value="10" min="1" max="90" step="1" style="width:54px;display:inline-block;padding:2px 4px"> wt %,
-        ticks every <input id="fxStep" type="number" value="10" min="1" max="90" step="1" style="width:54px;display:inline-block;padding:2px 4px" aria-label="Tick interval, wt %"> %, of</label>
-      <div class="chips" id="fxChips" aria-label="Minerals to fractionate"></div>
+      <div style="margin:8px 0 3px;font-size:12px;color:var(--muted)"><label for="fxPct" style="display:inline">Fractionation paths: remove up to</label> <input id="fxPct" type="number" value="10" min="1" max="90" step="1" style="width:54px;display:inline-block;padding:2px 4px"> wt %,
+        <label for="fxStep" style="display:inline">ticks every</label> <input id="fxStep" type="number" value="10" min="1" max="90" step="1" style="width:54px;display:inline-block;padding:2px 4px"> %, of</div>
+      <div class="chips" id="fxChips" role="group" aria-label="Minerals to fractionate"></div>
       <details class="fxcomp"><summary>Mineral compositions</summary>
         <div class="quad" id="fxComp" aria-label="Mineral compositions (mol %)"></div>
         <div class="hint">Olivine Fo, clinopyroxene Mg# (Wo<sub>45</sub>), orthopyroxene En and plagioclase An, in mol %. Magnetite is Fe<sub>3</sub>O<sub>4</sub>.</div>
@@ -395,14 +395,14 @@
         <label>B<select id="mixB"></select></label>
       </div>
       <label style="margin-top:8px">Experimental liquids in CMAS (Presnall and co-workers)</label>
-      <div class="chips" id="liqChips" aria-label="Experimental liquid compositions">
+      <div class="chips" id="liqChips" role="group" aria-label="Experimental liquid compositions">
         <button type="button" data-liq="solidus" aria-pressed="false" title="Liquids on the CMAS lherzolite solidus, 1 atm to 3 GPa (Presnall et al. 1979; Milholland &amp; Presnall 1998)">Solidus 1 atm&ndash;3 GPa</button>
         <button type="button" data-liq="join" aria-pressed="false" title="Piercing points on the Di&ndash;Fo&ndash;An join, 1 atm to 2 GPa (Presnall et al. 1978)">Di&ndash;Fo&ndash;An join</button>
         <button type="button" data-liq="gpa2" aria-pressed="false" title="Invariant points at 2.0 GPa (Liu &amp; Presnall 2000)">2.0 GPa</button>
         <button type="button" data-liq="gpa3" aria-pressed="false" title="Invariant points at 3.0 GPa (Milholland &amp; Presnall 1998)">3.0 GPa</button>
         <button type="button" data-liq="ohara1968" aria-pressed="false" title="Phase boundaries digitised from O'Hara (1968) Figs 4, 5, 9 and 10 (1 atm to 30 kb); shown only in his projections from olivine into CS&ndash;MS&ndash;A and from orthopyroxene into M&#8322;S&ndash;C&#8322;S&#8323;&ndash;A&#8322;S&#8323;">O'Hara 1968 boundaries</button>
       </div>
-      <div class="chips hidden" id="pressChips" aria-label="Pressures of the O'Hara 1968 boundaries shown" style="margin-top:4px"></div>
+      <div class="chips hidden" id="pressChips" role="group" aria-label="Pressures of the O'Hara 1968 boundaries shown" style="margin-top:4px"></div>
 
       <div class="row" style="margin-top:12px">
         <button class="btn" id="calc" title="Results also update as you type">Calculate</button>

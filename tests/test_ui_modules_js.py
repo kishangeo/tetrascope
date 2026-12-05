@@ -44,6 +44,12 @@ check(num.colorOf('abc') === num.entries[6].color, 'non-numbers are grey');
 const flat = K.scale([5, '5', 5], true);
 check(flat.entries.length === 1, 'constant column: one entry');
 check(K.scale(['1e2', '3'], false).type === 'num', 'exponent notation is numeric');
+const proto = K.scale(['constructor', 'toString', 'basalt'], false);
+check(proto.entries.length === 3 && /^#/.test(proto.colorOf('constructor')) && proto.colorOf('constructor') !== proto.colorOf('toString'), 'prototype names are ordinary categories');
+const big = K.scale(Array.from({length: 300000}, (_, i) => i), false);
+check(big.min === 0 && big.max === 299999, '300 000 values without a stack overflow');
+const tiny = K.scale([0.70301, 0.70302, 0.70304], false).entries.map(e => e.label);
+check(new Set(tiny).size === 6, 'tiny span: band labels distinct: ' + tiny);
 
 // png.js
 const P = require(process.argv[1] + '/app/png.js');

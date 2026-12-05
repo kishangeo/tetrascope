@@ -558,6 +558,8 @@ document.addEventListener("click", function (e) {
 });
 document.addEventListener("keydown", function (e) {
   var h = helpEl(e.target);
+  var fig = e.key === "Escape" && !bubbleFor && document.querySelector("details.expopts[open]");
+  if (fig) { fig.open = false; fig.querySelector("summary").focus(); return; }
   if (e.key === "Escape" && bubbleFor) hideHelp();
   else if (h && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); if (bubbleFor === h) hideHelp(); else showHelp(h, true); }
 });
@@ -1924,7 +1926,7 @@ document.querySelectorAll("[data-doc]").forEach(function (b) { b.addEventListene
 var TODAY = new Date().toISOString().slice(0, 10);
 // keep TOOL_VERSION equal to pyproject.toml (tools/build_definitions.py checks it);
 // TOOL_DOI is the Zenodo concept DOI, which resolves to the latest version
-var TOOL_VERSION = "0.12.1", TOOL_DOI = "10.5281/zenodo.24820778";
+var TOOL_VERSION = "0.12.2", TOOL_DOI = "10.5281/zenodo.24820778";
 var TOOL_CITE = "Tiwari, K. (2026). TetraScope: O'Hara projection workbench (version " + TOOL_VERSION + ") [Software]. Zenodo. https://doi.org/" + TOOL_DOI;
 /* Version badge and What's new (release notes bundled by tools/build_definitions.py) */
 (function () {

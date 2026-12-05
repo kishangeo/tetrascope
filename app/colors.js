@@ -24,7 +24,7 @@
   function blank(v) { return v === null || v === undefined || String(v).trim() === ""; }
   function isNum(v) { return typeof v === "number" ? isFinite(v) : NUM_RE.test(String(v).trim()); }
   function short(x, span) {                  // enough digits to tell neighbouring bands apart
-    var d = span > 0 ? Math.max(0, Math.min(4, 1 - Math.floor(Math.log10(span / BANDS)))) : 2;
+    var d = span > 0 ? Math.max(0, Math.min(12, 1 - Math.floor(Math.log10(span / BANDS)))) : 2;
     return x.toFixed(d);
   }
 
@@ -34,7 +34,8 @@
     var numeric = present.length > 0 && present.every(isNum);
     var entries = [], colorOf;
     if (numeric) {
-      var nums = present.map(Number), lo = Math.min.apply(null, nums), hi = Math.max.apply(null, nums);
+      var lo = Infinity, hi = -Infinity;          // a loop: Math.min.apply overflows the stack on ~100k rows
+      present.forEach(function (v) { v = Number(v); if (v < lo) lo = v; if (v > hi) hi = v; });
       var seq = dark ? SEQ_DARK : SEQ_LIGHT, span = hi - lo;
       if (span === 0) entries.push({ label: short(lo, 0), color: seq[2] });
       else for (var b = 0; b < BANDS; b++)
@@ -47,7 +48,7 @@
       if (anyBlank) entries.push({ label: "no value", color: grey });
       return { type: "num", min: lo, max: hi, entries: entries, colorOf: colorOf };
     }
-    var pal = dark ? CAT_DARK : CAT_LIGHT, order = [], index = {};
+    var pal = dark ? CAT_DARK : CAT_LIGHT, order = [], index = Object.create(null);   // "constructor" is a value too
     present.forEach(function (v) { var k = String(v).trim(); if (!(k in index)) { index[k] = order.length; order.push(k); } });
     var keep = order.length > MAX_CAT ? MAX_CAT - 1 : order.length;
     order.slice(0, keep).forEach(function (k, i) { entries.push({ label: k, color: pal[i] }); });
