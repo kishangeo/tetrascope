@@ -192,7 +192,11 @@ Three panes: input on the left, diagrams in the middle, an inspector on the righ
   An70); a path stops where an oxide runs out. A mineral on the projection
   line (olivine, when projecting from olivine) does not move the point, and
   the caption says so. A *mixing curve* joins the sample and any dataset row
-  (or two rows) in weight proportions, ticked every 10 %.
+  (or two rows) in weight proportions, ticked every 10 %. A *multi-stage
+  path* crystallises up to six successive mineral assemblages (e.g. 15 %
+  olivine, then 25 % clinopyroxene + plagioclase, as per cent of the parent),
+  optionally assimilating the sample or a dataset row at r = Ma/Mc (AFC,
+  DePaolo 1981), by exact mass balance with constant phases per stage.
 * **O'Hara (1968) phase boundaries**: the 1 atm and 10 kb boundaries of his
   Fig. 4A, the 15 kb boundaries of Fig. 4B, the 20 and 30 kb boundaries of
   Fig. 4C, and the 30 kb solid-solution limits and three-phase triangles of his

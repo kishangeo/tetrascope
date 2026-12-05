@@ -78,6 +78,25 @@ check(R.steps(30, 10).join() === '10,20,30' && R.steps(25, 10).join() === '10,20
 const m0 = R.mix(base, w, 0, keys), m1 = R.mix(base, w, 1, keys), mh = R.mix(base, w, 0.5, keys);
 check(m0.SiO2 === 50 && near(m1.SiO2, w.SiO2) && near(mh.MgO, (10 + w.MgO) / 2), 'mixing end members and midpoint');
 
+// petro.staged: multi-stage FC and AFC
+const wpl = R.wtPercent(an, MW), wOf = (k) => (k === 'ol' ? w : wpl);
+const same = (a, b) => keys.every(k => Math.abs((a[k] || 0) - (b[k] || 0)) < 1e-9);
+const one = R.staged(base, [{amt: 20, props: {ol: 1}}], wOf, null, 0, 10, keys);
+check(!one.err && one.pts.map(q => q.f).join() === '10,20' && same(one.pts[1].ox, R.subtract(base, w, 0.2, keys).ox), 'one stage = subtract');
+const two = R.staged(base, [{amt: 15, props: {ol: 1}}, {amt: 25, props: {pl: 1}}], wOf, null, 0, 10, keys);
+check(two.pts.map(q => q.f).join() === '10,15,25,35,40' && two.pts[4].F === 60 && two.pts[4].stage === 1, 'ticks within stages and liquid left: ' + two.pts.map(q => q.f));
+const rem = (f, ww) => k => f / 100 * 98 * (ww[k] || 0) / 100;
+check(keys.every(k => Math.abs(two.pts[4].ox[k] - (base[k] - rem(15, w)(k) - rem(25, wpl)(k))) < 1e-9), 'two stages: mass balance');
+const mixA = R.staged(base, [{amt: 10, props: {pl: 50, ol: 50}}], wOf, null, 0, 10, keys).pts[0].ox;
+check(same(mixA, R.staged(base, [{amt: 10, props: {pl: 1, ol: 1}}], wOf, null, 0, 10, keys).pts[0].ox)
+      && keys.every(k => Math.abs(mixA[k] - (base[k] - rem(5, w)(k) - rem(5, wpl)(k))) < 1e-9), 'assemblage: proportions are scale-free');
+const A = {SiO2: 70, Al2O3: 15, Na2O: 5, CaO: 5, MgO: 3, FeO: 2, H2O: 3};
+const afc = R.staged(base, [{amt: 20, props: {ol: 1}}], wOf, A, 0.5, 20, keys).pts[0];
+check(afc.F === 90 && afc.a === 10 && keys.every(k => Math.abs(afc.ox[k] - (base[k] - rem(20, w)(k) + (k === 'H2O' ? 0 : 0.1 * 98 * A[k] / 100))) < 1e-9), 'AFC: assimilant added at r times the crystallised mass (anhydrous)');
+check(/stage 2 needs/.test(R.staged(base, [{amt: 5, props: {ol: 1}}, {amt: 5, props: {}}], wOf, null, 0, 5, keys).err), 'empty stage refused');
+check(/too little MgO in stage 1/.test(R.staged(base, [{amt: 60, props: {ol: 1}}], wOf, null, 0, 10, keys).err), 'exhaustion reported with its stage');
+check(/no liquid left/.test(R.staged({SiO2: 100}, [{amt: 100, props: {q: 1}}], () => ({SiO2: 100}), null, 0, 50, ['SiO2']).err), 'no liquid left');
+
 console.log('ui modules: ' + (fails ? fails + ' FAILED' : 'all checks passed'));
 process.exit(fails ? 1 : 0);
 """

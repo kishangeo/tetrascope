@@ -10,6 +10,14 @@
  *   (oxides in wt %, not renormalised; `short` lists oxides that ran out)
  * mix(a, b, x, keys)          -> (1 - x) a + x b, oxide by oxide (wt %)
  * steps(max, step)            -> [step, 2 step, ..., max]
+ * staged(base, stages, wOf, assim, r, step, keys) -> {pts, err}: crystallisation
+ *   in successive stages, each removing `amt` % of the parent's anhydrous
+ *   mass as an assemblage (`props`: mineral key -> proportion, any scale;
+ *   `wOf(key)` gives the mineral's oxide wt %). With an assimilant (oxide wt %)
+ *   and r = Ma/Mc > 0, r times the crystallised mass is added at the same time
+ *   (AFC). Phases are constant within a stage, so each stage is exact mass
+ *   balance (straight in oxide space). pts: one per tick, {f: crystallised %,
+ *   a: assimilated %, F: liquid % of the parent, stage, ox}.
  * No DOM access: testable in Node. */
 (function (root) {
   "use strict";
@@ -66,7 +74,43 @@
     return out;
   }
 
-  var api = { MINERALS: MINERALS, title: title, wtPercent: wtPercent, subtract: subtract, mix: mix, steps: steps };
+  function staged(base, stages, wOf, assim, r, step, keys) {
+    var mass = 0, aSum = 0, pts = [], f = 0, gone = {};
+    keys.forEach(function (k) { if (!VOLATILE[k]) mass += base[k] || 0; });
+    r = assim && r > 0 ? r : 0;
+    if (r) keys.forEach(function (k) { if (!VOLATILE[k]) aSum += assim[k] || 0; });
+    if (r && !(aSum > 0)) return { pts: [], err: "the assimilant has no oxides" };
+    for (var s = 0; s < stages.length; s++) {
+      var st = stages[s], tot = 0, w = {};
+      Object.keys(st.props).forEach(function (m) { if (st.props[m] > 0) tot += st.props[m]; });
+      if (!(st.amt > 0) || !(tot > 0)) return { pts: pts, err: "stage " + (s + 1) + " needs an amount and at least one mineral" };
+      Object.keys(st.props).forEach(function (m) {   // assemblage composition, wt %
+        if (!(st.props[m] > 0)) return;
+        var wm = wOf(m);
+        Object.keys(wm).forEach(function (k) { w[k] = (w[k] || 0) + wm[k] * st.props[m] / tot; });
+      });
+      var marks = steps(st.amt, step);
+      for (var i = 0; i < marks.length; i++) {
+        var fc = f + marks[i], ox = {}, short = [];
+        keys.forEach(function (k) {   // per 100 g of parent: crystallised so far out, r times that of assimilant in
+          var out = (gone[k] || 0) + marks[i] / 100 * mass * (w[k] || 0) / 100;
+          var v = (base[k] || 0) - out + (r && !VOLATILE[k] ? r * fc / 100 * mass * (assim[k] || 0) / aSum : 0);
+          if (v < -1e-9) short.push(k);
+          ox[k] = Math.max(0, v);
+        });
+        var F = 100 - fc + r * fc;
+        if (short.length) return { pts: pts, err: "too little " + short.join(", ") + " in stage " + (s + 1) + " at " + round(fc) + " % crystallised" };
+        if (!(F > 0.5)) return { pts: pts, err: "no liquid left at " + round(fc) + " % crystallised" };
+        pts.push({ f: round(fc), a: round(r * fc), F: round(F), stage: s, ox: ox });
+      }
+      Object.keys(w).forEach(function (k) { gone[k] = (gone[k] || 0) + st.amt / 100 * mass * w[k] / 100; });
+      f += st.amt;
+    }
+    return { pts: pts, err: null };
+  }
+  function round(v) { return Math.round(v * 1e6) / 1e6; }
+
+  var api = { staged: staged, MINERALS: MINERALS, title: title, wtPercent: wtPercent, subtract: subtract, mix: mix, steps: steps };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.OharaPetro = api;
 })(this);

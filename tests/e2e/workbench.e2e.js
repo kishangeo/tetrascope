@@ -495,6 +495,33 @@ async function projected(page) {
     assert(await page.locator('#svgwrap polyline[stroke="#d97706"]').count() === 0, "self-mixing drawn");
   });
 
+  await test("multi-stage fractionation (FC) and assimilation (AFC) paths", async (page) => {
+    await ready(page);
+    const plag = await page.$eval("#proj", (s) => [...s.options].find((o) => /from plagioclase/.test(o.text)).value);
+    await page.selectOption("#proj", plag);
+    await page.click('[data-tab="t2d"]');
+    await page.click("#stBox summary");
+    await page.check("#stOn");
+    const end = () => page.textContent('#svgwrap polygon[fill="#c2185b"] title');
+    await page.waitForSelector('#svgwrap polygon[fill="#c2185b"]');
+    assert(await end() === "FC: 40 % crystallised (stage 2, 25 % Cpx 50 + Pl 50), liquid 60 % of the parent", "default stages: " + await end());
+    await page.click("#stAdd");
+    await page.fill("#stRows .strow:nth-child(3) input[data-k=amt]", "5");
+    await page.fill("#stRows .strow:nth-child(3) input[data-k=pl]", "1");
+    await page.dispatchEvent("#stRows .strow:nth-child(3) input[data-k=pl]", "change");
+    await page.waitForFunction(() => /^FC: 45 % crystallised \(stage 3, 5 % Pl\)/.test(document.querySelector('#svgwrap polygon[fill="#c2185b"] title').textContent));
+    await page.click('#stRows [data-del="2"]');
+    await page.waitForFunction(() => /^FC: 40 %/.test(document.querySelector('#svgwrap polygon[fill="#c2185b"] title').textContent));
+    // AFC: assimilate a Yoder & Tilley quartz dolerite at r = 0.3
+    await page.click('[data-mode="dataset"]');
+    await page.click("#loadYT");
+    await page.click('[data-mode="sample"]');
+    await page.selectOption("#stAsm", "d0");
+    await page.waitForFunction(() => /^AFC: 40 % crystallised .*, 12 % assimilated, liquid 72 % of the parent$/.test(document.querySelector('#svgwrap polygon[fill="#c2185b"] title').textContent));
+    assert(/Magenta path: assimilation with fractional crystallisation, 15 % Ol, then 25 % Cpx 50 \+ Pl 50 .*assimilating Y&T 1 Quartz dolerite at r = 0\.3/.test(await page.textContent("#cap2d")), "AFC caption wrong");
+    assert(await page.locator('#svgwrap text:text-is("AFC")').count() > 0, "AFC label missing");
+  });
+
   await test("O'Hara 1968 boundaries only in the olivine projection; version badge and What's new", async (page) => {
     await ready(page);
     await page.selectOption("#proj", "cmas_ol_CS_MS_A");

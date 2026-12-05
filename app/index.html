@@ -221,6 +221,11 @@
   .quad{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:6px}
   .quad label,.duo label{font-size:12px;color:var(--muted)}
   .duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:4px}
+  .strow{display:grid;grid-template-columns:14px 1.4fr repeat(5,minmax(0,1fr)) 24px;gap:3px;align-items:center;margin-top:3px}
+  .strow input{padding:3px 4px;min-width:0}
+  .strow .btn{padding:0;width:24px;height:26px}
+  .sthead{font-size:11px;color:var(--muted)}
+  .strow > span:first-child{font-size:11px;color:var(--muted)}
   .fxcomp summary{cursor:pointer;font-size:12.5px;color:var(--muted);margin-top:6px}
   .helptip{text-decoration:underline dotted;text-underline-offset:2px;cursor:help}
   .helpbubble{position:fixed;z-index:60;background:var(--ink);color:var(--panel);font-size:12px;line-height:1.45;padding:7px 10px;
@@ -388,6 +393,15 @@
       <details class="fxcomp"><summary>Mineral compositions</summary>
         <div class="quad" id="fxComp" aria-label="Mineral compositions (mol %)"></div>
         <div class="hint">Olivine Fo, clinopyroxene Mg# (Wo<sub>45</sub>), orthopyroxene En and plagioclase An, in mol %. Magnetite is Fe<sub>3</sub>O<sub>4</sub>.</div>
+      </details>
+      <details class="fxcomp" id="stBox"><summary>Multi-stage path (FC / AFC)</summary>
+        <label class="check"><input type="checkbox" id="stOn"> Draw a multi-stage path from the sample</label>
+        <div class="strow sthead" aria-hidden="true"><span></span><span>% of parent</span><span>Ol</span><span>Cpx</span><span>Opx</span><span>Pl</span><span>Mt</span><span></span></div>
+        <div id="stRows"></div>
+        <button type="button" class="btn ghost sm" id="stAdd" style="margin-top:4px">Add stage</button>
+        <div class="duo"><label>Assimilant<select id="stAsm"></select></label>
+          <label>M<sub>a</sub>/M<sub>c</sub> (r)<input id="stR" type="number" value="0.3" min="0" max="2" step="0.05"></label></div>
+        <div class="hint">Each stage crystallises its per cent of the parent's mass as the minerals in the proportions given (any scale), with the compositions above; ticks use the interval above. With an assimilant, r times the crystallised mass is assimilated at the same time (AFC).</div>
       </details>
       <label class="check" style="margin-top:8px"><input type="checkbox" id="mixOn"> Mixing curve between two compositions</label>
       <div class="duo" id="mixOpts">

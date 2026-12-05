@@ -282,6 +282,8 @@ function runProjection() {
   state.mc = monteCarlo(spec);
   fillMix();
   state.fx = fractionationVectors(spec);
+  var staged = stagedPath(spec);
+  if (staged) state.fx.push(staged);
   state.mix = mixingCurve(spec);
   state.liq = liquidOverlay(spec);
   state.curves = curveOverlay(spec);
@@ -291,7 +293,7 @@ function runProjection() {
 // --------------------------------------------------------------- overlays
 /* Minerals for fractionation vectors: ideal formula units as moles of oxide */
 var PETRO = window.OharaPetro, MINERALS = PETRO.MINERALS;
-var FX_COLORS = { ol: "#2e9e5b", cpx: "#1f7fbf", opx: "#9a6b1f", pl: "#8e5bd0", mt: "#666666" };
+var FX_COLORS = { model: "#c2185b", ol: "#2e9e5b", cpx: "#1f7fbf", opx: "#9a6b1f", pl: "#8e5bd0", mt: "#666666" };
 var MIX_COLOR = "#d97706";
 $("fxChips").innerHTML = MINERALS.map(function (m) {
   return '<button type="button" data-fx="' + m.key + '" aria-pressed="false">' + m.name + '</button>';
@@ -345,7 +347,9 @@ function mixEnds() {
   return out;
 }
 function fillMix() {
-  var ends = mixEnds();
+  var ends = mixEnds(), asm = $("stAsm"), was = asm.value;
+  asm.innerHTML = '<option value="">None (FC)</option>' + ends.map(function (e) { return '<option value="' + e.key + '">' + esc(shortLabel(e.label)) + '</option>'; }).join("");
+  if (ends.some(function (e) { return e.key === was; })) asm.value = was;
   ["mixA", "mixB"].forEach(function (id, j) {
     var sel = $(id), prev = sel.value;
     sel.innerHTML = ends.map(function (e) { return '<option value="' + e.key + '">' + esc(shortLabel(e.label)) + '</option>'; }).join("");
@@ -369,6 +373,59 @@ function mixingCurve(spec) {
     } catch (e) { /* a mixture the model cannot read is left out */ }
   }
   return { a: a, b: b, pts: pts };
+}
+/* Multi-stage path: stages of crystallisation of mineral assemblages, with
+   optional assimilation (AFC); the arithmetic is PETRO.staged */
+var MIN_BY_KEY = {};
+MINERALS.forEach(function (m) { MIN_BY_KEY[m.key] = m; });
+var stages = [{ amt: 15, props: { ol: 1 } }, { amt: 25, props: { pl: 1, cpx: 1 } }];
+function renderStages() {
+  $("stRows").innerHTML = stages.map(function (st, i) {
+    return '<div class="strow"><span>' + (i + 1) + '</span><input type="number" min="0" max="95" step="1" data-st="' + i + '" data-k="amt" value="' + st.amt
+      + '" aria-label="Stage ' + (i + 1) + ': per cent of the parent crystallised">'
+      + MINERALS.map(function (m) {
+        return '<input type="number" min="0" step="any" data-st="' + i + '" data-k="' + m.key + '" value="' + (st.props[m.key] || "")
+          + '" aria-label="Stage ' + (i + 1) + ': proportion of ' + m.mineral + '">';
+      }).join("")
+      + '<button type="button" class="btn ghost sm" data-del="' + i + '" title="Remove stage ' + (i + 1) + '" aria-label="Remove stage ' + (i + 1) + '"'
+      + (stages.length < 2 ? " disabled" : "") + '>×</button></div>';
+  }).join("");
+  $("stAdd").disabled = stages.length >= 6;
+}
+function readStages() {
+  Array.prototype.forEach.call($("stRows").querySelectorAll("input"), function (el) {
+    var st = stages[+el.dataset.st], v = Number(el.value);
+    if (el.dataset.k === "amt") st.amt = v; else st.props[el.dataset.k] = el.value.trim() === "" ? 0 : v;
+  });
+}
+function stageText(st) {
+  var tot = 0, keys = MINERALS.filter(function (m) { return st.props[m.key] > 0; });
+  keys.forEach(function (m) { tot += st.props[m.key]; });
+  return st.amt + " % " + keys.map(function (m) { return m.name + (keys.length > 1 ? " " + Math.round(st.props[m.key] / tot * 100) : ""); }).join(" + ");
+}
+function stagedPath(spec) {
+  if (!$("stOn").checked || !state.comp || !state.res) return null;
+  var step = Number($("fxStep").value), r = Number($("stR").value), opts = readOptions();
+  var asm = mixEnds().filter(function (e) { return e.key === $("stAsm").value; })[0];
+  if (!(r > 0)) asm = null;
+  var out = PETRO.staged(state.comp.oxides, stages, function (k) {
+    return PETRO.wtPercent(MIN_BY_KEY[k].ox(mineralPct(MIN_BY_KEY[k]) / 100), O.MW);
+  }, asm ? asm.comp.oxides : null, asm ? r : 0, step > 0 ? step : 10, O.OXIDES);
+  var name = asm ? "AFC" : "FC", pts = [], err = out.err;
+  out.pts.forEach(function (q) {
+    try {
+      var c = new O.Composition(q.ox, { label: name, feRatio: 0.15, plagMode: opts.plagMode, vertexWeights: opts.vertexWeights });
+      pts.push({ f: q.f, res: O.projectSpec(c, spec), xyzC: O.tetraXYZ(c.cmasVec), xyzB: O.tetraXYZ(c.basaltVec),
+                 tip: name + ": " + q.f + " % crystallised (stage " + (q.stage + 1) + ", " + stageText(stages[q.stage]) + ")"
+                   + (asm ? ", " + q.a + " % assimilated" : "") + ", liquid " + q.F + " % of the parent" });
+    } catch (e) { err = err || e.message; }
+  });
+  var last = pts[pts.length - 1];
+  var title = name + ": " + stages.map(stageText).join(", then ") + " (per cent of the parent)"
+    + (asm ? ", assimilating " + asm.label + " at r = " + r : "");
+  return { m: { key: "model", name: name }, model: true, label: name, title: title, pts: pts,
+           err: err && last ? err + " (path stops at " + last.f + " %)" : err,
+           res: last && last.res, xyzC: last && last.xyzC, xyzB: last && last.xyzB };
 }
 function mixTip(q, m) {
   var p = Math.round(q.x * 100);
@@ -1003,11 +1060,11 @@ function draw2D() {
     if (SL > 1) { dx = sx; dy = sy; L = SL; }
     var ux = dx / L, uy = dy / L, hx = a1[0] - ux * 8, hy = a1[1] - uy * 8, last = v.pts[v.pts.length - 1];
     s.push('<polyline points="' + poly(path) + '" fill="none" stroke="' + col + '" stroke-width="2" stroke-linejoin="round"/>');
-    v.pts.slice(0, -1).forEach(function (q, i) { s.push(tick(path, i + 1, col, "−" + q.f + " % " + v.title)); });
+    v.pts.slice(0, -1).forEach(function (q, i) { s.push(tick(path, i + 1, col, q.tip || "−" + q.f + " % " + v.title)); });
     s.push('<polygon points="' + a1[0].toFixed(1) + ',' + a1[1].toFixed(1) + ' ' + (hx - uy * 4).toFixed(1) + ',' + (hy + ux * 4).toFixed(1)
-      + ' ' + (hx + uy * 4).toFixed(1) + ',' + (hy - ux * 4).toFixed(1) + '" fill="' + col + '"><title>' + esc("−" + last.f + " % " + v.title) + '</title></polygon>');
+      + ' ' + (hx + uy * 4).toFixed(1) + ',' + (hy - ux * 4).toFixed(1) + '" fill="' + col + '"><title>' + esc(last.tip || "−" + last.f + " % " + v.title) + '</title></polygon>');
     markers.push({ x: a1[0], y: a1[1], r: 4 });
-    items.push({ x: a1[0], y: a1[1], text: "−" + v.m.name, size: 10.5, r: 4, priority: 5, fill: col, weight: 600 });
+    items.push({ x: a1[0], y: a1[1], text: v.label || "−" + v.m.name, size: 10.5, r: 4, priority: 5, fill: col, weight: 600 });
     overlayLines.push(path);
   });
   if (state.res) {
@@ -1056,10 +1113,13 @@ function draw2D() {
     + (state.dataRes.length ? " Click a point to inspect it; it is highlighted in every view." : "");
   if (state.mc && state.mc.pts) cap += " Small dots: " + state.mc.n + " Monte Carlo draws with each oxide varied by " + (state.mc.sig * 100).toFixed(1)
     + " % (1σ, relative)" + (binary ? "." : "; dashed ellipse: 95 % confidence region.");
-  if (state.fx && state.fx.length) {
-    cap += " Arrows: the liquid left after removing up to " + fxMax() + " wt % of the mineral (fractionation path"
+  var single = (state.fx || []).filter(function (v) { return !v.model; }), model = (state.fx || []).filter(function (v) { return v.model; })[0];
+  if (single.length) cap += " Arrows: the liquid left after removing up to " + fxMax() + " wt % of the mineral (fractionation path"
       + (fxStep() < fxMax() ? ", ticks every " + fxStep() + " %" : "") + "): "
-      + state.fx.map(function (v) { return v.title; }).join("; ") + ".";
+      + single.map(function (v) { return v.title; }).join("; ") + ".";
+  if (model) cap += " Magenta path: " + (model.m.name === "AFC" ? "assimilation with fractional crystallisation, " : "fractional crystallisation in stages, ")
+      + model.title.replace(/^\w+: /, "") + "; hover a tick for the amounts and the liquid left.";
+  if (state.fx && state.fx.length) {
     state.fx.forEach(function (v) {
       if (v.err) cap += " " + v.m.name + ": " + v.err + ".";
       else if (Math.hypot(v.res.xy[0] - state.res.xy[0], v.res.xy[1] - state.res.xy[1]) < 1e-4)
@@ -1235,12 +1295,13 @@ function draw3D() {
         v.pts.slice(0, -1).forEach(function (q) {
           var t = space === "cmas" ? q.xyzC : q.xyzB; if (!t) return;
           var pp = proj3(t); ctx.beginPath(); ctx.arc(pp[0], pp[1], 2.2, 0, 6.3); ctx.fill();
-          hits3d.push({ x: pp[0], y: pp[1], text: "after removing " + q.f + " % " + v.title });
+          hits3d.push({ x: pp[0], y: pp[1], text: q.tip || "after removing " + q.f + " % " + v.title });
         });
         ctx.beginPath(); ctx.moveTo(e[0], e[1]); ctx.lineTo(e[0] - ux * 8 - uy * 4, e[1] - uy * 8 + ux * 4);
         ctx.lineTo(e[0] - ux * 8 + uy * 4, e[1] - uy * 8 - ux * 4); ctx.closePath(); ctx.fill();
-        ctx.font = "600 11px Segoe UI, sans-serif"; ctx.fillText("−" + v.m.name, e[0] + 5, e[1] + 12);
-        hits3d.push({ x: e[0], y: e[1], text: "after removing " + v.pts[v.pts.length - 1].f + " % " + v.title });
+        ctx.font = "600 11px Segoe UI, sans-serif"; ctx.fillText(v.label || "−" + v.m.name, e[0] + 5, e[1] + 12);
+        var lq = v.pts[v.pts.length - 1];
+        hits3d.push({ x: e[0], y: e[1], text: lq.tip || "after removing " + lq.f + " % " + v.title });
       });
       ctx.fillStyle = cSample; ctx.strokeStyle = panel; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(sp[0], sp[1], 6, 0, 6.3); ctx.fill(); ctx.stroke();
@@ -1926,7 +1987,7 @@ document.querySelectorAll("[data-doc]").forEach(function (b) { b.addEventListene
 var TODAY = new Date().toISOString().slice(0, 10);
 // keep TOOL_VERSION equal to pyproject.toml (tools/build_definitions.py checks it);
 // TOOL_DOI is the Zenodo concept DOI, which resolves to the latest version
-var TOOL_VERSION = "0.12.2", TOOL_DOI = "10.5281/zenodo.24820778";
+var TOOL_VERSION = "0.13.0", TOOL_DOI = "10.5281/zenodo.24820778";
 var TOOL_CITE = "Tiwari, K. (2026). TetraScope: O'Hara projection workbench (version " + TOOL_VERSION + ") [Software]. Zenodo. https://doi.org/" + TOOL_DOI;
 /* Version badge and What's new (release notes bundled by tools/build_definitions.py) */
 (function () {
@@ -2305,7 +2366,17 @@ window.addEventListener("hashchange", function () { if (readHash() === true) cal
 syncThemeSwitch();
 fillProjections();
 renderCollection();
-["mcOn", "mcSig", "mcN", "fxPct", "fxStep", "mixOn", "mixA", "mixB"].forEach(function (id) {
+renderStages();
+$("stRows").addEventListener("change", function () { readStages(); if (state.comp) runProjection(); });
+$("stRows").addEventListener("click", function (e) {
+  var b = e.target.closest("[data-del]"); if (!b) return;
+  readStages(); stages.splice(+b.dataset.del, 1); renderStages(); if (state.comp) runProjection();
+});
+$("stAdd").addEventListener("click", function () {
+  readStages(); stages.push({ amt: 10, props: {} }); renderStages();
+  $("stRows").lastElementChild.querySelector("input").focus();
+});
+["mcOn", "mcSig", "mcN", "fxPct", "fxStep", "mixOn", "mixA", "mixB", "stOn", "stAsm", "stR"].forEach(function (id) {
   $(id).addEventListener("change", function () { if (state.comp || state.dataset.length) runProjection(); });
 });
 $("fxComp").addEventListener("change", function () { syncFxTitles(); if (state.comp) runProjection(); });
