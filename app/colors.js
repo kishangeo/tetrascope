@@ -22,7 +22,7 @@
   var NUM_RE = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
 
   function blank(v) { return v === null || v === undefined || String(v).trim() === ""; }
-  function isNum(v) { return typeof v === "number" ? isFinite(v) : NUM_RE.test(String(v).trim()); }
+  function isNum(v) { return typeof v === "number" ? isFinite(v) : NUM_RE.test(String(v).trim()) && isFinite(Number(v)); }   // "1e309" is not
   function short(x, span) {                  // enough digits to tell neighbouring bands apart
     var d = span > 0 ? Math.max(0, Math.min(12, 1 - Math.floor(Math.log10(span / BANDS)))) : 2;
     return x.toFixed(d);

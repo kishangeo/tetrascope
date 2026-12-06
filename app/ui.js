@@ -920,7 +920,12 @@ function pan2d(dx, dy) { var V = state.view2d; if (V.z === 1) return; V.c = [V.c
     drag.last = p;                               // the frame is fixed in SVG units, so the next point stays comparable
     if (!frame) frame = requestAnimationFrame(function () { frame = 0; draw2D(); });
   });
-  function end() { if (drag && drag.moved) swallow = true; drag = null; wrap.classList.remove("panning"); }
+  function end(e) {
+    if (drag && drag.moved && e.type === "pointerup") {   // the click, if any, follows in the same task
+      swallow = true; setTimeout(function () { swallow = false; }, 0);
+    }
+    drag = null; wrap.classList.remove("panning");
+  }
   wrap.addEventListener("pointerup", end);
   wrap.addEventListener("pointercancel", end);
   wrap.addEventListener("click", function (e) { if (swallow) { swallow = false; e.stopPropagation(); } }, true);   // a drag is not a click
@@ -2077,7 +2082,7 @@ document.querySelectorAll("[data-doc]").forEach(function (b) { b.addEventListene
 var TODAY = new Date().toISOString().slice(0, 10);
 // keep TOOL_VERSION equal to pyproject.toml (tools/build_definitions.py checks it);
 // TOOL_DOI is the Zenodo concept DOI, which resolves to the latest version
-var TOOL_VERSION = "0.14.0", TOOL_DOI = "10.5281/zenodo.24820778";
+var TOOL_VERSION = "0.14.1", TOOL_DOI = "10.5281/zenodo.24820778";
 var TOOL_CITE = "Tiwari, K. (2026). TetraScope: O'Hara projection workbench (version " + TOOL_VERSION + ") [Software]. Zenodo. https://doi.org/" + TOOL_DOI;
 /* Version badge and What's new (release notes bundled by tools/build_definitions.py) */
 (function () {

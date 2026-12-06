@@ -9,7 +9,7 @@
  *   the fraction f of the anhydrous mass of `base` as a solid of wt % `w`
  *   (oxides in wt %, not renormalised; `short` lists oxides that ran out)
  * mix(a, b, x, keys)          -> (1 - x) a + x b, oxide by oxide (wt %)
- * steps(max, step)            -> [step, 2 step, ..., max]
+ * steps(max, step)            -> [step, 2 step, ..., max], at most 200 ticks
  * staged(base, stages, wOf, assim, r, step, keys) -> {pts, err}: crystallisation
  *   in successive stages, each removing `amt` % of the parent's anhydrous
  *   mass as an assemblage (`props`: mineral key -> proportion, any scale;
@@ -69,7 +69,8 @@
   function steps(max, step) {
     var out = [];
     if (!(max > 0) || !(step > 0)) return out;
-    for (var i = 1; i * step < max - 1e-9 && out.length < 200; i++) out.push(Math.round(i * step * 1e6) / 1e6);
+    step = Math.max(step, max / 200);   // at most 200 ticks, evenly spread
+    for (var i = 1; i * step < max - 1e-9; i++) out.push(Math.round(i * step * 1e6) / 1e6);
     out.push(max);
     return out;
   }
@@ -79,6 +80,7 @@
     keys.forEach(function (k) { if (!VOLATILE[k]) mass += base[k] || 0; });
     r = assim && r > 0 ? r : 0;
     if (r) keys.forEach(function (k) { if (!VOLATILE[k]) aSum += assim[k] || 0; });
+    if (!(mass > 0)) return { pts: [], err: "the parent has no oxides" };
     if (r && !(aSum > 0)) return { pts: [], err: "the assimilant has no oxides" };
     for (var s = 0; s < stages.length; s++) {
       var st = stages[s], tot = 0, w = {};

@@ -49,6 +49,7 @@ check(proto.entries.length === 3 && /^#/.test(proto.colorOf('constructor')) && p
 const big = K.scale(Array.from({length: 300000}, (_, i) => i), false);
 check(big.min === 0 && big.max === 299999, '300 000 values without a stack overflow');
 const tiny = K.scale([0.70301, 0.70302, 0.70304], false).entries.map(e => e.label);
+check(K.scale(['1e309', '2'], false).type === 'cat', 'overflowing number strings are not numeric');
 check(new Set(tiny).size === 6, 'tiny span: band labels distinct: ' + tiny);
 
 // png.js
@@ -75,6 +76,8 @@ const r = R.subtract(base, w, 0.2, keys);
 check(!r.short.length && keys.every(k => near(r.ox[k] + (k === 'H2O' ? 0 : 0.2 * 98 * (w[k] || 0) / 100), base[k])), 'mass balance, water not counted');
 check(R.subtract(base, w, 0.9, keys).short.indexOf('MgO') >= 0 && R.subtract(base, w, 0.05, keys).short.length === 0, 'an oxide that runs out is reported');
 check(R.steps(30, 10).join() === '10,20,30' && R.steps(25, 10).join() === '10,20,25' && R.steps(0, 5).length === 0, 'steps');
+const many2 = R.steps(50, 0.01);
+check(many2.length === 200 && near(many2[1] - many2[0], 0.25) && many2[199] === 50, 'tiny step: 200 even ticks');
 const m0 = R.mix(base, w, 0, keys), m1 = R.mix(base, w, 1, keys), mh = R.mix(base, w, 0.5, keys);
 check(m0.SiO2 === 50 && near(m1.SiO2, w.SiO2) && near(mh.MgO, (10 + w.MgO) / 2), 'mixing end members and midpoint');
 
@@ -95,6 +98,7 @@ const afc = R.staged(base, [{amt: 20, props: {ol: 1}}], wOf, A, 0.5, 20, keys).p
 check(afc.F === 90 && afc.a === 10 && keys.every(k => Math.abs(afc.ox[k] - (base[k] - rem(20, w)(k) + (k === 'H2O' ? 0 : 0.1 * 98 * A[k] / 100))) < 1e-9), 'AFC: assimilant added at r times the crystallised mass (anhydrous)');
 check(/stage 2 needs/.test(R.staged(base, [{amt: 5, props: {ol: 1}}, {amt: 5, props: {}}], wOf, null, 0, 5, keys).err), 'empty stage refused');
 check(/too little MgO in stage 1/.test(R.staged(base, [{amt: 60, props: {ol: 1}}], wOf, null, 0, 10, keys).err), 'exhaustion reported with its stage');
+check(/parent has no oxides/.test(R.staged({H2O: 5}, [{amt: 10, props: {ol: 1}}], wOf, null, 0, 5, keys).err), 'zero-mass parent refused');
 check(/no liquid left/.test(R.staged({SiO2: 100}, [{amt: 100, props: {q: 1}}], () => ({SiO2: 100}), null, 0, 50, ['SiO2']).err), 'no liquid left');
 
 console.log('ui modules: ' + (fails ? fails + ' FAILED' : 'all checks passed'));
