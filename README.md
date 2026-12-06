@@ -2,8 +2,8 @@
 
 **O'Hara projection workbench** - live at <https://tetrascope.vercel.app/app/>
 
-[![Release](https://img.shields.io/badge/release-v0.15.1-blue)](https://github.com/kishangeo/tetrascope/releases/tag/v0.15.1)
-[![DOI v0.15.1](https://zenodo.org/badge/DOI/10.5281/zenodo.24892950.svg)](https://doi.org/10.5281/zenodo.24892950)
+[![Release](https://img.shields.io/badge/release-v0.15.2-blue)](https://github.com/kishangeo/tetrascope/releases/tag/v0.15.2)
+[![DOI v0.15.2](https://zenodo.org/badge/DOI/10.5281/zenodo.24894698.svg)](https://doi.org/10.5281/zenodo.24894698)
 [![DOI all versions](https://zenodo.org/badge/DOI/10.5281/zenodo.24820778.svg)](https://doi.org/10.5281/zenodo.24820778)
 
 Created by [Kishan Tiwari](https://kishangeo.github.io/) ([ORCID 0000-0003-0014-914X](https://orcid.org/0000-0003-0014-914X)).
@@ -524,8 +524,8 @@ run `python tools/build_definitions.py` and commit the regenerated
 Please cite the original sources of the method (O'Hara 1968; Yoder & Tilley
 1962) and this implementation:
 
-> Tiwari, K. (2026). TetraScope: O'Hara projection workbench (version 0.15.1)
-> [Software]. Zenodo. <https://doi.org/10.5281/zenodo.24892950>
+> Tiwari, K. (2026). TetraScope: O'Hara projection workbench (version 0.15.2)
+> [Software]. Zenodo. <https://doi.org/10.5281/zenodo.24894698>
 
 To cite all versions, use the concept DOI
 [10.5281/zenodo.24820778](https://doi.org/10.5281/zenodo.24820778), which
