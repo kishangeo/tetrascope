@@ -243,6 +243,7 @@
   #svgwrap [data-i]{cursor:pointer}
   .stage2d{position:relative}
   .stage2d .hud.tr{top:20px}
+  #svgwrap{touch-action:pan-x pan-y}         /* one finger scrolls the page, two pinch-zoom the diagram */
   #svgwrap.zoomed{touch-action:none;cursor:grab}
   #svgwrap.panning{cursor:grabbing}
   .hud.tr button:disabled{opacity:.4;cursor:default}
@@ -405,6 +406,7 @@
         <div class="strow sthead" aria-hidden="true"><span></span><span>% of parent</span><span>Ol</span><span>Cpx</span><span>Opx</span><span>Pl</span><span>Mt</span><span></span></div>
         <div id="stRows"></div>
         <button type="button" class="btn ghost sm" id="stAdd" style="margin-top:4px">Add stage</button>
+        <button type="button" class="btn ghost sm" id="stCsv" style="margin-top:4px" disabled title="The parent and each tick: stage, per cent crystallised and assimilated, liquid left, liquid oxides (wt %, to 100) and plot coordinates">Download path (CSV)</button>
         <div class="duo"><label>Assimilant<select id="stAsm"></select></label>
           <label>M<sub>a</sub>/M<sub>c</sub> (r)<input id="stR" type="number" value="0.3" min="0" max="2" step="0.05"></label></div>
         <div class="hint">Each stage crystallises its per cent of the parent's mass as the minerals in the proportions given (any scale), with the compositions above; ticks use the interval above. With an assimilant, r times the crystallised mass is assimilated at the same time (AFC).</div>
@@ -566,7 +568,7 @@
 
     <div id="t2d" role="tabpanel" class="hidden">
       <div class="stage2d">
-        <div id="svgwrap" tabindex="0" role="group" aria-label="Projected diagram. Plus and minus or Ctrl and the mouse wheel zoom; when zoomed, drag or use the arrow keys to pan; 0 resets."></div>
+        <div id="svgwrap" tabindex="0" role="group" aria-label="Projected diagram. Plus and minus, Ctrl and the mouse wheel, or a two-finger pinch zoom; when zoomed, drag or use the arrow keys to pan; 0 resets."></div>
         <div class="hud tr">
           <button id="z2out" title="Zoom out (minus key)" aria-label="Zoom the diagram out">&minus;</button>
           <button id="z2in" title="Zoom in (plus key, or Ctrl + wheel)" aria-label="Zoom the diagram in">+</button>

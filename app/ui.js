@@ -284,6 +284,8 @@ function runProjection() {
   state.fx = fractionationVectors(spec);
   var staged = stagedPath(spec);
   if (staged) state.fx.push(staged);
+  state.staged = staged;
+  $("stCsv").disabled = !(staged && staged.pts.length);
   state.mix = mixingCurve(spec);
   state.liq = liquidOverlay(spec);
   state.curves = curveOverlay(spec);
@@ -415,7 +417,7 @@ function stagedPath(spec) {
   out.pts.forEach(function (q) {
     try {
       var c = new O.Composition(q.ox, { label: name, feRatio: 0.15, plagMode: opts.plagMode, vertexWeights: opts.vertexWeights });
-      pts.push({ f: q.f, res: O.projectSpec(c, spec), xyzC: O.tetraXYZ(c.cmasVec), xyzB: O.tetraXYZ(c.basaltVec),
+      pts.push({ f: q.f, a: q.a, F: q.F, stage: q.stage, ox: q.ox, res: O.projectSpec(c, spec), xyzC: O.tetraXYZ(c.cmasVec), xyzB: O.tetraXYZ(c.basaltVec),
                  tip: name + ": " + q.f + " % crystallised (stage " + (q.stage + 1) + ", " + stageText(stages[q.stage]) + ")"
                    + (asm ? ", " + q.a + " % assimilated" : "") + ", liquid " + q.F + " % of the parent" });
     } catch (e) { err = err || e.message; }
@@ -426,6 +428,23 @@ function stagedPath(spec) {
   return { m: { key: "model", name: name }, model: true, label: name, title: title, pts: pts,
            err: err && last ? err + " (path stops at " + last.f + " %)" : err,
            res: last && last.res, xyzC: last && last.xyzC, xyzB: last && last.xyzB };
+}
+/* The modelled liquid line of descent as CSV: the parent, then one row per tick.
+   Oxides are the liquid renormalised to 100 wt %, as MELTS and Petrolog report them. */
+function stagedCSV(v) {
+  var ox = O.OXIDES, keys = Object.keys(state.res.components);
+  var head = ["step", "stage", "assemblage", "crystallised_pct_of_parent", "assimilated_pct_of_parent", "liquid_pct_of_parent"]
+    .concat(ox.map(function (k) { return k + "_wt%"; }), keys.map(function (k) { return "proj_" + k; }), ["x", "y"]);
+  var rows = [{ f: 0, a: 0, F: 100, stage: -1, ox: state.comp.oxides, res: state.res }].concat(v.pts);
+  var out = [csvCell("# " + v.title + "; projection: " + state.res.title), head.map(csvCell).join(",")];
+  rows.forEach(function (q, i) {
+    var t = 0; ox.forEach(function (k) { t += q.ox[k] || 0; });
+    out.push([i, q.stage + 1, q.stage < 0 ? "parent" : stageText(stages[q.stage]), q.f, q.a, q.F]
+      .concat(ox.map(function (k) { return ((q.ox[k] || 0) / t * 100).toFixed(3); }),
+              keys.map(function (k) { return q.res.components[k].toFixed(4); }),
+              [q.res.xy[0].toFixed(5), q.res.xy[1].toFixed(5)]).map(csvCell).join(","));
+  });
+  return out.join("\r\n");
 }
 function mixTip(q, m) {
   var p = Math.round(q.x * 100);
@@ -883,7 +902,7 @@ document.addEventListener("keydown", function (e) {
   });
 })();
 
-/* 2-D zoom and pan: Ctrl + wheel (or a trackpad pinch) about the pointer,
+/* 2-D zoom and pan: Ctrl + wheel (or a trackpad pinch) or a two-finger pinch about the pointer,
    + and - keys or buttons about the centre; drag or arrow keys pan */
 function zoom2d(f, at) {
   var V = state.view2d, z = Math.min(8, Math.max(1, V.z * f));
@@ -896,7 +915,8 @@ function zoom2d(f, at) {
 }
 function pan2d(dx, dy) { var V = state.view2d; if (V.z === 1) return; V.c = [V.c[0] - dx / V.z, V.c[1] - dy / V.z]; draw2D(); }
 (function () {
-  var wrap = $("svgwrap"), drag = null, swallow = false, frame = 0;
+  var wrap = $("svgwrap"), drag = null, swallow = false, frame = 0, touches = {}, pinch = null;
+  function touchPair() { var k = Object.keys(touches); return k.length === 2 ? [touches[k[0]], touches[k[1]]] : null; }
   function svgPoint(e) {
     var svg = wrap.querySelector("svg"), m = svg && svg.getScreenCTM(); if (!m) return null;
     var p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; p = p.matrixTransform(m.inverse());
@@ -907,10 +927,30 @@ function pan2d(dx, dy) { var V = state.view2d; if (V.z === 1) return; V.c = [V.c
     e.preventDefault(); zoom2d(e.deltaY < 0 ? 1.2 : 1 / 1.2, svgPoint(e));
   }, { passive: false });
   wrap.addEventListener("pointerdown", function (e) {
+    if (e.pointerType === "touch") {            // two fingers pinch-zoom about their midpoint
+      touches[e.pointerId] = { x: e.clientX, y: e.clientY };
+      var t = touchPair();
+      if (t) {
+        drag = null; wrap.classList.remove("panning");
+        Object.keys(touches).forEach(function (id) { try { wrap.setPointerCapture(+id); } catch (_) {} });
+        pinch = { d: Math.hypot(t[0].x - t[1].x, t[0].y - t[1].y) };
+        return;
+      }
+    }
     if (state.view2d.z === 1 || e.button !== 0) return;
     drag = { id: e.pointerId, last: svgPoint(e), x: e.clientX, y: e.clientY, moved: false };
   });
   wrap.addEventListener("pointermove", function (e) {
+    if (touches[e.pointerId]) { touches[e.pointerId] = { x: e.clientX, y: e.clientY }; }
+    if (pinch && touches[e.pointerId]) {
+      var t = touchPair(); if (!t) return;
+      var d = Math.hypot(t[0].x - t[1].x, t[0].y - t[1].y);
+      if (pinch.d > 0 && Math.abs(d / pinch.d - 1) > 0.02) {
+        zoom2d(d / pinch.d, svgPoint({ clientX: (t[0].x + t[1].x) / 2, clientY: (t[0].y + t[1].y) / 2 }));
+        pinch.d = d; pinch.used = true;
+      }
+      return;
+    }
     if (!drag || e.pointerId !== drag.id) return;
     if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 4) return;
     if (!drag.moved) { drag.moved = true; wrap.setPointerCapture(e.pointerId); wrap.classList.add("panning"); }
@@ -921,6 +961,11 @@ function pan2d(dx, dy) { var V = state.view2d; if (V.z === 1) return; V.c = [V.c
     if (!frame) frame = requestAnimationFrame(function () { frame = 0; draw2D(); });
   });
   function end(e) {
+    delete touches[e.pointerId];
+    if (pinch) {                                // lifting one finger ends the pinch; no click from it
+      if (pinch.used) { swallow = true; setTimeout(function () { swallow = false; }, 0); }
+      pinch = null; return;
+    }
     if (drag && drag.moved && e.type === "pointerup") {   // the click, if any, follows in the same task
       swallow = true; setTimeout(function () { swallow = false; }, 0);
     }
@@ -2082,7 +2127,7 @@ document.querySelectorAll("[data-doc]").forEach(function (b) { b.addEventListene
 var TODAY = new Date().toISOString().slice(0, 10);
 // keep TOOL_VERSION equal to pyproject.toml (tools/build_definitions.py checks it);
 // TOOL_DOI is the Zenodo concept DOI, which resolves to the latest version
-var TOOL_VERSION = "0.14.1", TOOL_DOI = "10.5281/zenodo.24820778";
+var TOOL_VERSION = "0.15.0", TOOL_DOI = "10.5281/zenodo.24820778";
 var TOOL_CITE = "Tiwari, K. (2026). TetraScope: O'Hara projection workbench (version " + TOOL_VERSION + ") [Software]. Zenodo. https://doi.org/" + TOOL_DOI;
 /* Version badge and What's new (release notes bundled by tools/build_definitions.py) */
 (function () {
@@ -2467,6 +2512,10 @@ $("stRows").addEventListener("change", function () { readStages(); if (state.com
 $("stRows").addEventListener("click", function (e) {
   var b = e.target.closest("[data-del]"); if (!b) return;
   readStages(); stages.splice(+b.dataset.del, 1); renderStages(); if (state.comp) runProjection();
+});
+$("stCsv").addEventListener("click", function () {
+  var v = state.staged; if (!v || !v.pts.length) return;
+  download("tetrascope_" + v.label.toLowerCase() + "_path.csv", "text/csv", stagedCSV(v));
 });
 $("stAdd").addEventListener("click", function () {
   readStages(); stages.push({ amt: 10, props: {} }); renderStages();

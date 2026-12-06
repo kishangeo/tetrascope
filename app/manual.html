@@ -433,7 +433,10 @@ collection, offline use) are tested in Chromium.</p>
       or AFC, with ticks at the interval set for fractionation paths and at every stage boundary; hover a tick for the amount crystallised,
       the amount assimilated, the stage and the liquid left as a per cent of the parent. Within a stage the phases and their compositions do
       not change, so this is exact mass balance for major elements, not a model of which phases crystallise; choose the assemblages from
-      experiments or petrography. The path stops, and the caption says why, where an oxide runs out or no liquid is left.</li>
+      experiments or petrography. The path stops, and the caption says why, where an oxide runs out or no liquid is left.
+      <i>Download path (CSV)</i> saves the parent and every tick: stage, assemblage, per cent crystallised and assimilated, liquid left,
+      the liquid's oxides renormalised to 100&nbsp;wt&nbsp;% (as MELTS and Petrolog report them) and the projected coordinates, for direct
+      comparison with those programs.</li>
   <li><b>Pressure.</b> Boundaries shift strongly with pressure (&sect;4); compare with experiments at the relevant pressure.</li>
   <li><b>Near a plane,</b> treat the side as uncertain: an analytical error of a few tenths of a per cent in SiO<sub>2</sub> or Na<sub>2</sub>O can
       move a composition across it.</li>
@@ -482,8 +485,8 @@ collection, offline use) are tested in Chromium.</p>
       even in dark mode. The choices are remembered in this browser. The SVG is organised in named layers (frame, reference phases,
       data, O'Hara boundaries, experimental liquids, uncertainty, mixing, fractionation, sample, labels, legend) that Inkscape and
       Illustrator open as layers, so each can be restyled or hidden in one step.</li>
-  <li><b>Zoom the diagram</b> with the + and &minus; buttons over it, Ctrl (&#8984; on a Mac) and the mouse wheel or a trackpad pinch,
-      or the + and &minus; keys once the diagram has keyboard focus. When zoomed, drag or use the arrow keys to pan; Reset or 0 shows the
+  <li><b>Zoom the diagram</b> with the + and &minus; buttons over it, Ctrl (&#8984; on a Mac) and the mouse wheel, a trackpad pinch,
+      a two-finger pinch on a touch screen, or the + and &minus; keys once the diagram has keyboard focus. When zoomed, drag (one finger on a touch screen) or use the arrow keys to pan; at full view one finger still scrolls the page; Reset or 0 shows the
       whole diagram. Zooming spreads crowded points apart while symbols and labels keep their size, and labels are placed again for
       the view. SVG and PNG exports show the current view, clipped to the plot area. Changing the diagram returns to the full view.</li>
   <li><b>Offline</b>: once loaded over http(s), TetraScope works without a connection and can be installed as an app.</li>

@@ -176,7 +176,7 @@ Three panes: input on the left, diagrams in the middle, an inspector on the righ
   figure presets set the width for journal columns (85, 120, 175 mm), the PNG
   resolution (300-1200 dpi, written into the file), a white or transparent
   background, and whether labels and legend are included. Zoom (buttons,
-  Ctrl + wheel, + and − keys) and pan (drag, arrow keys) spread a crowded
+  Ctrl + wheel, two-finger pinch, + and − keys) and pan (drag, arrow keys) spread a crowded
   corner apart at constant symbol size; exports show the current view, and
   the SVG comes in named layers (frame, data, boundaries, fractionation,
   labels, legend and so on) for Inkscape or Illustrator.
@@ -201,6 +201,8 @@ Three panes: input on the left, diagrams in the middle, an inspector on the righ
   olivine, then 25 % clinopyroxene + plagioclase, as per cent of the parent),
   optionally assimilating the sample or a dataset row at r = Ma/Mc (AFC,
   DePaolo 1981), by exact mass balance with constant phases per stage.
+  The path downloads as CSV (liquid oxides to 100 wt % and plot
+  coordinates per tick) to compare with MELTS or Petrolog runs.
 * **O'Hara (1968) phase boundaries**: the 1 atm and 10 kb boundaries of his
   Fig. 4A, the 15 kb boundaries of Fig. 4B, the 20 and 30 kb boundaries of
   Fig. 4C, and the 30 kb solid-solution limits and three-phase triangles of his

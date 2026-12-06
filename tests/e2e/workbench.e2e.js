@@ -520,6 +520,19 @@ async function projected(page) {
     await page.waitForFunction(() => /^AFC: 40 % crystallised .*, 12 % assimilated, liquid 72 % of the parent$/.test(document.querySelector('#svgwrap polygon[fill="#c2185b"] title').textContent));
     assert(/Magenta path: assimilation with fractional crystallisation, 15 % Ol, then 25 % Cpx 50 \+ Pl 50 .*assimilating Y&T 1 Quartz dolerite at r = 0\.3/.test(await page.textContent("#cap2d")), "AFC caption wrong");
     assert(await page.locator('#svgwrap text:text-is("AFC")').count() > 0, "AFC label missing");
+    // the path as CSV: parent row, then one per tick, liquid oxides to 100 wt %
+    const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#stCsv")]);
+    assert(dl.suggestedFilename() === "tetrascope_afc_path.csv", "CSV name: " + dl.suggestedFilename());
+    const lines = fs.readFileSync(await dl.path(), "utf8").split("\r\n");
+    assert(/^"# AFC: .*assimilating Y&T 1 Quartz dolerite at r = 0\.3; projection: /.test(lines[0]), "CSV title: " + lines[0]);
+    const head = lines[1].split(","), last = lines[lines.length - 1].split(",");
+    assert(head.slice(0, 6).join() === "step,stage,assemblage,crystallised_pct_of_parent,assimilated_pct_of_parent,liquid_pct_of_parent" && head.includes("SiO2_wt%") && head[head.length - 1] === "y", "CSV header: " + lines[1]);
+    assert(lines[2].split(",").slice(1, 6).join() === "0,parent,0,0,100", "CSV parent row: " + lines[2]);
+    assert(last[3] === "40" && last[4] === "12" && last[5] === "72", "CSV last row: " + lines[lines.length - 1]);
+    const oxSum = head.map((h, i) => /_wt%$/.test(h) ? Number(last[i]) : 0).reduce((x, y) => x + y, 0);
+    assert(Math.abs(oxSum - 100) < 0.05, "liquid oxides do not sum to 100: " + oxSum);
+    await page.uncheck("#stOn");
+    await page.waitForFunction(() => document.querySelector("#stCsv").disabled);
   });
 
   await test("2-D zoom and pan; SVG export in named layers", async (page) => {
@@ -545,6 +558,18 @@ async function projected(page) {
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.keyboard.down("Control"); await page.mouse.wheel(0, -100); await page.keyboard.up("Control");
     assert(/Zoomed ×1\.9/.test(await page.textContent("#cap2d")), "Ctrl + wheel did not zoom: " + (await page.textContent("#cap2d")).slice(-140));
+    // two-finger pinch (touch pointers) zooms about the midpoint; spreading the fingers zooms in
+    const wb = await page.locator("#svgwrap").boundingBox(), mx = wb.x + wb.width / 2, my = wb.y + wb.height / 2;
+    const zoomOf = async () => { const m = /Zoomed ×([0-9.]+)/.exec(await page.textContent("#cap2d")); return m ? Number(m[1]) : 1; };
+    const z0 = await zoomOf();
+    const touch = (type, id, x) => page.dispatchEvent("#svgwrap", type, { pointerId: id, pointerType: "touch", isPrimary: id === 11, button: 0, clientX: x, clientY: my, bubbles: true });
+    await touch("pointerdown", 11, mx - 40); await touch("pointerdown", 12, mx + 40);
+    await touch("pointermove", 11, mx - 80); await touch("pointermove", 12, mx + 80);
+    await touch("pointerup", 11, mx - 80); await touch("pointerup", 12, mx + 80);
+    const z1 = await zoomOf();
+    assert(z1 > z0 * 1.5, "pinch did not zoom in: " + z0 + " -> " + z1);
+    await page.click("#z2out");   // the pinch does not swallow the next click
+    assert(await zoomOf() < z1, "zoom-out click after a pinch was ignored");
     // points can still be picked when zoomed
     const pick = await page.$$eval('#svgwrap circle[data-i]', (cs) => cs.map((c) => c.dataset.i).find((i) => i !== "-1"));
     await page.click('#svgwrap circle[data-i="' + pick + '"]');
