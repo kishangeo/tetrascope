@@ -1,0 +1,508 @@
+/* TetraScope - 2-D diagram: drawing, zoom and pan, figure export (SVG, PNG).
+ * Author: Kishan Tiwari
+ *
+ * OharaRender2D(U) is called once by ui.js with the state and helpers the
+ * renderer shares with the rest of the workbench, and returns {draw2D, shortLabel}.
+ * U carries:
+ *   O, LABELS, state, $, esc, cssVar, download, FX_COLORS, MIX_COLOR, fxMax, fxStep, mixTip,
+ *   LIQ_COLORS, CURVE_STYLE, curvePressures, curveFigs, mixLegend, liqLegend, resultRows,
+ *   dataTag, dataColor, legendHTML, ring2D */
+(function (root) {
+"use strict";
+root.OharaRender2D = function (U) {
+var O = U.O, LABELS = U.LABELS, state = U.state, $ = U.$, esc = U.esc, cssVar = U.cssVar,
+    download = U.download, FX_COLORS = U.FX_COLORS, MIX_COLOR = U.MIX_COLOR, fxMax = U.fxMax,
+    fxStep = U.fxStep, mixTip = U.mixTip, LIQ_COLORS = U.LIQ_COLORS, CURVE_STYLE = U.CURVE_STYLE,
+    curvePressures = U.curvePressures, curveFigs = U.curveFigs, mixLegend = U.mixLegend,
+    liqLegend = U.liqLegend, resultRows = U.resultRows, dataTag = U.dataTag, dataColor = U.dataColor,
+    legendHTML = U.legendHTML, ring2D = U.ring2D;
+
+/* 2-D zoom and pan: Ctrl + wheel (or a trackpad pinch) or a two-finger pinch about the pointer,
+   + and - keys or buttons about the centre; drag or arrow keys pan */
+function zoom2d(f, at) {
+  var V = state.view2d, z = Math.min(8, Math.max(1, V.z * f));
+  if (z === V.z || !V.C) return;
+  if (at) {                                  // keep the diagram point under the pointer in place
+    var w = [V.c[0] + (at[0] - V.C[0]) / V.z, V.c[1] + (at[1] - V.C[1]) / V.z];
+    V.c = [w[0] - (at[0] - V.C[0]) / z, w[1] - (at[1] - V.C[1]) / z];
+  }
+  V.z = z; draw2D();
+}
+function pan2d(dx, dy) { var V = state.view2d; if (V.z === 1) return; V.c = [V.c[0] - dx / V.z, V.c[1] - dy / V.z]; draw2D(); }
+(function () {
+  var wrap = $("svgwrap"), drag = null, swallow = false, frame = 0, touches = {}, pinch = null;
+  function touchPair() { var k = Object.keys(touches); return k.length === 2 ? [touches[k[0]], touches[k[1]]] : null; }
+  function svgPoint(e) {
+    var svg = wrap.querySelector("svg"), m = svg && svg.getScreenCTM(); if (!m) return null;
+    var p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; p = p.matrixTransform(m.inverse());
+    return [p.x, p.y];
+  }
+  wrap.addEventListener("wheel", function (e) {
+    if (!(e.ctrlKey || e.metaKey)) return;     // a plain wheel still scrolls the page
+    e.preventDefault(); zoom2d(e.deltaY < 0 ? 1.2 : 1 / 1.2, svgPoint(e));
+  }, { passive: false });
+  wrap.addEventListener("pointerdown", function (e) {
+    if (e.pointerType === "touch") {            // two fingers pinch-zoom about their midpoint
+      touches[e.pointerId] = { x: e.clientX, y: e.clientY };
+      var t = touchPair();
+      if (t) {
+        drag = null; wrap.classList.remove("panning");
+        Object.keys(touches).forEach(function (id) { try { wrap.setPointerCapture(+id); } catch (_) {} });
+        pinch = { d: Math.hypot(t[0].x - t[1].x, t[0].y - t[1].y) };
+        return;
+      }
+    }
+    if (state.view2d.z === 1 || e.button !== 0) return;
+    drag = { id: e.pointerId, last: svgPoint(e), x: e.clientX, y: e.clientY, moved: false };
+  });
+  wrap.addEventListener("pointermove", function (e) {
+    if (touches[e.pointerId]) { touches[e.pointerId] = { x: e.clientX, y: e.clientY }; }
+    if (pinch && touches[e.pointerId]) {
+      var t = touchPair(); if (!t) return;
+      var d = Math.hypot(t[0].x - t[1].x, t[0].y - t[1].y);
+      if (pinch.d > 0 && Math.abs(d / pinch.d - 1) > 0.02) {
+        zoom2d(d / pinch.d, svgPoint({ clientX: (t[0].x + t[1].x) / 2, clientY: (t[0].y + t[1].y) / 2 }));
+        pinch.d = d; pinch.used = true;
+      }
+      return;
+    }
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 4) return;
+    if (!drag.moved) { drag.moved = true; wrap.setPointerCapture(e.pointerId); wrap.classList.add("panning"); }
+    var p = svgPoint(e); if (!p || !drag.last) return;
+    var V = state.view2d, d = [p[0] - drag.last[0], p[1] - drag.last[1]];
+    V.c = [V.c[0] - d[0] / V.z, V.c[1] - d[1] / V.z];
+    drag.last = p;                               // the frame is fixed in SVG units, so the next point stays comparable
+    if (!frame) frame = requestAnimationFrame(function () { frame = 0; draw2D(); });
+  });
+  function end(e) {
+    delete touches[e.pointerId];
+    if (pinch) {                                // lifting one finger ends the pinch; no click from it
+      if (pinch.used) { swallow = true; setTimeout(function () { swallow = false; }, 0); }
+      pinch = null; return;
+    }
+    if (drag && drag.moved && e.type === "pointerup") {   // the click, if any, follows in the same task
+      swallow = true; setTimeout(function () { swallow = false; }, 0);
+    }
+    drag = null; wrap.classList.remove("panning");
+  }
+  wrap.addEventListener("pointerup", end);
+  wrap.addEventListener("pointercancel", end);
+  wrap.addEventListener("click", function (e) { if (swallow) { swallow = false; e.stopPropagation(); } }, true);   // a drag is not a click
+  wrap.addEventListener("keydown", function (e) {
+    var k = e.key, st = e.shiftKey ? 120 : 40;
+    if (k === "+" || k === "=") zoom2d(1.25);
+    else if (k === "-" || k === "_") zoom2d(1 / 1.25);
+    else if (k === "0" || k === "r" || k === "R") { state.view2d.z = 1; draw2D(); }
+    else if (state.view2d.z > 1 && k.indexOf("Arrow") === 0)
+      pan2d(k === "ArrowLeft" ? st : k === "ArrowRight" ? -st : 0, k === "ArrowUp" ? st : k === "ArrowDown" ? -st : 0);
+    else return;
+    e.preventDefault();
+  });
+  $("z2in").addEventListener("click", function () { zoom2d(1.25); });
+  $("z2out").addEventListener("click", function () { zoom2d(1 / 1.25); });
+  $("z2reset").addEventListener("click", function () { state.view2d.z = 1; draw2D(); });
+})();
+
+// -------------------------------------------------------------------- 2-D
+var SVG_W = 640, SVG_H = 650, PAD = 74, TOP = 96;
+function draw2D() {
+  var wrap = $("svgwrap"), spec = state.spec;
+  if (!spec) { wrap.innerHTML = ""; return; }
+  var ink = cssVar("--ink"), muted = cssVar("--muted"), line = cssVar("--line"), panel = cssVar("--panel");
+  var cSample = cssVar("--sample"), cRef = cssVar("--ref");
+  var side = SVG_W - 2 * PAD, binary = spec.basis.length === 2;
+  var baseY = binary ? TOP + 220 : TOP + (Math.sqrt(3) / 2) * side + 10;
+  var H = binary ? TOP + 330 : SVG_H;
+  /* zoom: z about the view centre V.c (unzoomed diagram units), drawn at the
+     centre of the plot area; points, lines and labels keep their size */
+  var bounds = { x0: 4, y0: TOP - 10, x1: SVG_W - 4, y1: H - 4 };
+  var V = state.view2d, vkey = spec.space + spec.points.join() + "|" + spec.basis.join();
+  if (V.key !== vkey) { V.key = vkey; V.z = 1; V.c = null; }
+  V.C = [SVG_W / 2, (bounds.y0 + bounds.y1) / 2];
+  if (!V.c || V.z === 1) V.c = V.C.slice();
+  var ymin = binary ? baseY : baseY - Math.sqrt(3) / 2 * side;
+  V.c = [Math.min(PAD + side, Math.max(PAD, V.c[0])), Math.min(baseY, Math.max(ymin, V.c[1]))];
+  var Z = V.z;
+  function P(x, y) {
+    var px = PAD + x * side, py = baseY - y * side;
+    return Z === 1 ? [px, py] : [V.C[0] + Z * (px - V.c[0]), V.C[1] + Z * (py - V.c[1])];
+  }
+  var s = [], reserved = [], items = [], offDiagram = [], ticks = [], markers = [];
+  /* named layers (Inkscape and Illustrator open them as layers) */
+  var layerOpen = false;
+  function layer(id, name) {
+    s.push((layerOpen ? '</g>' : '') + '<g id="layer-' + id + '" inkscape:groupmode="layer" inkscape:label="' + name + '">');
+    layerOpen = true;
+  }
+  function inView(p) { return p[0] >= bounds.x0 && p[0] <= bounds.x1 && p[1] >= bounds.y0 && p[1] <= bounds.y1; }
+  function txt(x, y, t, anchor, size, fill, weight) {
+    return '<text x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" text-anchor="' + anchor + '" font-size="' + size
+      + '" fill="' + fill + '"' + (weight ? ' font-weight="' + weight + '"' : "")
+      + ' stroke="' + panel + '" stroke-width="3" stroke-linejoin="round" paint-order="stroke">' + esc(t) + '</text>';
+  }
+  function ln(a, b, c, w, dash, op) {
+    return '<line x1="' + a[0].toFixed(1) + '" y1="' + a[1].toFixed(1) + '" x2="' + b[0].toFixed(1) + '" y2="' + b[1].toFixed(1)
+      + '" stroke="' + c + '" stroke-width="' + w + '"' + (dash ? ' stroke-dasharray="' + dash + '"' : "")
+      + (op ? ' stroke-opacity="' + op + '"' : "") + '/>';
+  }
+  function mix(a, b, f) { return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; }
+
+  s.push('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + SVG_W + ' ' + H + '" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" font-family="Segoe UI, Arial, sans-serif" role="img" aria-label="' + esc(spec.title || "projection") + '">');
+  s.push('<rect class="bg" width="100%" height="100%" fill="' + panel + '"/>');
+  s.push(txt(SVG_W / 2, 30, spec.title || "", "middle", 15, ink, 600));
+  s.push(txt(SVG_W / 2, 50, "Projected from " + spec.points.join(" + ") + " · weight per cent", "middle", 12, muted));
+  if (spec.source) s.push(txt(SVG_W / 2, 67, spec.source, "middle", 11, muted));
+  reserved.push({ x0: 0, y0: 0, x1: SVG_W, y1: 76 });
+  if (Z > 1) s.push('<defs><clipPath id="clip2d"><rect x="' + bounds.x0 + '" y="' + bounds.y0 + '" width="' + (bounds.x1 - bounds.x0)
+    + '" height="' + (bounds.y1 - bounds.y0) + '"/></clipPath></defs><g clip-path="url(#clip2d)">');
+  layer("frame", "Frame");
+
+  var vertexPts;
+  if (binary) {
+    var a = P(0, 0), b = P(1, 0);
+    vertexPts = [a, b];
+    s.push(ln(a, b, ink, 1.6));
+    for (var i = 0; i <= 10; i++) {
+      var p = P(i / 10, 0);
+      s.push(ln(p, [p[0], p[1] + 6], ink, 1));
+      if (i % 2 === 0) ticks.push({ x: p[0], y: p[1] + 19, t: String(i * 10), anchor: "middle" });
+    }
+    s.push(txt(a[0], a[1] - 16, spec.basis[0], "middle", 14, ink, 600));
+    s.push(txt(b[0], b[1] - 16, spec.basis[1], "middle", 14, ink, 600));
+    s.push(txt(SVG_W / 2, a[1] + 42, "wt % " + spec.basis[1] + " (of " + spec.basis[0] + " + " + spec.basis[1] + ")", "middle", 11, muted));
+    reserved.push({ x0: 0, y0: a[1] + 2, x1: SVG_W, y1: a[1] + 48 });
+    [a, b].forEach(function (v) { reserved.push({ x0: v[0] - 20, y0: v[1] - 32, x1: v[0] + 20, y1: v[1] - 10 }); });
+  } else {
+    var v0 = P(0, 0), v1 = P(1, 0), v2 = P(0.5, Math.sqrt(3) / 2);
+    vertexPts = [v0, v1, v2];
+    for (var g = 1; g < 10; g++) {
+      var f = g / 10;
+      s.push(ln(mix(v0, v2, f), mix(v1, v2, f), line, 0.8, "2,3", 0.9));
+      s.push(ln(mix(v0, v1, f), mix(v0, v2, f), line, 0.8, "2,3", 0.9));
+      s.push(ln(mix(v1, v0, f), mix(v1, v2, f), line, 0.8, "2,3", 0.9));
+    }
+    s.push('<polygon points="' + [v0, v1, v2].map(function (q) { return q[0].toFixed(1) + "," + q[1].toFixed(1); }).join(" ")
+      + '" fill="none" stroke="' + ink + '" stroke-width="1.6" stroke-linejoin="round"/>');
+    // exterior ticks every 10 %, labelled every 20 %, along all three edges;
+    // each edge is read as the percentage of the vertex it runs towards
+    var edges = [[v0, v1, [0, 1]], [v1, v2, [0.866, -0.5]], [v2, v0, [-0.866, -0.5]]];
+    edges.forEach(function (e) {
+      for (var t = 1; t < 10; t++) {
+        var q = mix(e[0], e[1], t / 10), n = e[2];
+        s.push(ln(q, [q[0] + n[0] * 6, q[1] + n[1] * 6], ink, 1));
+        if (t % 2 === 0) ticks.push({ x: q[0] + n[0] * 17, y: q[1] + n[1] * 17 + 3.5, t: String(t * 10),
+                                      anchor: n[0] > 0.1 ? "start" : n[0] < -0.1 ? "end" : "middle" });
+      }
+    });
+    s.push(txt(v0[0] - 10, v0[1] + 34, spec.basis[0], "end", 14, ink, 600));
+    s.push(txt(v1[0] + 10, v1[1] + 34, spec.basis[1], "start", 14, ink, 600));
+    s.push(txt(v2[0], v2[1] - 14, spec.basis[2], "middle", 14, ink, 600));
+    reserved.push({ x0: 0, y0: v0[1] + 4, x1: SVG_W, y1: v0[1] + 40 });
+    reserved.push({ x0: v2[0] - 40, y0: v2[1] - 32, x1: v2[0] + 40, y1: v2[1] - 6 });
+  }
+
+  var tickInsert = s.length;                // edge numbers are inserted here, inside the frame layer
+  layer("reference-phases", "Reference phases");
+  var keys = Object.keys(spec.space === "cmas" ? O.CMAS_ENDMEMBERS : O.BASALT_ENDMEMBERS);
+  var refMarks = [];
+  keys.forEach(function (k) {
+    var fake = { vector: function () { return O.vec(spec.space, k); }, assumptions: [] };
+    var r; try { r = O.projectSpec(fake, spec); } catch (e) { return; }
+    var p = binary ? P(r.xy[0], 0) : P(r.xy[0], r.xy[1]);
+    if (!inView(p)) return;
+    var atVertex = vertexPts.some(function (v) { return Math.abs(v[0] - p[0]) < 4 && Math.abs(v[1] - p[1]) < 4; });
+    var dup = refMarks.some(function (m) { return Math.abs(m.p[0] - p[0]) < 1 && Math.abs(m.p[1] - p[1]) < 1; });
+    refMarks.push({ p: p, k: k });
+    markers.push({ x: p[0], y: p[1], r: 3 });
+    s.push('<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="3" fill="' + cRef + '"><title>'
+      + esc(k + " - " + O.endmemberName(spec.space, k)) + '</title></circle>');
+    if (!atVertex && !dup) items.push({ x: p[0], y: p[1], text: k, size: 10.5, r: 3, priority: 1, fill: cRef });
+    else reserved.push({ x0: p[0] - 4, y0: p[1] - 4, x1: p[0] + 4, y1: p[1] + 4 });
+  });
+
+  var showDataLabels = $("showDataLabels").checked;
+  layer("data", "Data");
+  state.dataRes.forEach(function (d, di) {
+    if (!d.res) return;
+    var p = binary ? P(d.res.xy[0], 0) : P(d.res.xy[0], d.res.xy[1]);
+    if (!inView(p)) { offDiagram.push(d.label); return; }
+    var col = dataColor(d);
+    markers.push({ x: p[0], y: p[1], r: 4.5 });
+    var tag = dataTag(d);
+    s.push('<circle data-i="' + di + '" cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="4.5" fill="' + esc(col)
+      + '" fill-opacity="0.85" stroke="' + panel + '" stroke-width="0.8"><title>' + esc(d.label + (tag ? " [" + tag + "]" : "") + ": "
+      + Object.keys(d.res.components).map(function (k) { return k + " " + d.res.components[k].toFixed(1); }).join(", ")) + '</title></circle>');
+    if (showDataLabels) items.push({ x: p[0], y: p[1], text: shortLabel(d.label), size: 10, r: 4.5, priority: 2, fill: col });
+    else reserved.push({ x0: p[0] - 5.5, y0: p[1] - 5.5, x1: p[0] + 5.5, y1: p[1] + 5.5 });
+  });
+  layer("boundaries", "O'Hara 1968 boundaries");
+  if (state.curves) state.curves.match.forEach(function (c) {
+    var pts = c.vertices.map(function (v) { var xy = O.ternaryXY(v); return P(xy[0], xy[1]); });
+    s.push('<polyline points="' + pts.map(function (p) { return p[0].toFixed(1) + "," + p[1].toFixed(1); }).join(" ")
+      + '" fill="none" stroke="' + ink + '" stroke-width="' + (c.kind === "limit" ? 2.2 : 1.3) + '" stroke-opacity="0.75"'
+      + (CURVE_STYLE[c.kind] ? ' stroke-dasharray="' + CURVE_STYLE[c.kind] + '"' : "") + ' stroke-linejoin="round"><title>'
+      + esc(c.name + " (O'Hara 1968, Fig. " + c.figure + ")") + '</title></polyline>');
+  });
+  layer("liquids", "Experimental liquids");
+  (state.liq || []).forEach(function (L) {
+    var col = LIQ_COLORS[L.s.id], pts = L.pts.filter(function (t) { return t.res; }).map(function (t) {
+      return { t: t, p: binary ? P(t.res.xy[0], 0) : P(t.res.xy[0], t.res.xy[1]) };
+    }).filter(function (o) { return inView(o.p); });
+    if (L.s.kind === "line" && pts.length > 1)
+      s.push('<polyline points="' + pts.map(function (o) { return o.p[0].toFixed(1) + "," + o.p[1].toFixed(1); }).join(" ")
+        + '" fill="none" stroke="' + col + '" stroke-width="1.6" stroke-linejoin="round" stroke-opacity="0.9"/>');
+    pts.forEach(function (o) {
+      var x = o.p[0], y = o.p[1];
+      s.push('<rect x="' + (x - 3).toFixed(1) + '" y="' + (y - 3).toFixed(1) + '" width="6" height="6" transform="rotate(45 '
+        + x.toFixed(1) + ' ' + y.toFixed(1) + ')" fill="' + col + '" stroke="' + panel + '" stroke-width="0.8"><title>'
+        + esc(o.t.q.tip) + '</title></rect>');
+      markers.push({ x: x, y: y, r: 4 });
+      items.push({ x: x, y: y, text: o.t.q.p.label, size: 9.5, r: 4, priority: 3, fill: col });
+    });
+  });
+  layer("uncertainty", "Uncertainty");
+  if (state.mc && state.mc.pts) {
+    s.push('<g fill="' + cSample + '" fill-opacity="0.22">');
+    state.mc.pts.forEach(function (q) {
+      if (!q.res) return;
+      var p = binary ? P(q.res.xy[0], 0) : P(q.res.xy[0], q.res.xy[1]);
+      if (inView(p)) s.push('<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="1.6"/>');
+    });
+    s.push('</g>');
+    var el95 = state.mc.ellipse;
+    if (el95 && !binary) {
+      var c95 = P(el95.cx, el95.cy);
+      s.push('<ellipse cx="' + c95[0].toFixed(1) + '" cy="' + c95[1].toFixed(1) + '" rx="' + Math.max(0.5, el95.a * side * Z).toFixed(1)
+        + '" ry="' + Math.max(0.5, el95.b * side * Z).toFixed(1) + '" transform="rotate(' + (-el95.angle * 180 / Math.PI).toFixed(2) + ' '
+        + c95[0].toFixed(1) + ' ' + c95[1].toFixed(1) + ')" fill="none" stroke="' + cSample + '" stroke-width="1.2" stroke-dasharray="4,3"><title>95 % confidence ellipse</title></ellipse>');
+    }
+  }
+  function XY(res) { return binary ? P(res.xy[0], 0) : P(res.xy[0], res.xy[1]); }
+  function poly(pts) { return pts.map(function (p) { return p[0].toFixed(1) + "," + p[1].toFixed(1); }).join(" "); }
+  /* short mark across a path at pts[i], perpendicular to its neighbours */
+  function tick(pts, i, col, tip) {
+    var a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], tx = b[0] - a[0], ty = b[1] - a[1], tl = Math.hypot(tx, ty);
+    if (tl < 1e-6) return "";
+    var nx = -ty / tl * 4.5, ny = tx / tl * 4.5, p = pts[i];
+    return '<line x1="' + (p[0] - nx).toFixed(1) + '" y1="' + (p[1] - ny).toFixed(1) + '" x2="' + (p[0] + nx).toFixed(1) + '" y2="' + (p[1] + ny).toFixed(1)
+      + '" stroke="' + col + '" stroke-width="1.6"><title>' + esc(tip) + '</title></line>';
+  }
+  var overlayLines = [];
+  layer("mixing", "Mixing");
+  if (state.mix && state.mix.pts) {
+    var mq = state.mix.pts.filter(function (q) { return q.res; }), mp = mq.map(function (q) { return XY(q.res); });
+    if (mp.length > 1) {
+      s.push('<polyline points="' + poly(mp) + '" fill="none" stroke="' + MIX_COLOR + '" stroke-width="1.6" stroke-dasharray="6 3"><title>'
+        + esc("Mixing " + state.mix.a.label + " – " + state.mix.b.label) + '</title></polyline>');
+      mq.forEach(function (q, i) { if (q.x > 0 && q.x < 1 && Math.round(q.x * 20) % 2 === 0) s.push(tick(mp, i, MIX_COLOR, mixTip(q, state.mix))); });
+      overlayLines.push(mp);
+    }
+  }
+  layer("fractionation", "Fractionation");
+  if (state.res && state.fx) state.fx.forEach(function (v) {
+    if (!v.pts || !v.pts.length) return;
+    var col = FX_COLORS[v.m.key], path = [XY(state.res)].concat(v.pts.map(function (q) { return XY(q.res); }));
+    var a1 = path[path.length - 1], a0 = path[0], dx = a1[0] - a0[0], dy = a1[1] - a0[1], L = Math.hypot(dx, dy);
+    if (L < 1.5) return;
+    var pre = path[path.length - 2], sx = a1[0] - pre[0], sy = a1[1] - pre[1], SL = Math.hypot(sx, sy);
+    if (SL > 1) { dx = sx; dy = sy; L = SL; }
+    var ux = dx / L, uy = dy / L, hx = a1[0] - ux * 8, hy = a1[1] - uy * 8, last = v.pts[v.pts.length - 1];
+    s.push('<polyline points="' + poly(path) + '" fill="none" stroke="' + col + '" stroke-width="2" stroke-linejoin="round"/>');
+    v.pts.slice(0, -1).forEach(function (q, i) { s.push(tick(path, i + 1, col, q.tip || "−" + q.f + " % " + v.title)); });
+    s.push('<polygon points="' + a1[0].toFixed(1) + ',' + a1[1].toFixed(1) + ' ' + (hx - uy * 4).toFixed(1) + ',' + (hy + ux * 4).toFixed(1)
+      + ' ' + (hx + uy * 4).toFixed(1) + ',' + (hy - ux * 4).toFixed(1) + '" fill="' + col + '"><title>' + esc(last.tip || "−" + last.f + " % " + v.title) + '</title></polygon>');
+    markers.push({ x: a1[0], y: a1[1], r: 4 });
+    items.push({ x: a1[0], y: a1[1], text: v.label || "−" + v.m.name, size: 10.5, r: 4, priority: 5, fill: col, weight: 600 });
+    overlayLines.push(path);
+  });
+  layer("sample", "Sample");
+  if (state.res) {
+    var sp = binary ? P(state.res.xy[0], 0) : P(state.res.xy[0], state.res.xy[1]);
+    if (inView(sp)) {
+      markers.push({ x: sp[0], y: sp[1], r: 7 });
+      s.push('<circle data-i="-1" cx="' + sp[0].toFixed(1) + '" cy="' + sp[1].toFixed(1) + '" r="6.5" fill="' + cSample
+        + '" stroke="' + panel + '" stroke-width="2.2"><title>' + esc(state.comp.label) + '</title></circle>');
+      items.push({ x: sp[0], y: sp[1], text: state.comp.label, size: 12.5, r: 7, priority: 10, required: true, fill: cSample, weight: 600 });
+    } else offDiagram.unshift(state.comp.label + " (sample)");
+  }
+
+  ticks.forEach(function (tk) {
+    var w = measureText(tk.t, 9.5), x0 = tk.anchor === "start" ? tk.x : tk.anchor === "end" ? tk.x - w : tk.x - w / 2;
+    var box = { x0: x0 - 1, y0: tk.y - 10, x1: x0 + w + 1, y1: tk.y + 2 };
+    var hit = markers.some(function (m) { return LABELS.overlaps(box, { x0: m.x - m.r, y0: m.y - m.r, x1: m.x + m.r, y1: m.y + m.r }); });
+    if (!hit) { s.splice(tickInsert, 0, txt(tk.x, tk.y, tk.t, tk.anchor, 9.5, muted)); reserved.push(box); }
+  });
+  // labels keep clear of the diagram edges and of the overlay curves where they can
+  var segs = [];
+  function addPolyline(pts) { for (var i = 1; i < pts.length; i++) segs.push([pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]]); }
+  if (binary) addPolyline([P(0, 0), P(1, 0)]);
+  else addPolyline([P(0, 0), P(1, 0), P(0.5, Math.sqrt(3) / 2), P(0, 0)]);
+  if (state.curves) state.curves.match.forEach(function (c) {
+    addPolyline(c.vertices.map(function (v) { var xy = O.ternaryXY(v); return P(xy[0], xy[1]); }));
+  });
+  overlayLines.forEach(addPolyline);
+  LABELS.place(items, reserved, bounds, { measure: measureText, segments: segs });
+  layer("labels", "Labels");
+  items.forEach(function (it) {
+    if (!it.placed) return;
+    if (it.leader) {
+      var bx = Math.min(Math.max(it.x, it.box.x0), it.box.x1), by = Math.min(Math.max(it.y, it.box.y0), it.box.y1);
+      s.push('<g class="plabel">' + ln([it.x, it.y], [bx, by], it.fill, 0.8) + '</g>');
+    }
+    s.push('<g class="plabel">' + txt(it.lx, it.ly, it.text, "start", it.size, it.fill, it.weight) + '</g>');
+  });
+  s.push('</g>' + (Z > 1 ? '</g>' : '') + '</svg>');
+  wrap.innerHTML = s.join("");
+  ring2D();
+  $("z2out").disabled = $("z2reset").disabled = Z === 1;
+  wrap.classList.toggle("zoomed", Z > 1);      // touch drags pan the diagram instead of scrolling the page
+  $("legend2d").innerHTML = legendHTML() + liqLegend()
+    + (state.curves && state.curves.match.length ? '<span><span class="sw" style="background:var(--ink);opacity:.75"></span>O&rsquo;Hara (1968) boundaries, ' + esc(curvePressures().join(", ")) + '</span>' : "")
+    + mixLegend();
+
+  var cap = (spec.source ? spec.source + ". " : "") + "Grey points are the reference phases of the system in this projection (hover for names)."
+    + (binary ? "" : " Each edge is graduated in per cent of the vertex it runs towards.")
+    + (state.dataRes.length ? " Click a point to inspect it; it is highlighted in every view." : "");
+  if (state.mc && state.mc.pts) cap += " Small dots: " + state.mc.n + " Monte Carlo draws with each oxide varied by " + (state.mc.sig * 100).toFixed(1)
+    + " % (1σ, relative)" + (binary ? "." : "; dashed ellipse: 95 % confidence region.");
+  var single = (state.fx || []).filter(function (v) { return !v.model; }), model = (state.fx || []).filter(function (v) { return v.model; })[0];
+  if (single.length) cap += " Arrows: the liquid left after removing up to " + fxMax() + " wt % of the mineral (fractionation path"
+      + (fxStep() < fxMax() ? ", ticks every " + fxStep() + " %" : "") + "): "
+      + single.map(function (v) { return v.title; }).join("; ") + ".";
+  if (model) cap += " Magenta path: " + (model.m.name === "AFC" ? "assimilation with fractional crystallisation, " : "fractional crystallisation in stages, ")
+      + model.title.replace(/^\w+: /, "") + "; hover a tick for the amounts and the liquid left.";
+  if (state.fx && state.fx.length) {
+    state.fx.forEach(function (v) {
+      if (v.err) cap += " " + v.m.name + ": " + v.err + ".";
+      else if (Math.hypot(v.res.xy[0] - state.res.xy[0], v.res.xy[1] - state.res.xy[1]) < 1e-4)
+        cap += " " + v.m.name + ": removing it does not move the point in this projection (it lies on the projection line).";
+    });
+  }
+  if (state.mix) cap += state.mix.err ? " Mixing: " + state.mix.err + "."
+    : " Dashed orange line: mixtures of " + state.mix.a.label + " and " + state.mix.b.label + " in weight proportions, ticks every 10 %;"
+      + " equal steps of mixing need not be equally spaced on the diagram.";
+  if (state.liq && state.liq.length) cap += " Diamonds: experimental liquids in CMAS, projected like any composition (hover for assemblage, P, T and source)."
+    + " Lines join successive compositions in each series; between invariant points the real boundary curves need not be straight.";
+  if (state.curves) cap += state.curves.match.length
+    ? " Grey lines: phase boundaries digitised from O'Hara (1968) Fig" + (curveFigs().length > 1 ? "s " : ". ") + curveFigs().join(", ")
+      + " at " + curvePressures().join(", ")
+      + "; solid = field boundary, thick = solid-solution limit, dotted = tie triangle, dashed = probable boundary in natural compositions. Hover a line for its name and pressure."
+    : state.curves.any ? " O'Hara (1968) boundaries: no pressure selected."
+    : " O'Hara (1968) boundaries are drawn only in his projections from olivine into CS–MS–A (Figs 4, 9) and from orthopyroxene into M₂S–C₂S₃–A₂S₃ (Figs 5, 10).";
+  var hidden = items.filter(function (i) { return !i.placed; }).length;
+  if (hidden) cap += " " + hidden + " label(s) omitted to avoid overlaps; hover the points.";
+  if (Z > 1) cap += " Zoomed ×" + (Math.round(Z * 10) / 10) + " (Ctrl + wheel or + and − to zoom, drag or arrow keys to pan, 0 to reset)"
+    + (offDiagram.length ? "; " + offDiagram.length + " point(s) outside the view" : "") + ".";
+  else if (offDiagram.length) cap += " Outside the visible diagram: " + offDiagram.slice(0, 6).join(", ")
+    + (offDiagram.length > 6 ? " and " + (offDiagram.length - 6) + " more" : "") + " (see the results table).";
+  $("cap2d").textContent = cap;
+}
+var measureCtx = document.createElement("canvas").getContext("2d");
+function measureText(text, size, weight) {
+  measureCtx.font = (weight || 400) + " " + size + "px Segoe UI, Arial, sans-serif";
+  return measureCtx.measureText(String(text)).width;
+}
+function shortLabel(l) { l = String(l); return l.length > 22 ? l.slice(0, 21) + "…" : l; }
+
+// --------------------------------------------------------------- exports
+/* Figure options: physical width (journal column), PNG resolution,
+   background and what to include. Exports are always drawn with the light
+   palette, so a figure made in dark mode is still print-ready. */
+var EXPORT_KEY = "tetrascope.exportOptions";
+function exportOptions() {
+  return { width: $("expWidth").value, dpi: Number($("expDpi").value), bg: $("expBg").value,
+           labels: $("expLabels").checked, legend: $("expLegend").checked };
+}
+(function () {
+  var saved = null;
+  try { saved = JSON.parse(localStorage.getItem(EXPORT_KEY) || "null"); } catch (e) { saved = null; }
+  if (saved) {
+    if (saved.width) $("expWidth").value = saved.width;
+    if (saved.dpi) $("expDpi").value = String(saved.dpi);
+    if (saved.bg) $("expBg").value = saved.bg;
+    if (typeof saved.labels === "boolean") $("expLabels").checked = saved.labels;
+    if (typeof saved.legend === "boolean") $("expLegend").checked = saved.legend;
+  }
+  ["expWidth", "expDpi", "expBg", "expLabels", "expLegend"].forEach(function (id) {
+    $(id).addEventListener("change", function () {
+      try { localStorage.setItem(EXPORT_KEY, JSON.stringify(exportOptions())); } catch (e) { /* private mode */ }
+    });
+  });
+})();
+/* Returns {svg: string, w, h (viewBox units), mm (width or null)} or null. */
+function exportFigure(o) {
+  if (!state.spec) return null;
+  var root = document.documentElement, prev = root.getAttribute("data-theme"), legend = [];
+  root.setAttribute("data-theme", "light");
+  try {
+    draw2D();
+    if (o.legend) Array.prototype.forEach.call($("legend2d").querySelectorAll(".sw, .lgtitle"), function (sw) {
+      if (sw.classList.contains("lgtitle")) legend.push({ c: null, t: sw.textContent.trim() });
+      else legend.push({ c: getComputedStyle(sw).backgroundColor, t: sw.parentNode.textContent.trim() });
+    });
+    var svg = document.querySelector("#svgwrap svg");
+    svg = svg ? svg.cloneNode(true) : null;
+  } finally {
+    if (prev === null) root.removeAttribute("data-theme"); else root.setAttribute("data-theme", prev);
+    draw2D();
+  }
+  if (!svg) return null;
+  var vb = svg.viewBox.baseVal, w = vb.width, h = vb.height;
+  if (!o.labels) Array.prototype.forEach.call(svg.querySelectorAll(".plabel"), function (g) { g.remove(); });
+  var ring = svg.querySelector("#hlring"); if (ring) ring.remove();     // the on-screen selection is not part of a figure
+  var bg = svg.querySelector("rect.bg");
+  if (bg) { if (o.bg === "transparent") bg.remove(); else bg.setAttribute("fill", "#ffffff"); }
+  if (legend.length) {
+    var NS = "http://www.w3.org/2000/svg", per = 3, colW = (w - 40) / per, rowH = 20, y0 = h + 4;
+    var g = document.createElementNS(NS, "g");
+    g.setAttribute("id", "layer-legend"); g.setAttribute("inkscape:groupmode", "layer"); g.setAttribute("inkscape:label", "Legend");
+    g.setAttribute("font-size", "12"); g.setAttribute("fill", "#334155");
+    legend.forEach(function (it, i) {
+      var x = 20 + (i % per) * colW, y = y0 + Math.floor(i / per) * rowH;
+      var r = document.createElementNS(NS, "rect");
+      r.setAttribute("x", x); r.setAttribute("y", y + 4); r.setAttribute("width", 10); r.setAttribute("height", 10);
+      r.setAttribute("rx", 2); r.setAttribute("fill", it.c);
+      var t = document.createElementNS(NS, "text");
+      t.setAttribute("x", it.c ? x + 15 : x); t.setAttribute("y", y + 13); t.textContent = it.t;
+      if (it.c) g.appendChild(r); else t.setAttribute("font-weight", "600");
+      g.appendChild(t);
+    });
+    svg.appendChild(g);
+    h = y0 + Math.ceil(legend.length / per) * rowH + 6;
+    svg.setAttribute("viewBox", "0 0 " + w + " " + h);
+    if (bg) bg.setAttribute("height", h);
+  }
+  var mm = o.width === "screen" ? null : Number(o.width);
+  if (mm) { svg.setAttribute("width", mm + "mm"); svg.setAttribute("height", (mm * h / w).toFixed(2) + "mm"); }
+  else { svg.setAttribute("width", w); svg.setAttribute("height", h); }
+  return { svg: new XMLSerializer().serializeToString(svg), w: w, h: h, mm: mm };
+}
+var pngWithDpi = window.OharaPNG.withDpi;
+function figureName(ext) {
+  var o = exportOptions();
+  return "ohara_projection" + (o.width === "screen" ? "" : "_" + o.width + "mm") + (ext === "png" ? "_" + o.dpi + "dpi" : "") + "." + ext;
+}
+$("dlsvg").addEventListener("click", function () {
+  var f = exportFigure(exportOptions()); if (f) download(figureName("svg"), "image/svg+xml", f.svg);
+});
+$("dlpng").addEventListener("click", function () {
+  var o = exportOptions(), f = exportFigure(o); if (!f) return;
+  // pixel size from the physical width; "screen" keeps the on-screen size at the chosen dpi (96 px = 1 inch)
+  var pxW = Math.round(f.mm ? f.mm / 25.4 * o.dpi : f.w * o.dpi / 96), pxH = Math.round(pxW * f.h / f.w);
+  var img = new Image(), url = URL.createObjectURL(new Blob([f.svg], { type: "image/svg+xml" }));
+  img.onload = function () {
+    var c = document.createElement("canvas"); c.width = pxW; c.height = pxH;
+    var g = c.getContext("2d");
+    if (o.bg !== "transparent") { g.fillStyle = "#ffffff"; g.fillRect(0, 0, pxW, pxH); }
+    g.drawImage(img, 0, 0, pxW, pxH); URL.revokeObjectURL(url);
+    c.toBlob(function (b) {
+      b.arrayBuffer().then(function (buf) { download(figureName("png"), "image/png", new Blob([pngWithDpi(buf, o.dpi)], { type: "image/png" })); });
+    }, "image/png");
+  };
+  img.src = url;
+});
+
+return { draw2D: draw2D, shortLabel: shortLabel };
+};
+})(this);

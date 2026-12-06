@@ -51,7 +51,10 @@ ohara/                    Python package (numpy only)
   spaces.py, basalt.py      endmembers/planes/projections; norm -> tetrahedron
   api.py, cli.py            Composition, classify, project, report; command line
 app/                      the interactive workbench (static files, no build step)
-  index.html, ui.js         page and interface
+  index.html, ui.js         page and interface (inputs, overlays, datasets, dialogs)
+  render2d.js               2-D diagram: drawing, zoom and pan, SVG/PNG figure export
+  render3d.js               3-D tetrahedron view: drawing, rotation, picking
+  colors.js, png.js, petro.js  colour scales, PNG resolution, fractionation and mixing
   ohara.js                  the engine, mirroring ohara/*.py
   definitions.js            GENERATED from ohara/data/definitions.json
   datasets.js               GENERATED from data/*.csv

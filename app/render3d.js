@@ -1,0 +1,269 @@
+/* TetraScope - 3-D tetrahedron view: drawing, rotation, picking.
+ * Author: Kishan Tiwari
+ *
+ * OharaRender3D(U) is called once by ui.js with the state and helpers the
+ * renderer shares with the rest of the workbench, and returns {draw3D, resize}.
+ * U carries:
+ *   O, LABELS, state, $, cssVar, FX_COLORS, MIX_COLOR, mixTip, LIQ_COLORS, mixLegend,
+ *   liqLegend, dataTag, dataColor, legendHTML, hlIndex, setHover, togglePin */
+(function (root) {
+"use strict";
+root.OharaRender3D = function (U) {
+var O = U.O, LABELS = U.LABELS, state = U.state, $ = U.$, cssVar = U.cssVar, FX_COLORS = U.FX_COLORS,
+    MIX_COLOR = U.MIX_COLOR, mixTip = U.mixTip, LIQ_COLORS = U.LIQ_COLORS, mixLegend = U.mixLegend,
+    liqLegend = U.liqLegend, dataTag = U.dataTag, dataColor = U.dataColor, legendHTML = U.legendHTML,
+    hlIndex = U.hlIndex, setHover = U.setHover, togglePin = U.togglePin;
+
+// -------------------------------------------------------------------- 3-D
+var cv = $("cv"), ctx = cv.getContext("2d");
+var DEFAULT_ROT = { x: -0.45, y: 0.7 }, CENTRE = [0.5, 0.29, 0.2], EYE = 3.2;
+state.zoom = 1;
+var hits3d = [];
+function resize() {
+  var r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  if (!r.width) return;
+  cv.width = r.width * dpr; cv.height = r.height * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); draw3D();
+}
+window.addEventListener("resize", function () { resize(); });
+function rot(p) {
+  var cx = Math.cos(state.rotX), sx = Math.sin(state.rotX), cy = Math.cos(state.rotY), sy = Math.sin(state.rotY);
+  var x = p[0] - CENTRE[0], y = p[1] - CENTRE[1], z = p[2] - CENTRE[2];
+  var x1 = x * cy + z * sy, z1 = -x * sy + z * cy;
+  return [x1, y * cx - z1 * sx, y * sx + z1 * cx];
+}
+function proj3(p) {
+  var r = rot(p), w = cv.clientWidth, h = cv.clientHeight, sc = Math.min(w, h) * 0.62 * state.zoom, d = EYE / (EYE - r[2]);
+  return [w / 2 + r[0] * sc * d, h / 2 - r[1] * sc * d];
+}
+function rgba(triplet, a) { return "rgba(" + triplet + "," + a + ")"; }
+function sub3(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
+function cross3(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+function dot3(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+/* An edge is hidden when both faces that meet along it face away from the
+ * eye; hidden edges are drawn dashed and faint (no Necker-cube ambiguity). */
+function frontFaces(V) {
+  var R = V.map(rot), c = [0, 0, 0];
+  R.forEach(function (p) { c[0] += p[0] / 4; c[1] += p[1] / 4; c[2] += p[2] / 4; });
+  var faces = [[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]];
+  return faces.map(function (f) {
+    var a = R[f[0]], b = R[f[1]], d = R[f[2]];
+    var n = cross3(sub3(b, a), sub3(d, a)), fc = [(a[0] + b[0] + d[0]) / 3, (a[1] + b[1] + d[1]) / 3, (a[2] + b[2] + d[2]) / 3];
+    if (dot3(n, sub3(fc, c)) < 0) n = [-n[0], -n[1], -n[2]];
+    return { v: f, front: dot3(n, sub3([0, 0, EYE], fc)) > 0 };
+  });
+}
+function draw3D() {
+  var w = cv.clientWidth, h = cv.clientHeight;
+  if (!w) return;
+  ctx.clearRect(0, 0, w, h);
+  hits3d = [];
+  var space = state.space, V = O.TETRA_VERTS;
+  var labels = space === "cmas" ? ["C", "M", "A", "S"] : ["Di", "Ol", "Ne", "Qz"];
+  var ink = cssVar("--ink"), muted = cssVar("--muted"), ref = cssVar("--ref"), panel = cssVar("--panel");
+  var planeCols = [cssVar("--plane1"), cssVar("--plane2")];
+  if ($("showplanes").checked) {
+    var planes = space === "cmas" ? O.CMAS_PLANES.slice(0, 2) : O.BASALT_PLANES;
+    planes.forEach(function (pl, i) {
+      var pts = pl.plane.map(function (k) { return O.tetraXYZ(O.vec(space, k)); });
+      if (pts.some(function (p) { return !p; })) return;
+      var q = pts.map(proj3);
+      ctx.beginPath(); ctx.moveTo(q[0][0], q[0][1]); ctx.lineTo(q[1][0], q[1][1]); ctx.lineTo(q[2][0], q[2][1]); ctx.closePath();
+      ctx.fillStyle = rgba(planeCols[i % 2], 0.16); ctx.fill();
+      ctx.strokeStyle = rgba(planeCols[i % 2], 0.75); ctx.lineWidth = 1; ctx.stroke();
+    });
+  }
+  var faces = frontFaces(V);
+  [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]].forEach(function (e) {
+    var visible = faces.some(function (f) { return f.front && f.v.indexOf(e[0]) >= 0 && f.v.indexOf(e[1]) >= 0; });
+    var a = proj3(V[e[0]]), b = proj3(V[e[1]]);
+    ctx.save();
+    ctx.strokeStyle = ink;
+    if (visible) { ctx.lineWidth = 1.6; ctx.setLineDash([]); }
+    else { ctx.lineWidth = 1; ctx.setLineDash([4, 4]); ctx.globalAlpha = 0.35; }
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+    ctx.restore();
+  });
+  ctx.font = "600 14px Segoe UI, sans-serif"; ctx.fillStyle = ink;
+  var cen = proj3(CENTRE);
+  V.forEach(function (v, i) {
+    var p = proj3(v), dx = p[0] - cen[0], dy = p[1] - cen[1], n = Math.hypot(dx, dy) || 1;
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(labels[i], p[0] + dx / n * 16, p[1] + dy / n * 16);
+  });
+  ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+  ctx.font = "11px Segoe UI, sans-serif";
+  var placed3 = [];
+  Object.keys(space === "cmas" ? O.CMAS_ENDMEMBERS : O.BASALT_ENDMEMBERS).forEach(function (k) {
+    if (labels.indexOf(k) >= 0) return;
+    var xyz = O.tetraXYZ(O.vec(space, k)); if (!xyz) return;
+    var p = proj3(xyz);
+    ctx.fillStyle = ref; ctx.beginPath(); ctx.arc(p[0], p[1], 2.6, 0, 6.3); ctx.fill();
+    hits3d.push({ x: p[0], y: p[1], text: k + " - " + O.endmemberName(space, k) });
+    var box = { x0: p[0] + 4, y0: p[1] - 13, x1: p[0] + 6 + ctx.measureText(k).width, y1: p[1] - 1 };
+    if (!placed3.some(function (b) { return LABELS.overlaps(b, box); })) {
+      placed3.push(box); ctx.fillStyle = muted; ctx.fillText(k, p[0] + 5, p[1] - 3);
+    }
+  });
+  (state.liq || []).forEach(function (L) {
+    var col = LIQ_COLORS[L.s.id], pts = L.s.points.map(function (q) {
+      var x = space === "cmas" ? q.xyzC : q.xyzB; return x ? { q: q, p: proj3(x) } : null;
+    }).filter(Boolean);
+    ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 1.6;
+    if (L.s.kind === "line" && pts.length > 1) {
+      ctx.beginPath(); pts.forEach(function (o, i) { if (i) ctx.lineTo(o.p[0], o.p[1]); else ctx.moveTo(o.p[0], o.p[1]); }); ctx.stroke();
+    }
+    pts.forEach(function (o) {
+      ctx.save(); ctx.translate(o.p[0], o.p[1]); ctx.rotate(Math.PI / 4); ctx.fillRect(-2.8, -2.8, 5.6, 5.6); ctx.restore();
+      hits3d.push({ x: o.p[0], y: o.p[1], text: o.q.tip });
+    });
+  });
+  var cSample = cssVar("--sample");
+  var hl = hlIndex(), ringAt = null;
+  state.dataRes.forEach(function (d, di) {
+    var xyz = space === "cmas" ? d.rep.xyzCmas : d.rep.xyzBasalt; if (!xyz) return;
+    var p = proj3(xyz), tag = dataTag(d); ctx.fillStyle = dataColor(d); ctx.globalAlpha = 0.88;
+    ctx.beginPath(); ctx.arc(p[0], p[1], 4, 0, 6.3); ctx.fill(); ctx.globalAlpha = 1;
+    hits3d.push({ x: p[0], y: p[1], i: di, text: d.label + (tag ? " [" + tag + "]" : "") });
+    if (di === hl) ringAt = [p, 9];
+  });
+  if (state.rep) {
+    var sx = space === "cmas" ? state.rep.xyzCmas : state.rep.xyzBasalt;
+    if (sx) {
+      var sp = proj3(sx);
+      if ($("showline").checked && state.spec && state.spec.space === space) {
+        var q = O.tetraXYZ(O.vec(space, state.spec.points[0]));
+        if (q) {
+          var a = proj3(q), dir = [sx[0] - q[0], sx[1] - q[1], sx[2] - q[2]];
+          var far = proj3([q[0] + dir[0] * 2.2, q[1] + dir[1] * 2.2, q[2] + dir[2] * 2.2]);
+          ctx.setLineDash([5, 4]); ctx.strokeStyle = cSample; ctx.lineWidth = 1.3;
+          ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(far[0], far[1]); ctx.stroke(); ctx.setLineDash([]);
+          ctx.fillStyle = cSample; ctx.beginPath(); ctx.arc(a[0], a[1], 3.5, 0, 6.3); ctx.fill();
+        }
+      }
+      if (state.mc && state.mc.pts) {
+        ctx.fillStyle = cSample; ctx.globalAlpha = 0.25;
+        state.mc.pts.forEach(function (q) {
+          var x = space === "cmas" ? q.xyzC : q.xyzB; if (!x) return;
+          var p = proj3(x); ctx.beginPath(); ctx.arc(p[0], p[1], 1.5, 0, 6.3); ctx.fill();
+        });
+        ctx.globalAlpha = 1;
+      }
+      (state.fx || []).forEach(function (v) {
+        var x = v.res && (space === "cmas" ? v.xyzC : v.xyzB); if (!x) return;
+        var e = proj3(x), dx = e[0] - sp[0], dy = e[1] - sp[1], L = Math.hypot(dx, dy); if (L < 1.5) return;
+        var ux = dx / L, uy = dy / L, col = FX_COLORS[v.m.key];
+        ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(sp[0], sp[1]);
+        v.pts.forEach(function (q) { var t = space === "cmas" ? q.xyzC : q.xyzB; if (t) { var pp = proj3(t); ctx.lineTo(pp[0], pp[1]); } });
+        ctx.stroke();
+        v.pts.slice(0, -1).forEach(function (q) {
+          var t = space === "cmas" ? q.xyzC : q.xyzB; if (!t) return;
+          var pp = proj3(t); ctx.beginPath(); ctx.arc(pp[0], pp[1], 2.2, 0, 6.3); ctx.fill();
+          hits3d.push({ x: pp[0], y: pp[1], text: q.tip || "after removing " + q.f + " % " + v.title });
+        });
+        ctx.beginPath(); ctx.moveTo(e[0], e[1]); ctx.lineTo(e[0] - ux * 8 - uy * 4, e[1] - uy * 8 + ux * 4);
+        ctx.lineTo(e[0] - ux * 8 + uy * 4, e[1] - uy * 8 - ux * 4); ctx.closePath(); ctx.fill();
+        ctx.font = "600 11px Segoe UI, sans-serif"; ctx.fillText(v.label || "−" + v.m.name, e[0] + 5, e[1] + 12);
+        var lq = v.pts[v.pts.length - 1];
+        hits3d.push({ x: e[0], y: e[1], text: lq.tip || "after removing " + lq.f + " % " + v.title });
+      });
+      ctx.fillStyle = cSample; ctx.strokeStyle = panel; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(sp[0], sp[1], 6, 0, 6.3); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = ink; ctx.font = "600 12px Segoe UI, sans-serif";
+      ctx.fillText(state.comp.label, sp[0] + 9, sp[1] - 8);
+      hits3d.push({ x: sp[0], y: sp[1], i: -1, text: state.comp.label + " (sample)" });
+      if (hl === -1) ringAt = [sp, 11];
+    }
+  }
+  if (state.mix && state.mix.pts) {
+    var m3 = state.mix.pts.map(function (q) { var t = space === "cmas" ? q.xyzC : q.xyzB; return t ? { q: q, p: proj3(t) } : null; }).filter(Boolean);
+    if (m3.length > 1) {
+      ctx.strokeStyle = MIX_COLOR; ctx.fillStyle = MIX_COLOR; ctx.lineWidth = 1.6; ctx.setLineDash([6, 3]);
+      ctx.beginPath(); m3.forEach(function (o, i) { if (i) ctx.lineTo(o.p[0], o.p[1]); else ctx.moveTo(o.p[0], o.p[1]); }); ctx.stroke();
+      ctx.setLineDash([]);
+      m3.forEach(function (o) {
+        if (!(o.q.x > 0 && o.q.x < 1 && Math.round(o.q.x * 20) % 2 === 0)) return;
+        ctx.beginPath(); ctx.arc(o.p[0], o.p[1], 2, 0, 6.3); ctx.fill();
+        hits3d.push({ x: o.p[0], y: o.p[1], text: mixTip(o.q, state.mix) });
+      });
+    }
+  }
+  if (ringAt) {
+    ctx.strokeStyle = ink; ctx.lineWidth = 2; ctx.setLineDash([]);
+    ctx.beginPath(); ctx.arc(ringAt[0][0], ringAt[0][1], ringAt[1], 0, 6.3); ctx.stroke();
+  }
+  $("cap3d").textContent = (space === "cmas"
+    ? "CMAS tetrahedron C-M-A-S with the critical plane of silica undersaturation (Di-Ol-An) and the plane of silica saturation (Di-Hy-An)."
+    : "Yoder & Tilley basalt tetrahedron Di-Ol-Ne-Qz with the critical plane of silica undersaturation (Cpx-Ol-Pl) and the plane of silica saturation (Cpx-Opx-Pl).")
+    + " Hidden edges are dashed. Drag or use the arrow keys to rotate, + and − to zoom, R to reset; hover a point for its name, click it to inspect.";
+  $("legend3d").innerHTML =
+    '<span><span class="sw" style="background:' + rgba(planeCols[0], 0.7) + '"></span>Critical plane of undersaturation</span>'
+    + '<span><span class="sw" style="background:' + rgba(planeCols[1], 0.7) + '"></span>Plane of silica saturation</span>' + legendHTML() + liqLegend() + mixLegend();
+  if (state.spec) $("viewProjKey").textContent = state.spec.points[0];
+}
+var drag = null, moved = 0;
+function hit3d(e) {
+  var r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, best = null, bd = 64;
+  hits3d.forEach(function (h) { var d = (h.x - x) * (h.x - x) + (h.y - y) * (h.y - y); if (d < bd) { bd = d; best = h; } });
+  return best;
+}
+cv.addEventListener("pointerdown", function (e) { drag = [e.clientX, e.clientY]; moved = 0; cv.setPointerCapture(e.pointerId); $("tip3d").classList.add("hidden"); });
+cv.addEventListener("pointermove", function (e) {
+  if (drag) {
+    moved += Math.abs(e.clientX - drag[0]) + Math.abs(e.clientY - drag[1]);
+    state.rotY += (e.clientX - drag[0]) * 0.01; state.rotX += (e.clientY - drag[1]) * 0.01;
+    drag = [e.clientX, e.clientY]; draw3D(); return;
+  }
+  var best = hit3d(e), tip = $("tip3d");
+  setHover(best && best.i !== undefined ? best.i : null);
+  if (!best) { tip.classList.add("hidden"); return; }
+  tip.textContent = best.text; tip.style.left = best.x + "px"; tip.style.top = best.y + "px"; tip.classList.remove("hidden");
+});
+function endDrag(e) {
+  // a press that did not rotate the view is a click: pin the point under it
+  if (drag && e && e.type === "pointerup" && moved < 4) { var best = hit3d(e); if (best && best.i !== undefined) togglePin(best.i); }
+  drag = null;
+}
+cv.addEventListener("pointerup", endDrag);
+cv.addEventListener("pointercancel", endDrag);
+cv.addEventListener("pointerleave", function () { $("tip3d").classList.add("hidden"); setHover(null); });
+/* keyboard: arrows rotate, + and - zoom, R or 0 resets, V views from the projection phase */
+function zoom3d(f) { state.zoom = Math.min(3, Math.max(0.5, state.zoom * f)); draw3D(); }
+cv.addEventListener("keydown", function (e) {
+  var k = e.key, step = e.shiftKey ? 0.25 : 0.08;
+  if (k === "ArrowLeft") state.rotY -= step; else if (k === "ArrowRight") state.rotY += step;
+  else if (k === "ArrowUp") state.rotX -= step; else if (k === "ArrowDown") state.rotX += step;
+  else if (k === "+" || k === "=") { e.preventDefault(); zoom3d(1.15); return; }
+  else if (k === "-" || k === "_") { e.preventDefault(); zoom3d(1 / 1.15); return; }
+  else if (k === "r" || k === "R" || k === "0") { e.preventDefault(); $("viewReset").click(); return; }
+  else if (k === "v" || k === "V") { e.preventDefault(); viewFromProjection(); return; }
+  else return;
+  e.preventDefault(); $("spin").checked = false; draw3D();
+});
+$("zoomIn").addEventListener("click", function () { zoom3d(1.15); });
+$("zoomOut").addEventListener("click", function () { zoom3d(1 / 1.15); });
+/* turn the tetrahedron so the line from the projection phase to the centre
+ * of the target plane points straight into the screen */
+function viewFromProjection() {
+  var spec = state.spec; if (!spec || spec.space !== state.space) return;
+  var p = O.tetraXYZ(O.vec(state.space, spec.points[0]));
+  var t = spec.basis.map(function (k) { return O.tetraXYZ(O.vec(state.space, k)); });
+  if (!p || t.some(function (q) { return !q; })) return;
+  var c = [0, 0, 0];
+  t.forEach(function (q) { for (var i = 0; i < 3; i++) c[i] += q[i] / t.length; });
+  var d = sub3(c, p), L = Math.hypot(d[0], d[2]);
+  state.rotY = Math.atan2(-d[0], d[2]);
+  state.rotX = Math.atan2(-d[1], -L);
+  $("spin").checked = false; draw3D();
+}
+$("viewProj").addEventListener("click", viewFromProjection);
+$("viewReset").addEventListener("click", function () { state.rotX = DEFAULT_ROT.x; state.rotY = DEFAULT_ROT.y; state.zoom = 1; draw3D(); });
+var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+if (reduceMotion) $("spin").disabled = true;
+setInterval(function () {
+  if ($("spin").checked && !document.hidden && !$("t3d").classList.contains("hidden")) { state.rotY += 0.006; draw3D(); }
+}, 50);
+
+return { draw3D: draw3D, resize: resize };
+};
+})(this);
