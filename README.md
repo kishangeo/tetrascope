@@ -2,7 +2,9 @@
 
 **O'Hara projection workbench** - live at <https://tetrascope.vercel.app/app/>
 
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24820778.svg)](https://doi.org/10.5281/zenodo.24820778)
+[![Release](https://img.shields.io/badge/release-v0.15.1-blue)](https://github.com/kishangeo/tetrascope/releases/tag/v0.15.1)
+[![DOI v0.15.1](https://zenodo.org/badge/DOI/10.5281/zenodo.24892950.svg)](https://doi.org/10.5281/zenodo.24892950)
+[![DOI all versions](https://zenodo.org/badge/DOI/10.5281/zenodo.24820778.svg)](https://doi.org/10.5281/zenodo.24820778)
 
 Created by [Kishan Tiwari](https://kishangeo.github.io/) ([ORCID 0000-0003-0014-914X](https://orcid.org/0000-0003-0014-914X)).
 
@@ -521,8 +523,8 @@ run `python tools/build_definitions.py` and commit the regenerated
 Please cite the original sources of the method (O'Hara 1968; Yoder & Tilley
 1962) and this implementation:
 
-> Tiwari, K. (2026). TetraScope: O'Hara projection workbench (version 0.4.0)
-> [Software]. Zenodo. <https://doi.org/10.5281/zenodo.24823051>
+> Tiwari, K. (2026). TetraScope: O'Hara projection workbench (version 0.15.1)
+> [Software]. Zenodo. <https://doi.org/10.5281/zenodo.24892950>
 
 To cite all versions, use the concept DOI
 [10.5281/zenodo.24820778](https://doi.org/10.5281/zenodo.24820778), which
@@ -535,8 +537,9 @@ archives it with a new version DOI. Zenodo takes the metadata from
 `CITATION.cff`. When you bump the version, update it in `pyproject.toml`,
 `package.json`, `CITATION.cff` and `TOOL_VERSION` in `app/ui.js`;
 `tools/build_definitions.py` refuses to run while they disagree. After Zenodo
-mints the new DOI, put it in `CITATION.cff` (`doi`), `TOOL_DOI` in `app/ui.js`
-and the citation above.
+mints the new version DOI, put it in the version entry under `identifiers` in
+`CITATION.cff`, the citation and the version badges above. `doi` in
+`CITATION.cff` and `TOOL_DOI` in `app/ui.js` stay the concept DOI.
 
 ## Licence
 
