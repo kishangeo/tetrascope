@@ -30,8 +30,8 @@ identifiers:
     value: 10.5281/zenodo.24820778
     description: All versions (resolves to the latest release)
   - type: doi
-    value: 10.5281/zenodo.24894698
-    description: Version 0.15.2
+    value: 10.5281/zenodo.24896482
+    description: Version 0.16.0
 repository-code: https://github.com/kishangeo/tetrascope
 url: https://tetrascope.vercel.app/app/
 license: MIT
