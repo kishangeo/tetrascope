@@ -1,0 +1,43 @@
+{
+  "title": "TetraScope: O'Hara projection workbench",
+  "upload_type": "software",
+  "description": "An interactive, validated implementation of O'Hara's (1968) CMAS projection scheme and Yoder & Tilley's (1962) basalt tetrahedron Di–Ol–Ne–Qz. It reduces an analysis to CMAS components and a CIPW norm, locates it relative to the dividing planes, and projects it from any phase onto any plane or join, with O'Hara's 1 atm to 30 kb phase boundaries and experimental CMAS liquids for reference. Single samples or whole datasets (CSV import, colouring by any column, Monte Carlo uncertainty) are shown in a rotatable 3-D tetrahedron and a zoomable 2-D projection. Fractionation vectors, multi-stage fractional crystallisation and AFC paths (DePaolo 1981) and mixing curves are computed by mass balance; paths download as CSV. Figures export as layered SVG or PNG at journal widths. Runs in the browser (tetrascope.vercel.app/app), offline as an installable app, or from Python.",
+  "notes": "If you use TetraScope, please cite this software and the original sources of the method: O'Hara (1968) and Yoder & Tilley (1962).",
+  "creators": [
+    {
+      "name": "Tiwari, Kishan",
+      "orcid": "0000-0003-0014-914X"
+    }
+  ],
+  "license": "MIT",
+  "keywords": [
+    "petrology",
+    "basalt tetrahedron",
+    "CMAS",
+    "O'Hara projection",
+    "CIPW norm",
+    "phase equilibria",
+    "fractional crystallisation",
+    "assimilation–fractional crystallisation (AFC)",
+    "magma mixing"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "https://tetrascope.vercel.app/app/",
+      "relation": "isDocumentedBy",
+      "resource_type": "software",
+      "scheme": "url"
+    },
+    {
+      "identifier": "https://tetrascope.vercel.app/app/manual.html",
+      "relation": "isDocumentedBy",
+      "resource_type": "publication-softwaredocumentation",
+      "scheme": "url"
+    }
+  ],
+  "references": [
+    "O'Hara, M. J. (1968). The bearing of phase equilibria studies in synthetic and natural systems on the origin and evolution of basic and ultrabasic rocks. Earth-Science Reviews 4, 69–133. https://doi.org/10.1016/0012-8252(68)90147-5",
+    "Yoder, H. S. & Tilley, C. E. (1962). Origin of basalt magmas: an experimental study of natural and synthetic rock systems. Journal of Petrology 3, 342–532. https://doi.org/10.1093/petrology/3.3.342",
+    "DePaolo, D. J. (1981). Trace element and isotopic effects of combined wallrock assimilation and fractional crystallization. Earth and Planetary Science Letters 53, 189–202. https://doi.org/10.1016/0012-821X(81)90153-9"
+  ]
+}

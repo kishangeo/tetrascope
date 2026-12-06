@@ -235,8 +235,8 @@ Three panes: input on the left, diagrams in the middle, an inspector on the righ
   replaces `--fe-ratio` (a CSV `fe_ratio` column still wins row by row).
 * **Validation tab**: re-runs the stoichiometric checks, the comparison with
   Table 2 and the comparison with O'Hara's figures in the page.
-* **Share** (a link that reproduces the exact composition, options and
-  diagram; copy, device share, email, WhatsApp, X, LinkedIn, QR code),
+* **Share** (a link that reproduces the exact composition, options,
+  diagram, overlays and 2-D zoom; copy, device share, email, WhatsApp, X, LinkedIn, QR code),
   **Feedback**, **Docs** (manual, glossary, how to cite, privacy), light/dark
   theme, installable offline app, and a Content-Security-Policy that allows
   only the app's own scripts and Google sign-in.
@@ -361,7 +361,9 @@ presets have condition numbers below 20.
 | `test_cli` | one-line errors and exit codes, CSV line numbers, strict and lenient column handling, the CSV template |
 | `test_cloud_js` | sign-in/sync logic: Firestore encoding, RockMin `isValidSavedSample` schema for awkward inputs, merge, SDK pins |
 | `test_figures` | 45 points digitised from O'Hara's Figs 4A, 4B, 4C, 5, 9, 10, 11, incl. 11 natural basalts (below), with two negative controls and the documented Fig. 5 discrepancy |
-| `test_e2e` | Chromium end-to-end (14 workflows): first load, manual links, CSV upload (quoted comma), strict headers, groups and per-row settings, share-link round trip, SVG/CSV export, collection across reloads, theme, sign-in loading under the Content-Security-Policy, offline reload with QR (runs when `npm install` has been done) |
+| `test_e2e` | Chromium end-to-end (25 workflows): first load, manual links, CSV upload (quoted comma), strict headers, groups and per-row settings, share-link round trips (with overlays, multi-stage path and zoom, and malformed links), SVG/CSV export, fractionation, FC/AFC paths and their CSV, mixing, 2-D and 3-D zoom with mouse, keys and touch, collection across reloads, theme, sign-in loading under the Content-Security-Policy, offline reload with QR (runs when `npm install` has been done) |
+| `test_ui_modules_js` | colour scales, PNG resolution chunk, and the fractionation, mixing and FC/AFC mass balance (`petro.js`), in Node |
+| `test_zenodo_metadata` | `.zenodo.json` agrees with `CITATION.cff` (title, description, keywords, licence, ORCID, reference DOIs) |
 
 `test_published` also checks the provenance file: every transcribed cell has a
 record whose value matches the dataset, whose printed token is consistent
@@ -535,7 +537,10 @@ button.
 
 Each `v*` tag becomes a GitHub release (CI attaches the wheel), and Zenodo
 archives it with a new version DOI. Zenodo takes the metadata from
-`CITATION.cff`. When you bump the version, update it in `pyproject.toml`,
+`.zenodo.json` (which, unlike `CITATION.cff`, carries the references and the
+links to the app and manual); `tests/test_zenodo_metadata.py` fails if the
+title, description, keywords, licence, ORCID or reference DOIs of the two
+files disagree. When you bump the version, update it in `pyproject.toml`,
 `package.json`, `CITATION.cff` and `TOOL_VERSION` in `app/ui.js`;
 `tools/build_definitions.py` refuses to run while they disagree. After Zenodo
 mints the new version DOI, put it in the version entry under `identifiers` in

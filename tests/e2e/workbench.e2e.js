@@ -189,6 +189,39 @@ async function projected(page) {
     assert(JSON.stringify(before) === JSON.stringify(after), "coordinates differ:\n" + before + "\n" + after);
   });
 
+  await test("share link carries overlays, the multi-stage path and the 2-D zoom", async (page, context) => {
+    await ready(page);
+    await page.fill("#fxPct", "20"); await page.dispatchEvent("#fxPct", "change");
+    await page.click('#liqChips [data-liq="solidus"]');
+    await page.click("#stBox summary");
+    await page.check("#stOn");
+    await page.fill("#stRows .strow:nth-child(1) input[data-k=amt]", "20");
+    await page.dispatchEvent("#stRows .strow:nth-child(1) input[data-k=amt]", "change");
+    await page.selectOption("#stAsm", "s");
+    await page.fill("#stR", "0.5"); await page.dispatchEvent("#stR", "change");
+    await page.click('[data-tab="t2d"]');
+    await page.click("#z2in"); await page.click("#z2in");
+    const path = await page.textContent('#svgwrap polygon[fill="#c2185b"] title');
+    assert(/^AFC: /.test(path), "AFC path not drawn: " + path);
+    await page.click("#btnShare");
+    const link = await page.inputValue("#shareLink");
+    const other = await context.newPage();
+    await ready(other, base + "/index.html" + link.slice(link.indexOf("#")));
+    assert(await other.inputValue("#fxPct") === "20", "fractionation amount not restored");
+    assert(await other.getAttribute('#liqChips [data-liq="solidus"]', "aria-pressed") === "true", "liquid chip not restored");
+    assert(await other.isChecked("#stOn"), "multi-stage path not switched on");
+    assert(await other.inputValue("#stRows .strow:nth-child(1) input[data-k=amt]") === "20", "stage amount not restored");
+    assert(await other.inputValue("#stAsm") === "s" && await other.inputValue("#stR") === "0.5", "assimilant or r not restored");
+    await other.click('[data-tab="t2d"]');
+    assert(/Zoomed ×1\.6/.test(await other.textContent("#cap2d")), "zoom not restored: " + (await other.textContent("#cap2d")).slice(-120));
+    assert(await other.textContent('#svgwrap polygon[fill="#c2185b"] title') === path, "path differs after sharing");
+    // a link with nonsense in the overlay part still opens, with defaults
+    const bad = Buffer.from(JSON.stringify({ v: 1, sp: "cmas", ov: { mc: "x", fx: [1e9, -4], st: { s: [{ amt: "<b>", props: { zz: 3 } }] }, z: [99, "a"] } })).toString("base64url");
+    const third = await context.newPage();
+    await ready(third, base + "/index.html#s=" + bad);
+    assert(await third.inputValue("#fxPct") === "10" && !/Zoomed/.test(await third.textContent("#cap2d")), "bad overlay values were applied");
+  });
+
   await test("SVG and CSV export contain the plotted result", async (page) => {
     await ready(page);
     await page.click('[data-mode="dataset"]');

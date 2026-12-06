@@ -353,9 +353,11 @@ function mixEnds() {
 function fillMix() {
   var ends = mixEnds(), asm = $("stAsm"), was = asm.value;
   asm.innerHTML = '<option value="">None (FC)</option>' + ends.map(function (e) { return '<option value="' + e.key + '">' + esc(shortLabel(e.label)) + '</option>'; }).join("");
+  if (pendingSelect.stAsm !== undefined) { was = pendingSelect.stAsm; delete pendingSelect.stAsm; }
   if (ends.some(function (e) { return e.key === was; })) asm.value = was;
   ["mixA", "mixB"].forEach(function (id, j) {
     var sel = $(id), prev = sel.value;
+    if (pendingSelect[id] !== undefined) { prev = pendingSelect[id]; delete pendingSelect[id]; }
     sel.innerHTML = ends.map(function (e) { return '<option value="' + e.key + '">' + esc(shortLabel(e.label)) + '</option>'; }).join("");
     if (ends.some(function (e) { return e.key === prev; })) sel.value = prev;
     else if (ends[j]) sel.value = ends[j].key;
@@ -1397,7 +1399,66 @@ function stateSnapshot(withData) {
   if (state.custom) { var sp = currentSpec(); snap.cu = { p: sp.points, b: sp.basis }; }
   else snap.pr = $("proj").value;
   if (withData) { snap.l = o.label; snap.o = readOxides(); snap.f = o.feRatio; snap.m = o.plagMode; snap.w = o.vertexWeights; }
+  snap.ov = overlaySnapshot();
   return snap;
+}
+/* Overlays and the 2-D zoom in a share link: Monte Carlo, fractionation
+   vectors and mineral compositions, the multi-stage path, mixing, liquids,
+   O'Hara's boundaries by pressure. Dataset rows are not in a link, so a
+   mixing end or assimilant that is a dataset row falls back to the default. */
+function pressedIn(id, attr) {
+  return Array.prototype.map.call($(id).querySelectorAll('button[aria-pressed="true"]'), function (b) { return b.dataset[attr]; });
+}
+function overlaySnapshot() {
+  readStages();
+  var ov = { mc: [$("mcOn").checked ? 1 : 0, Number($("mcSig").value), Number($("mcN").value)],
+             fx: [Number($("fxPct").value), Number($("fxStep").value)], fm: pressedIn("fxChips", "fx"), fc: {},
+             lq: pressedIn("liqChips", "liq"), pp: pressedIn("pressChips", "p") };
+  MINERALS.forEach(function (m) { if (m.param) ov.fc[m.key] = mineralPct(m); });
+  if ($("stOn").checked) ov.st = { s: stages, a: $("stAsm").value, r: Number($("stR").value) };
+  if ($("mixOn").checked) ov.mx = [$("mixA").value, $("mixB").value];
+  var V = state.view2d;
+  if (V.z > 1 && V.c) ov.z = [Math.round(V.z * 1000) / 1000, Math.round(V.c[0] * 10) / 10, Math.round(V.c[1] * 10) / 10];
+  return ov;
+}
+var pendingSelect = {};      // select values from a link, applied once fillMix has made the options
+function applyOverlays(ov, spec) {
+  if (!ov || typeof ov !== "object") return;
+  function num(v, lo, hi) { v = Number(v); return isFinite(v) && v >= lo && v <= hi ? v : null; }
+  function setNum(id, v, lo, hi) { v = num(v, lo, hi); if (v !== null) $(id).value = String(v); }
+  function setChips(id, attr, list) {
+    if (!Array.isArray(list)) return;
+    Array.prototype.forEach.call($(id).querySelectorAll("button"), function (b) {
+      b.setAttribute("aria-pressed", list.indexOf(b.dataset[attr]) >= 0 ? "true" : "false");
+    });
+  }
+  if (Array.isArray(ov.mc)) { $("mcOn").checked = !!ov.mc[0]; setNum("mcSig", ov.mc[1], 0.1, 50); setNum("mcN", ov.mc[2], 50, 2000); }
+  if (Array.isArray(ov.fx)) { setNum("fxPct", ov.fx[0], 1, 90); setNum("fxStep", ov.fx[1], 1, 90); }
+  setChips("fxChips", "fx", ov.fm);
+  if (ov.fc && typeof ov.fc === "object") MINERALS.forEach(function (m) { if (m.param && ov.fc[m.key] !== undefined) setNum("fxp_" + m.key, ov.fc[m.key], 0, 100); });
+  syncFxTitles();
+  setChips("liqChips", "liq", ov.lq);
+  setChips("pressChips", "p", ov.pp);
+  $("stOn").checked = !!ov.st;
+  if (ov.st && Array.isArray(ov.st.s) && ov.st.s.length) {
+    var got = ov.st.s.slice(0, 6).map(function (st) {
+      var props = {};
+      if (st && st.props && typeof st.props === "object") Object.keys(st.props).forEach(function (k) {
+        var v = num(st.props[k], 0, 1e6); if (MIN_BY_KEY[k] && v) props[k] = v;
+      });
+      return { amt: num(st && st.amt, 0, 95) || 0, props: props };
+    });
+    stages.length = 0; got.forEach(function (st) { stages.push(st); }); renderStages();
+    setNum("stR", ov.st.r, 0, 2);
+    if (typeof ov.st.a === "string") pendingSelect.stAsm = ov.st.a;
+  }
+  $("mixOn").checked = !!ov.mx;
+  if (Array.isArray(ov.mx)) { pendingSelect.mixA = String(ov.mx[0]); pendingSelect.mixB = String(ov.mx[1]); }
+  if (Array.isArray(ov.z) && spec) {
+    var z = num(ov.z[0], 1, 8), cx = num(ov.z[1], -1e4, 1e4), cy = num(ov.z[2], -1e4, 1e4);
+    if (z && cx !== null && cy !== null)
+      state.view2d = { z: z, c: [cx, cy], key: spec.space + spec.points.join() + "|" + spec.basis.join() };
+  }
 }
 function writeHash() {
   try { history.replaceState(null, "", "#s=" + b64urlEncode(JSON.stringify(stateSnapshot(true)))); } catch (e) {}
@@ -1416,6 +1477,7 @@ function readHash() {
     $("b1").value = snap.cu.b[0] || ""; $("b2").value = snap.cu.b[1] || ""; $("b3").value = snap.cu.b[2] || "";
     updateCustomNote();
   } else if (snap.pr) { $("proj").value = snap.pr; }
+  applyOverlays(snap.ov, currentSpec());
   if (snap.o && typeof snap.o === "object") {
     writeOxides(snap.o);
     $("label").value = typeof snap.l === "string" ? snap.l.slice(0, 120) : "shared sample";
@@ -1510,7 +1572,7 @@ document.querySelectorAll("[data-doc]").forEach(function (b) { b.addEventListene
 var TODAY = new Date().toISOString().slice(0, 10);
 // keep TOOL_VERSION equal to pyproject.toml (tools/build_definitions.py checks it);
 // TOOL_DOI is the Zenodo concept DOI, which resolves to the latest version
-var TOOL_VERSION = "0.15.2", TOOL_DOI = "10.5281/zenodo.24820778";
+var TOOL_VERSION = "0.16.0", TOOL_DOI = "10.5281/zenodo.24820778";
 var TOOL_CITE = "Tiwari, K. (2026). TetraScope: O'Hara projection workbench (version " + TOOL_VERSION + ") [Software]. Zenodo. https://doi.org/" + TOOL_DOI;
 /* Version badge and What's new (release notes bundled by tools/build_definitions.py) */
 (function () {
@@ -1811,6 +1873,12 @@ $("stAdd").addEventListener("click", function () {
   $(id).addEventListener("change", function () { if (state.comp || state.dataset.length) runProjection(); });
 });
 $("fxComp").addEventListener("change", function () { syncFxTitles(); if (state.comp) runProjection(); });
+["mcOn", "mcSig", "mcN", "fxPct", "fxStep", "mixOn", "mixA", "mixB", "stOn", "stAsm", "stR", "stRows", "fxComp"].forEach(function (id) {
+  $(id).addEventListener("change", function () { writeHash(); });       // after the handlers above
+});
+["liqChips", "fxChips", "pressChips", "stRows", "stAdd"].forEach(function (id) {
+  $(id).addEventListener("click", function (e) { if (e.target.closest("button")) setTimeout(writeHash, 0); });
+});
 $("liqChips").addEventListener("click", function (e) {
   var b = e.target.closest("button"); if (!b) return;
   b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") === "true" ? "false" : "true");

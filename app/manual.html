@@ -479,7 +479,10 @@ collection, offline use) are tested in Chromium.</p>
       with a Google account keeps the collection in your account as well, so it follows you to other browsers (and to
       RockMin ID if it uses the same account). Signing in is optional; see Docs &rarr; Privacy for what it shares.</li>
   <li><b>Share</b> creates a link containing the composition, options and diagram after the <code>#</code>, which browsers do not send to
-      servers. Untick "include the composition" to share only the diagram choice.</li>
+      servers. It also holds the overlays (uncertainty, fractionation vectors and mineral compositions, the multi-stage path,
+      the mixing curve, experimental liquids and O'Hara's boundaries) and the 2-D zoom, so the link opens on the same view. Dataset
+      rows are not in a link: a mixing end or assimilant taken from a dataset falls back to the default. Untick "include the
+      composition" to share only the diagram choice.</li>
   <li><b>Export</b>: SVG and PNG of the diagram; CSV of coordinates, condition numbers and groups. <b>Figure&hellip;</b> sets the
       width (as on screen, or 85, 120 or 175&nbsp;mm for journal columns), the PNG resolution (300, 600 or 1200&nbsp;dpi, recorded in the file),
       a white or transparent background, and whether point labels and the legend are included. Exports always use the light palette,
