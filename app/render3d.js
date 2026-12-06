@@ -201,18 +201,37 @@ function draw3D() {
     + '<span><span class="sw" style="background:' + rgba(planeCols[1], 0.7) + '"></span>Plane of silica saturation</span>' + legendHTML() + liqLegend() + mixLegend();
   if (state.spec) $("viewProjKey").textContent = state.spec.points[0];
 }
-var drag = null, moved = 0;
+/* One pointer rotates (a press that does not move pins the point under it);
+   two fingers pinch-zoom. Each pointer is followed by its id, so a second
+   finger never makes the view jump. */
+var drag = null, moved = 0, pts = {}, pinch3 = null;
+function pair3() { var k = Object.keys(pts); return k.length === 2 ? [pts[k[0]], pts[k[1]]] : null; }
 function hit3d(e) {
   var r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, best = null, bd = 64;
   hits3d.forEach(function (h) { var d = (h.x - x) * (h.x - x) + (h.y - y) * (h.y - y); if (d < bd) { bd = d; best = h; } });
   return best;
 }
-cv.addEventListener("pointerdown", function (e) { drag = [e.clientX, e.clientY]; moved = 0; cv.setPointerCapture(e.pointerId); $("tip3d").classList.add("hidden"); });
+cv.addEventListener("pointerdown", function (e) {
+  pts[e.pointerId] = [e.clientX, e.clientY];
+  try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+  $("tip3d").classList.add("hidden");
+  var t = pair3();
+  if (t) { drag = null; pinch3 = { d: Math.hypot(t[0][0] - t[1][0], t[0][1] - t[1][1]) }; return; }
+  if (!pinch3) { drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; moved = 0; }
+});
 cv.addEventListener("pointermove", function (e) {
+  if (pts[e.pointerId]) pts[e.pointerId] = [e.clientX, e.clientY];
+  if (pinch3) {
+    var t = pair3(); if (!t) return;
+    var d = Math.hypot(t[0][0] - t[1][0], t[0][1] - t[1][1]);
+    if (pinch3.d > 0 && Math.abs(d / pinch3.d - 1) > 0.02) { zoom3d(d / pinch3.d); pinch3.d = d; }
+    return;
+  }
   if (drag) {
-    moved += Math.abs(e.clientX - drag[0]) + Math.abs(e.clientY - drag[1]);
-    state.rotY += (e.clientX - drag[0]) * 0.01; state.rotX += (e.clientY - drag[1]) * 0.01;
-    drag = [e.clientX, e.clientY]; draw3D(); return;
+    if (e.pointerId !== drag.id) return;
+    moved += Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y);
+    state.rotY += (e.clientX - drag.x) * 0.01; state.rotX += (e.clientY - drag.y) * 0.01;
+    drag.x = e.clientX; drag.y = e.clientY; draw3D(); return;
   }
   var best = hit3d(e), tip = $("tip3d");
   setHover(best && best.i !== undefined ? best.i : null);
@@ -220,8 +239,16 @@ cv.addEventListener("pointermove", function (e) {
   tip.textContent = best.text; tip.style.left = best.x + "px"; tip.style.top = best.y + "px"; tip.classList.remove("hidden");
 });
 function endDrag(e) {
+  delete pts[e.pointerId];
+  if (pinch3) {                     // the finger left on the screen carries on rotating, without pinning
+    pinch3 = null;
+    var k = Object.keys(pts)[0];
+    drag = k === undefined ? null : { id: +k, x: pts[k][0], y: pts[k][1] }; moved = 99;
+    return;
+  }
+  if (!drag || e.pointerId !== drag.id) return;
   // a press that did not rotate the view is a click: pin the point under it
-  if (drag && e && e.type === "pointerup" && moved < 4) { var best = hit3d(e); if (best && best.i !== undefined) togglePin(best.i); }
+  if (e.type === "pointerup" && moved < 4) { var best = hit3d(e); if (best && best.i !== undefined) togglePin(best.i); }
   drag = null;
 }
 cv.addEventListener("pointerup", endDrag);

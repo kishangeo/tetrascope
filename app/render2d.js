@@ -79,7 +79,14 @@ function pan2d(dx, dy) { var V = state.view2d; if (V.z === 1) return; V.c = [V.c
     delete touches[e.pointerId];
     if (pinch) {                                // lifting one finger ends the pinch; no click from it
       if (pinch.used) { swallow = true; setTimeout(function () { swallow = false; }, 0); }
-      pinch = null; return;
+      pinch = null;
+      var k = Object.keys(touches)[0];            // the finger left on the screen pans on, if zoomed
+      if (k !== undefined && state.view2d.z > 1) {
+        var t = touches[k], at = { clientX: t.x, clientY: t.y };
+        drag = { id: +k, last: svgPoint(at), x: t.x, y: t.y, moved: true };
+        wrap.classList.add("panning");
+      }
+      return;
     }
     if (drag && drag.moved && e.type === "pointerup") {   // the click, if any, follows in the same task
       swallow = true; setTimeout(function () { swallow = false; }, 0);

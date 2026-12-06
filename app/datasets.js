@@ -3480,6 +3480,10 @@
  },
  "release_notes": [
   {
+   "html": "<p>Touch fixes from a fourth review. Results are unchanged.</p><h5>Fixed</h5><ul><li><strong>3-D view on touch screens:</strong> a second finger made the tetrahedron jump, because the rotation followed whichever finger moved last. Each finger is now followed separately: one finger rotates, and two fingers pinch to zoom, as in the 2-D view.</li><li><strong>2-D zoom on touch screens:</strong> after a pinch, lifting one finger stopped all movement until the screen was touched again. The finger left on the screen now carries on panning.</li></ul><h5>Tests</h5><p>Browser checks that a 3-D pinch zooms exactly as the + button does without rotating, that one finger pans on after a 2-D pinch, and that a sample label such as =1+2 is written to the coordinates CSV as text, not as a spreadsheet formula. All Python checks and 24 browser workflows pass.</p>",
+   "version": "0.15.2"
+  },
+  {
    "html": "<p>Internal restructuring; nothing changes in what the workbench does or shows.</p><h5>Changed</h5><ul><li>The 2-D diagram (drawing, zoom and pan, SVG and PNG figure export) moved from app/ui.js into app/render2d.js, and the 3-D view (drawing, rotation, picking) into app/render3d.js. Each receives the state and helpers it shares with the rest of the interface in one explicit list, so the renderers can be read and changed on their own. app/ui.js is about 730 lines shorter.</li><li>Both files are in the offline cache.</li></ul><h5>Tests</h5><p>All Python checks and 24 browser workflows pass unchanged.</p>",
    "version": "0.15.1"
   },
@@ -3490,10 +3494,6 @@
   {
    "html": "<p>Fixes from a third review. Results for every existing input are unchanged.</p><h5>Fixed</h5><ul><li><strong>2-D zoom:</strong> after a pan that ended outside the diagram, or was cancelled by the browser, the next click (on a point or a zoom button) could be ignored. A pan now suppresses only the click that ends it.</li><li><strong>Fractionation paths:</strong> a very small tick interval in a large stage (e.g. 0.01 % over 50 %) used to place 200 ticks at the start and jump to the end; the interval is now widened so at most 200 ticks are spread evenly over the stage.</li><li><strong>Fractionation paths:</strong> a parent with no non-volatile oxides is refused with a message instead of giving a flat path.</li><li><strong>Colour points by:</strong> a value such as \"1e309\", which overflows to infinity, no longer counts as a number, so the colour bands stay finite.</li></ul><h5>Tests</h5><p>Node checks for even ticks at a tiny interval, a parent without oxides and an overflowing number. All Python checks and 24 browser workflows pass.</p>",
    "version": "0.14.1"
-  },
-  {
-   "html": "<p>Zoom and pan the projected diagram, and export it in named layers. Results for every existing input are unchanged.</p><h5>Added</h5><ul><li><strong>Zoom and pan.</strong> Buttons over the diagram, Ctrl (\u2318) + mouse wheel or a trackpad pinch, or the + and \u2212 keys zoom up to \u00d78; drag or the arrow keys pan; Reset or 0 shows the whole diagram. Points spread apart while symbols, ticks and labels keep their size, and labels are placed again for each view. A point can still be clicked to inspect it. The caption gives the zoom and how many points lie outside the view. Changing the diagram returns to the full view.</li><li><strong>Exports of the current view.</strong> SVG and PNG show what is on screen, clipped to the plot area.</li><li><strong>Named layers.</strong> The SVG is grouped into layers (frame, reference phases, data, O'Hara boundaries, experimental liquids, uncertainty, mixing, fractionation, sample, labels, legend) that Inkscape and Illustrator open as layers.</li></ul><h5>Tests</h5><p>A browser workflow for zoom buttons, keyboard pan, Ctrl + wheel, picking a point while zoomed, reset, and the layers, namespace and clip in the exported SVG. 96 Python checks and 24 browser workflows pass.</p>",
-   "version": "0.14.0"
   }
  ],
  "tilley_yoder_schairer": {

@@ -167,7 +167,8 @@ Three panes: input on the left, diagrams in the middle, an inspector on the righ
   dashed, the two dividing planes, the reference phases, the sample, the
   dataset and the projection line; hover a point for its name; *View from*
   turns the tetrahedron so that you look from the projection phase towards the
-  target plane. Keyboard: arrow keys rotate, + and − zoom, R resets.
+  target plane. Keyboard: arrow keys rotate, + and − zoom, R resets; on a
+  touch screen one finger rotates and two pinch to zoom.
 * **Linked selection**: hover or click a point in the 3-D view or the
   projected diagram, or a row of the results table, and the same composition is
   highlighted in all three; a click pins it in an inspector (oxides, Mg#,

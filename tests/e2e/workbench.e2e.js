@@ -222,6 +222,16 @@ async function projected(page) {
     assert(lines.length === 1 + 1 + 25, "CSV rows: " + lines.length);
     const shown = (await projected(page))[1];              // CS wt% of the sample, on screen
     assert(Math.abs(parseFloat(lines[1].split(",")[1]) - parseFloat(shown)) < 0.001, "CSV value differs from page");
+    // a label a spreadsheet would run as a formula is written as text; a negative number is not touched
+    await page.click('[data-mode="sample"]');
+    await page.fill("#label", "=1+2");
+    await page.waitForFunction(() => {                  // recalculated: the share hash carries the new label
+      try { return JSON.parse(atob(location.hash.split("s=")[1].replace(/-/g, "+").replace(/_/g, "/"))).l === "=1+2"; }
+      catch (e) { return false; }
+    });
+    const [csvDl2] = await Promise.all([page.waitForEvent("download"), page.click("#dlcsv")]);
+    const row = fs.readFileSync(await csvDl2.path(), "utf8").split(/\r?\n/)[1];
+    assert(row.startsWith("'=1+2,") && /,-?\d/.test(row), "formula label not neutralised: " + row);
   });
 
   await test("collection survives a reload; load and delete work", async (page) => {
@@ -435,7 +445,16 @@ async function projected(page) {
     await page.keyboard.press("r");
     assert(await snap() === before, "R did not reset rotation and zoom");
     await page.click("#zoomIn");
-    assert(await snap() !== before, "zoom button did nothing");
+    const zoomed = await snap();
+    assert(zoomed !== before, "zoom button did nothing");
+    // a two-finger pinch zooms by the ratio of finger spacings and does not rotate
+    await page.focus("#cv"); await page.keyboard.press("r");
+    const cb = await page.locator("#cv").boundingBox(), cx = cb.x + cb.width / 2, cy = cb.y + cb.height / 2;
+    const t3 = (type, id, x) => page.dispatchEvent("#cv", type, { pointerId: id, pointerType: "touch", isPrimary: id === 21, button: 0, clientX: x, clientY: cy, bubbles: true });
+    await t3("pointerdown", 21, cx - 40); await t3("pointerdown", 22, cx + 40);
+    await t3("pointermove", 22, cx + 52);          // 80 -> 92 px apart: x 1.15, the zoom button's step
+    await t3("pointerup", 22, cx + 52); await t3("pointerup", 21, cx - 40);
+    assert(await snap() === zoomed, "pinch did not zoom like the + button, or rotated the view");
     // help label: keyboard focus shows the explanation, Escape hides it
     await page.focus("#projout .helptip");
     assert(await page.locator("#helpbubble").isVisible(), "help bubble not shown on focus");
@@ -565,7 +584,11 @@ async function projected(page) {
     const touch = (type, id, x) => page.dispatchEvent("#svgwrap", type, { pointerId: id, pointerType: "touch", isPrimary: id === 11, button: 0, clientX: x, clientY: my, bubbles: true });
     await touch("pointerdown", 11, mx - 40); await touch("pointerdown", 12, mx + 40);
     await touch("pointermove", 11, mx - 80); await touch("pointermove", 12, mx + 80);
-    await touch("pointerup", 11, mx - 80); await touch("pointerup", 12, mx + 80);
+    await touch("pointerup", 11, mx - 80);
+    const viewPinch = await page.innerHTML("#svgwrap");
+    await touch("pointermove", 12, mx + 140);      // the finger left on the screen pans on
+    await page.waitForFunction((h) => document.querySelector("#svgwrap").innerHTML !== h, viewPinch);
+    await touch("pointerup", 12, mx + 140);
     const z1 = await zoomOf();
     assert(z1 > z0 * 1.5, "pinch did not zoom in: " + z0 + " -> " + z1);
     await page.click("#z2out");   // the pinch does not swallow the next click
