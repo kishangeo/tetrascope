@@ -113,6 +113,9 @@ async function projected(page) {
     assert(await page.getAttribute("#ox_MgO", "aria-invalid") === "true", "1e9 wt% not flagged");
     await page.click("#calc");
     assert(/exceed 100 wt%/.test(await page.textContent("#inputError")), "1e9 wt% not rejected");
+    await page.fill("#ox_CaO", "-3"); await page.click("#calc");
+    assert(/also check CaO/.test(await page.textContent("#inputError")), "second bad oxide not named: " + await page.textContent("#inputError"));
+    await page.fill("#ox_CaO", "11.2");
     await page.fill("#ox_MgO", "10.41");
     await page.dblclick("#saveSample"); await page.click("#saveSample");
     assert(await page.locator("#collection li").count() === 1, "repeated Save made duplicates");

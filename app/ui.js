@@ -148,6 +148,9 @@ function updateTotal() {
     b.setAttribute("aria-pressed", Math.abs(Number(b.dataset.fe) - Number($("feratio").value)) < 1e-9 ? "true" : "false");
   });
 }
+function badValue(v) {
+  return v !== "" && !NOT_DETECTED.test(v) && (!NUMBER_RE.test(v) || parseFloat(v) < 0 || parseFloat(v) > 100);
+}
 var calcTimer = null;
 function scheduleCalc() {
   clearTimeout(calcTimer);
@@ -156,8 +159,7 @@ function scheduleCalc() {
 grid.addEventListener("input", function (e) {
   // a decimal comma ("50,5", European keyboards and spreadsheets) is read as a point
   if (/^\d*,\d*$/.test(e.target.value.trim())) e.target.value = e.target.value.trim().replace(",", ".");
-  var v = e.target.value.trim();
-  e.target.setAttribute("aria-invalid", v !== "" && !NOT_DETECTED.test(v) && (!NUMBER_RE.test(v) || parseFloat(v) < 0 || parseFloat(v) > 100) ? "true" : "false");
+  e.target.setAttribute("aria-invalid", badValue(e.target.value.trim()) ? "true" : "false");
   updateTotal(); scheduleCalc();
 });
 $("label").addEventListener("input", scheduleCalc);
@@ -267,7 +269,14 @@ function calculate(silent) {
   } catch (e) {
     if (e.name !== "InputError") throw e;
     state.comp = null; state.rep = null; state.res = null;
-    showInputError(e.message);
+    // the engine stops at the first bad value: name the others too, and outline them all
+    var others = [];
+    grid.querySelectorAll("input").forEach(function (i) {
+      var bad = badValue(i.value.trim());
+      i.setAttribute("aria-invalid", bad ? "true" : "false");
+      if (bad && e.message.indexOf(i.dataset.ox + " ") !== 0 && e.message.indexOf("'" + i.dataset.ox + "'") < 0) others.push(i.dataset.ox);
+    });
+    showInputError(e.message + (others.length ? "; also check " + others.join(", ") : ""));
     runProjection();
     return false;
   }
