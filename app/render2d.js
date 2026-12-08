@@ -113,9 +113,17 @@ function pan2d(dx, dy) { var V = state.view2d; if (V.z === 1) return; V.c = [V.c
 
 // -------------------------------------------------------------------- 2-D
 var SVG_W = 640, SVG_H = 650, PAD = 74, TOP = 96;
+/* On a narrow screen the 640-unit diagram is drawn at about half size, which
+   leaves 5 px labels; text is scaled up there (labels are placed at that size,
+   so they still avoid each other). Exported figures always use FS = 1. */
+var FS = 1, exporting = false, fsTimer = null;
+window.addEventListener("resize", function () { clearTimeout(fsTimer); fsTimer = setTimeout(draw2D, 200); });  // e.g. a phone turned sideways
 function draw2D() {
   var wrap = $("svgwrap"), spec = state.spec;
   if (!spec) { wrap.innerHTML = ""; return; }
+  // drawn while its tab is hidden too, so fall back to the width of the pane it will show in
+  var ww = wrap.clientWidth || ((wrap.closest(".pane") || wrap).clientWidth - 40);
+  FS = exporting || ww <= 0 ? 1 : Math.min(1.6, Math.max(1, 0.85 * SVG_W / ww));
   var ink = cssVar("--ink"), muted = cssVar("--muted"), line = cssVar("--line"), panel = cssVar("--panel");
   var cSample = cssVar("--sample"), cRef = cssVar("--ref");
   var side = SVG_W - 2 * PAD, binary = spec.basis.length === 2;
@@ -144,7 +152,7 @@ function draw2D() {
   }
   function inView(p) { return p[0] >= bounds.x0 && p[0] <= bounds.x1 && p[1] >= bounds.y0 && p[1] <= bounds.y1; }
   function txt(x, y, t, anchor, size, fill, weight) {
-    return '<text x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" text-anchor="' + anchor + '" font-size="' + size
+    return '<text x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" text-anchor="' + anchor + '" font-size="' + +(size * FS).toFixed(1)
       + '" fill="' + fill + '"' + (weight ? ' font-weight="' + weight + '"' : "")
       + ' stroke="' + panel + '" stroke-width="3" stroke-linejoin="round" paint-order="stroke">' + esc(t) + '</text>';
   }
@@ -157,9 +165,11 @@ function draw2D() {
 
   s.push('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + SVG_W + ' ' + H + '" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" font-family="Segoe UI, Arial, sans-serif" role="img" aria-label="' + esc(spec.title || "projection") + '">');
   s.push('<rect class="bg" width="100%" height="100%" fill="' + panel + '"/>');
-  s.push(txt(SVG_W / 2, 30, spec.title || "", "middle", 15, ink, 600));
-  s.push(txt(SVG_W / 2, 50, "Projected from " + spec.points.join(" + ") + " · weight per cent", "middle", 12, muted));
-  if (spec.source) s.push(txt(SVG_W / 2, 67, spec.source, "middle", 11, muted));
+  // the title block has a fixed height above the diagram, so it grows less than the labels
+  var hf = Math.min(FS, 1.3) / FS, hy = FS > 1 ? [28, 49, 68] : [30, 50, 67];
+  s.push(txt(SVG_W / 2, hy[0], spec.title || "", "middle", 15 * hf, ink, 600));
+  s.push(txt(SVG_W / 2, hy[1], "Projected from " + spec.points.join(" + ") + " · weight per cent", "middle", 12 * hf, muted));
+  if (spec.source) s.push(txt(SVG_W / 2, hy[2], spec.source, "middle", 11 * hf, muted));
   reserved.push({ x0: 0, y0: 0, x1: SVG_W, y1: 76 });
   if (Z > 1) s.push('<defs><clipPath id="clip2d"><rect x="' + bounds.x0 + '" y="' + bounds.y0 + '" width="' + (bounds.x1 - bounds.x0)
     + '" height="' + (bounds.y1 - bounds.y0) + '"/></clipPath></defs><g clip-path="url(#clip2d)">');
@@ -349,7 +359,8 @@ function draw2D() {
     addPolyline(c.vertices.map(function (v) { var xy = O.ternaryXY(v); return P(xy[0], xy[1]); }));
   });
   overlayLines.forEach(addPolyline);
-  LABELS.place(items, reserved, bounds, { measure: measureText, segments: segs });
+  items.forEach(function (it) { it.size = (it.size || 11) * FS; });
+  LABELS.place(items, reserved, bounds, { measure: function (t, size, w) { return measureText(t, size / FS, w); }, segments: segs });
   layer("labels", "Labels");
   items.forEach(function (it) {
     if (!it.placed) return;
@@ -357,7 +368,7 @@ function draw2D() {
       var bx = Math.min(Math.max(it.x, it.box.x0), it.box.x1), by = Math.min(Math.max(it.y, it.box.y0), it.box.y1);
       s.push('<g class="plabel">' + ln([it.x, it.y], [bx, by], it.fill, 0.8) + '</g>');
     }
-    s.push('<g class="plabel">' + txt(it.lx, it.ly, it.text, "start", it.size, it.fill, it.weight) + '</g>');
+    s.push('<g class="plabel">' + txt(it.lx, it.ly, it.text, "start", it.size / FS, it.fill, it.weight) + '</g>');
   });
   s.push('</g>' + (Z > 1 ? '</g>' : '') + '</svg>');
   wrap.innerHTML = s.join("");
@@ -407,7 +418,7 @@ function draw2D() {
 }
 var measureCtx = document.createElement("canvas").getContext("2d");
 function measureText(text, size, weight) {
-  measureCtx.font = (weight || 400) + " " + size + "px Segoe UI, Arial, sans-serif";
+  measureCtx.font = (weight || 400) + " " + size * FS + "px Segoe UI, Arial, sans-serif";
   return measureCtx.measureText(String(text)).width;
 }
 function shortLabel(l) { l = String(l); return l.length > 22 ? l.slice(0, 21) + "…" : l; }
@@ -443,7 +454,7 @@ function exportFigure(o) {
   var root = document.documentElement, prev = root.getAttribute("data-theme"), legend = [];
   root.setAttribute("data-theme", "light");
   try {
-    draw2D();
+    exporting = true; draw2D();
     if (o.legend) Array.prototype.forEach.call($("legend2d").querySelectorAll(".sw, .lgtitle"), function (sw) {
       if (sw.classList.contains("lgtitle")) legend.push({ c: null, t: sw.textContent.trim() });
       else legend.push({ c: getComputedStyle(sw).backgroundColor, t: sw.parentNode.textContent.trim() });
@@ -451,6 +462,7 @@ function exportFigure(o) {
     var svg = document.querySelector("#svgwrap svg");
     svg = svg ? svg.cloneNode(true) : null;
   } finally {
+    exporting = false;
     if (prev === null) root.removeAttribute("data-theme"); else root.setAttribute("data-theme", prev);
     draw2D();
   }

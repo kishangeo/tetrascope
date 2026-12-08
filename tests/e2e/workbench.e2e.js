@@ -104,6 +104,20 @@ async function projected(page) {
     assert(await page.textContent("#classFor") === "for Dyke", "classification does not name the sample");
   });
 
+  await test("decimal comma read as a point; an oxide over 100 wt% is flagged; a repeated Save adds nothing", async (page) => {
+    await ready(page);
+    await page.fill("#ox_SiO2", "49,16");
+    assert(await page.inputValue("#ox_SiO2") === "49.16", "decimal comma not converted");
+    assert(await page.getAttribute("#ox_SiO2", "aria-invalid") === "false", "converted value flagged");
+    await page.fill("#ox_MgO", "1e9");
+    assert(await page.getAttribute("#ox_MgO", "aria-invalid") === "true", "1e9 wt% not flagged");
+    await page.click("#calc");
+    assert(/exceed 100 wt%/.test(await page.textContent("#inputError")), "1e9 wt% not rejected");
+    await page.fill("#ox_MgO", "10.41");
+    await page.dblclick("#saveSample"); await page.click("#saveSample");
+    assert(await page.locator("#collection li").count() === 1, "repeated Save made duplicates");
+  });
+
   await test("manual opens from the workbench; every contents link resolves", async (page) => {
     await ready(page);
     await page.click("#btnHelp");

@@ -18,10 +18,17 @@ var O = U.O, LABELS = U.LABELS, state = U.state, $ = U.$, cssVar = U.cssVar, FX_
 var cv = $("cv"), ctx = cv.getContext("2d");
 var DEFAULT_ROT = { x: -0.45, y: 0.7 }, CENTRE = [0.5, 0.29, 0.2], EYE = 3.2;
 state.zoom = 1;
-var hits3d = [];
+var hits3d = [], inset = [0, 0], FONT = "sans-serif";
+/* the drawing is centred in the band left free by the two floating control
+   bars, so the tetrahedron never sits under them on a short or narrow stage */
+function hudInsets() {
+  var c = cv.getBoundingClientRect(), t = cv.parentNode.querySelector(".hud.tr"), b = cv.parentNode.querySelector(".hud.bl");
+  return [t ? Math.max(0, t.getBoundingClientRect().bottom - c.top) : 0, b ? Math.max(0, c.bottom - b.getBoundingClientRect().top) : 0];
+}
 function resize() {
   var r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
   if (!r.width) return;
+  inset = hudInsets(); FONT = getComputedStyle(cv).fontFamily || FONT;
   cv.width = r.width * dpr; cv.height = r.height * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); draw3D();
 }
 window.addEventListener("resize", function () { resize(); });
@@ -32,8 +39,14 @@ function rot(p) {
   return [x1, y * cx - z1 * sx, y * sx + z1 * cx];
 }
 function proj3(p) {
-  var r = rot(p), w = cv.clientWidth, h = cv.clientHeight, sc = Math.min(w, h) * 0.62 * state.zoom, d = EYE / (EYE - r[2]);
-  return [w / 2 + r[0] * sc * d, h / 2 - r[1] * sc * d];
+  var r = rot(p), w = cv.clientWidth, h = cv.clientHeight, free = h - inset[0] - inset[1],
+    sc = Math.min(w * 0.62, h * 0.62, free * 0.75) * state.zoom, d = EYE / (EYE - r[2]);
+  return [w / 2 + r[0] * sc * d, inset[0] + free / 2 - r[1] * sc * d];
+}
+/* text with a halo in the panel colour, so labels stay legible over edges and planes */
+function label(t, x, y) {
+  ctx.save(); ctx.strokeStyle = cssVar("--panel"); ctx.lineWidth = 3; ctx.lineJoin = "round";
+  ctx.strokeText(t, x, y); ctx.restore(); ctx.fillText(t, x, y);
 }
 function rgba(triplet, a) { return "rgba(" + triplet + "," + a + ")"; }
 function sub3(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
@@ -83,16 +96,24 @@ function draw3D() {
     ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
     ctx.restore();
   });
-  ctx.font = "600 14px Segoe UI, sans-serif"; ctx.fillStyle = ink;
-  var cen = proj3(CENTRE);
+  ctx.font = "600 14px " + FONT; ctx.fillStyle = ink;
+  var cen = proj3(CENTRE), placed3 = [];
   V.forEach(function (v, i) {
-    var p = proj3(v), dx = p[0] - cen[0], dy = p[1] - cen[1], n = Math.hypot(dx, dy) || 1;
+    var p = proj3(v), dx = p[0] - cen[0], dy = p[1] - cen[1], n = Math.hypot(dx, dy) || 1,
+      lx = p[0] + dx / n * 16, ly = p[1] + dy / n * 16;
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText(labels[i], p[0] + dx / n * 16, p[1] + dy / n * 16);
+    label(labels[i], lx, ly);
+    placed3.push({ x0: lx - 8, y0: ly - 9, x1: lx + 8, y1: ly + 9 });
   });
   ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
-  ctx.font = "11px Segoe UI, sans-serif";
-  var placed3 = [];
+  /* the sample's own label is drawn last but claims its place first, so
+     reference-phase names give way to it rather than sit under it */
+  var sxyz = state.rep && (space === "cmas" ? state.rep.xyzCmas : state.rep.xyzBasalt);
+  if (sxyz) {
+    var s0 = proj3(sxyz); ctx.font = "600 12px " + FONT;
+    placed3.push({ x0: s0[0] - 7, y0: s0[1] - 20, x1: s0[0] + 11 + ctx.measureText(state.comp.label).width, y1: s0[1] + 7 });
+  }
+  ctx.font = "11px " + FONT;
   Object.keys(space === "cmas" ? O.CMAS_ENDMEMBERS : O.BASALT_ENDMEMBERS).forEach(function (k) {
     if (labels.indexOf(k) >= 0) return;
     var xyz = O.tetraXYZ(O.vec(space, k)); if (!xyz) return;
@@ -101,7 +122,7 @@ function draw3D() {
     hits3d.push({ x: p[0], y: p[1], text: k + " - " + O.endmemberName(space, k) });
     var box = { x0: p[0] + 4, y0: p[1] - 13, x1: p[0] + 6 + ctx.measureText(k).width, y1: p[1] - 1 };
     if (!placed3.some(function (b) { return LABELS.overlaps(b, box); })) {
-      placed3.push(box); ctx.fillStyle = muted; ctx.fillText(k, p[0] + 5, p[1] - 3);
+      placed3.push(box); ctx.fillStyle = muted; label(k, p[0] + 5, p[1] - 3);
     }
   });
   (state.liq || []).forEach(function (L) {
@@ -163,14 +184,18 @@ function draw3D() {
         });
         ctx.beginPath(); ctx.moveTo(e[0], e[1]); ctx.lineTo(e[0] - ux * 8 - uy * 4, e[1] - uy * 8 + ux * 4);
         ctx.lineTo(e[0] - ux * 8 + uy * 4, e[1] - uy * 8 - ux * 4); ctx.closePath(); ctx.fill();
-        ctx.font = "600 11px Segoe UI, sans-serif"; ctx.fillText(v.label || "−" + v.m.name, e[0] + 5, e[1] + 12);
+        ctx.font = "600 11px " + FONT; label(v.label || "−" + v.m.name, e[0] + 5, e[1] + 12);
         var lq = v.pts[v.pts.length - 1];
         hits3d.push({ x: e[0], y: e[1], text: lq.tip || "after removing " + lq.f + " % " + v.title });
       });
       ctx.fillStyle = cSample; ctx.strokeStyle = panel; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(sp[0], sp[1], 6, 0, 6.3); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = ink; ctx.font = "600 12px Segoe UI, sans-serif";
-      ctx.fillText(state.comp.label, sp[0] + 9, sp[1] - 8);
+      ctx.font = "600 12px " + FONT;
+      var lw = ctx.measureText(state.comp.label).width;   // a soft plate, so no edge or line runs through the sample's name
+      ctx.save(); ctx.globalAlpha = 0.85; ctx.fillStyle = panel; ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(sp[0] + 5, sp[1] - 21, lw + 8, 18, 5); else ctx.rect(sp[0] + 5, sp[1] - 21, lw + 8, 18);
+      ctx.fill(); ctx.restore();
+      ctx.fillStyle = ink; ctx.fillText(state.comp.label, sp[0] + 9, sp[1] - 8);
       hits3d.push({ x: sp[0], y: sp[1], i: -1, text: state.comp.label + " (sample)" });
       if (hl === -1) ringAt = [sp, 11];
     }
@@ -195,7 +220,7 @@ function draw3D() {
   $("cap3d").textContent = (space === "cmas"
     ? "CMAS tetrahedron C-M-A-S with the critical plane of silica undersaturation (Di-Ol-An) and the plane of silica saturation (Di-Hy-An)."
     : "Yoder & Tilley basalt tetrahedron Di-Ol-Ne-Qz with the critical plane of silica undersaturation (Cpx-Ol-Pl) and the plane of silica saturation (Cpx-Opx-Pl).")
-    + " Hidden edges are dashed. Drag or use the arrow keys to rotate, + and − to zoom, R to reset; hover a point for its name, click it to inspect.";
+    + " Hidden edges are dashed. Drag or use the arrow keys to rotate, + and − to zoom, R to reset; hover or tap a point for its name, click it to inspect.";
   $("legend3d").innerHTML =
     '<span><span class="sw" style="background:' + rgba(planeCols[0], 0.7) + '"></span>Critical plane of undersaturation</span>'
     + '<span><span class="sw" style="background:' + rgba(planeCols[1], 0.7) + '"></span>Plane of silica saturation</span>' + legendHTML() + liqLegend() + mixLegend();

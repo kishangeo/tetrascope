@@ -1,0 +1,232 @@
+/* TetraScope, experimental Apple-inspired look (branch experiment/apple-design).
+   Author: Kishan Tiwari.
+   Loaded after the inline styles in index.html; it changes appearance only.
+   Layout follows a macOS three-column window: a tinted sidebar (input), the
+   content column (diagram), a tinted inspector (results). The one signature
+   element is the classification set as a large title. Glass (blur) is used
+   only on the floating layer: the toolbar header and the controls over the
+   diagram, never on content.
+   Contrast (WCAG): ink 16.8:1, secondary #6e6e73 on #f2f2f7 4.5:1, accent text
+   #0066cc on white 5.6:1, button text white on #0071e3 4.7:1; dark: secondary
+   #a1a1a6 on #2c2c2e 5.4:1, accent #2997ff on black 7.0:1. */
+
+:root{
+  --bg:#f2f2f7; --panel:#ffffff; --sunk:#f2f2f7; --field:#ffffff; --ink:#1d1d1f; --muted:#6e6e73; --faint:#8e8e93;
+  --line:#e3e3e8; --accent:#0066cc; --accent-ink:#ffffff; --accent-soft:#e8f1fc; --btn:#0071e3; --fill:rgba(118,118,128,.12); --fill2:rgba(118,118,128,.2);
+  --warn:#9a5800; --warn-bg:#fff4e0; --ok:#1a7f37; --ok-bg:#e9f7ee; --bad:#d70015; --bad-bg:#fff0f0;
+  --sample:#c93400; --data:#0066cc; --ref:#8e8e93; --plane1:201,52,0; --plane2:0,102,204;
+  --glass:rgba(255,255,255,.72); --shadow:0 12px 40px rgba(0,0,0,.14);
+  --focus:0 0 0 3px rgba(0,113,227,.4);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#161618; --panel:#1c1c1e; --sunk:#2c2c2e; --field:#2c2c2e; --ink:#f5f5f7; --muted:#a1a1a6; --faint:#6e6e73;
+    --line:#38383a; --accent:#2997ff; --accent-ink:#ffffff; --accent-soft:#0f2a47; --btn:#0071e3; --fill:rgba(118,118,128,.24); --fill2:rgba(118,118,128,.34);
+    --warn:#ff9f0a; --warn-bg:#2b2111; --ok:#30d158; --ok-bg:#10261a; --bad:#ff6961; --bad-bg:#2c1517;
+    --sample:#ff9f0a; --data:#2997ff; --ref:#98989d; --plane1:255,159,10; --plane2:41,151,255;
+    --glass:rgba(28,28,30,.72); --shadow:0 12px 40px rgba(0,0,0,.6);
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#161618; --panel:#1c1c1e; --sunk:#2c2c2e; --field:#2c2c2e; --ink:#f5f5f7; --muted:#a1a1a6; --faint:#6e6e73;
+  --line:#38383a; --accent:#2997ff; --accent-ink:#ffffff; --accent-soft:#0f2a47; --btn:#0071e3; --fill:rgba(118,118,128,.24); --fill2:rgba(118,118,128,.34);
+  --warn:#ff9f0a; --warn-bg:#2b2111; --ok:#30d158; --ok-bg:#10261a; --bad:#ff6961; --bad-bg:#2c1517;
+  --sample:#ff9f0a; --data:#2997ff; --ref:#98989d; --plane1:255,159,10; --plane2:41,151,255;
+  --glass:rgba(28,28,30,.72); --shadow:0 12px 40px rgba(0,0,0,.6);
+}
+
+/* ------------------------------------------------------------ type */
+body{font:13px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+     -webkit-font-smoothing:antialiased;letter-spacing:-.003em}
+:focus-visible{outline:none;box-shadow:var(--focus);border-radius:8px}
+input:focus,select:focus,textarea:focus,.cell:focus-within,.drop:focus-within{outline:none;box-shadow:var(--focus)}
+input[type=checkbox],input[type=radio]{accent-color:var(--btn)}
+
+/* ------------------------------------------------------------ toolbar (floating, glass) */
+header.top{height:52px;background:var(--glass);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);
+           border-bottom:.5px solid var(--line)}
+.brand h1{font-size:15px;font-weight:600;letter-spacing:-.01em}
+.iconbtn{border:0;border-radius:8px;height:30px;color:var(--ink)}
+.iconbtn:hover{background:var(--fill);border-color:transparent}
+.verbadge{border:0;background:var(--fill);color:var(--muted)}
+
+/* ------------------------------------------------------------ window: sidebar | content | inspector */
+main.wrap{background:var(--panel)}
+.pane{padding:16px 18px 32px}
+.pane + .pane{border-left:.5px solid var(--line)}
+@media (max-width:1099px){ .pane + .pane{border-left:none;border-top:.5px solid var(--line)} }
+.pane[aria-label="Input"],.pane[aria-label="Results"]{background:var(--bg);--sunk:var(--field)}
+h2.sec{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:20px 0 8px}
+h2.sec small{text-transform:none;letter-spacing:0}
+label{color:var(--muted)}
+
+/* fields: filled, borderless, 8 px corners */
+input,select,textarea{background:var(--sunk);border:1px solid transparent;border-radius:8px;padding:6px 9px}
+.pane[aria-label="Input"] input,.pane[aria-label="Input"] select,.pane[aria-label="Input"] textarea{border-color:var(--line)}
+select{-webkit-appearance:none;appearance:none;padding-right:26px;
+       background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);
+       background-position:calc(100% - 14px) 52%,calc(100% - 9px) 52%;background-size:5px 5px;background-repeat:no-repeat}
+.ledger{gap:6px}
+.cell{border:1px solid var(--line);border-radius:8px;background:var(--sunk)}
+.cell .f{color:var(--muted)}
+.totalbar{border:0;border-radius:8px;background:var(--fill)}
+
+/* buttons: filled accent for the key action, tinted gray for the rest */
+.btn{height:30px;border-radius:8px;border:0;background:var(--btn);color:#fff;font-weight:600;letter-spacing:-.01em}
+.btn:hover{filter:brightness(1.08)}
+.btn.ghost{background:var(--fill);color:var(--ink);font-weight:500}
+.btn.ghost:hover{background:var(--fill2);filter:none}
+.btn.sm{height:26px;border-radius:7px}
+#calc{height:36px;font-size:14px;border-radius:10px}
+
+/* segmented controls */
+.seg{background:var(--fill);border:0;border-radius:9px;padding:2px}
+.seg button{border-radius:7px;color:var(--ink);font-weight:500}
+.seg button[aria-selected="true"]{background:var(--panel);box-shadow:0 3px 8px rgba(0,0,0,.12),0 3px 1px rgba(0,0,0,.04)}
+:root[data-theme="dark"] .seg button[aria-selected="true"]{background:#636366}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .seg button[aria-selected="true"]{background:#636366} }
+.subtabs{background:var(--fill);border-radius:9px;padding:2px;gap:2px;display:inline-flex}
+.subtabs button{border:0;border-radius:7px;color:var(--ink)}
+.subtabs button[aria-selected="true"]{background:var(--panel);color:var(--ink);box-shadow:0 3px 8px rgba(0,0,0,.12)}
+
+/* chips: tinted capsules; on = accent */
+.chips button,.cats button{border:0;background:var(--fill);color:var(--ink);padding:3px 10px}
+.chips button:hover{background:var(--fill2);color:var(--ink)}
+.chips button[aria-pressed="true"],.cats button[aria-pressed="true"]{background:var(--btn);color:#fff}
+.errbox,.callout{border:0;border-radius:10px}
+.drop{border:1.5px dashed var(--line);border-radius:12px;background:var(--panel)}
+
+/* ------------------------------------------------------------ content column */
+.stage,#svgwrap{border:.5px solid var(--line);border-radius:14px}
+.hud{background:var(--glass);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);
+     border:.5px solid var(--line);box-shadow:0 2px 10px rgba(0,0,0,.08)}
+.hud.tr button:hover{background:var(--fill)}
+.tip,.helpbubble,.toast{border-radius:8px}
+table{font-size:12.5px}
+td,th{border-bottom:.5px solid var(--line);padding:5px 6px}
+th{font-weight:600}
+#custom{border:0;border-radius:12px;background:var(--fill)}
+.expopts-panel{border:.5px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
+
+/* ------------------------------------------------------------ inspector: grouped cards, answer as large title */
+.strip .box,.inspector{border:0;border-radius:12px;background:var(--panel);padding:8px 10px}
+#classout .badge{display:block;background:none;border:0;padding:0;margin-top:2px;font-size:20px;line-height:1.25;font-weight:700;letter-spacing:-.02em;color:var(--ink)}
+#classout .badge.g1,#classout .badge.g2{box-shadow:inset 0 -3px 0 rgba(var(--plane2),.25)}
+#classout .badge.g5{box-shadow:inset 0 -3px 0 rgba(var(--plane1),.25)}
+#classFor{font-size:13px}
+#classout .planes{background:var(--panel);border-radius:12px;overflow:hidden}
+#classout .planes td,#classout .planes th{padding:6px 8px}
+details.assume{border-top:.5px solid var(--line)}
+.copytsv{border:0;background:var(--fill);border-radius:5px}
+
+/* ------------------------------------------------------------ sheets */
+dialog{border:0;border-radius:16px;box-shadow:0 24px 70px rgba(0,0,0,.3)}
+dialog::backdrop{background:rgba(0,0,0,.28)}
+.dlg-head{border-bottom:.5px solid var(--line)}
+.dlg-head h3{font-size:15px;font-weight:600}
+.sharegrid a,.sharegrid button{border:0;background:var(--fill);border-radius:10px}
+pre.cite{border:0;border-radius:10px}
+footer{border-top:.5px solid var(--line);background:var(--panel)}
+
+/* accessibility: opaque bars when transparency is reduced */
+@media (prefers-reduced-transparency: reduce){
+  header.top,.hud{background:var(--panel);-webkit-backdrop-filter:none;backdrop-filter:none}
+}
+
+/* ============================================================ refinements, round 2 */
+
+/* numbers: system font with tabular figures instead of a monospace face */
+.cell input,td.n,.kv,.totalbar,.collection .meta{font-family:inherit;font-variant-numeric:tabular-nums;letter-spacing:0}
+.cell input{font-size:13px}
+
+/* press feedback, brief and skipped when motion is reduced */
+.btn,.iconbtn,.chips button,.seg button,.hud.tr button,.sharegrid a,.sharegrid button{transition:transform .12s ease,background-color .15s ease}
+.btn:active,.iconbtn:active,.chips button:active,.sharegrid a:active,.sharegrid button:active{transform:scale(.97)}
+
+/* the key actions stay in reach: a glass bottom bar in the input column */
+.row:has(> #calc){position:sticky;bottom:0;z-index:5;margin:14px -18px -32px;padding:10px 18px calc(10px + env(safe-area-inset-bottom));
+  background:var(--glass);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);
+  border-top:.5px solid var(--line)}
+
+/* sheet header: title and a round close button */
+.dlg-head{padding:14px 16px 12px}
+.dlg-head h3{font-size:17px;letter-spacing:-.01em}
+.dlg-close{width:28px;height:28px;border-radius:50%;background:var(--fill);font-size:17px;display:inline-flex;align-items:center;justify-content:center;color:var(--muted)}
+.dlg-close:hover{background:var(--fill2);color:var(--ink)}
+dialog[open]{animation:sheet-in .22s cubic-bezier(.32,.72,0,1)}
+@keyframes sheet-in{from{opacity:0;transform:scale(.96)}}
+
+@media (max-width:600px){
+  /* view tabs: two rows of two rather than a strip that hides the last tab */
+  .viewbar .seg{display:grid;grid-template-columns:1fr 1fr;overflow:visible;width:100%;flex:1 1 100%}
+  .viewbar .seg button{flex:none}
+  /* dialogs become bottom sheets with a grabber */
+  dialog{margin:auto 0 0;width:100vw;max-width:100vw;border-radius:16px 16px 0 0;max-height:88vh;padding-bottom:env(safe-area-inset-bottom)}
+  dialog::before{content:"";display:block;width:36px;height:5px;border-radius:3px;background:var(--fill2);margin:6px auto 0}
+  dialog[open]{animation:sheet-up .3s cubic-bezier(.32,.72,0,1)}
+  @keyframes sheet-up{from{transform:translateY(100%)}}
+  .dlg-body{max-height:calc(88vh - 70px)}
+}
+@media (prefers-reduced-motion:reduce){ dialog[open]{animation:none} .btn:active,.iconbtn:active,.chips button:active{transform:none} }
+@media (prefers-reduced-transparency: reduce){ .row:has(> #calc){background:var(--panel);-webkit-backdrop-filter:none;backdrop-filter:none} }
+/* the bar sits on the column's bottom edge (inside the pane's bottom padding);
+   in the single-column layout the page scrolls, so the bar sticks to the screen */
+@media (min-width:1100px){ .row:has(> #calc){bottom:-32px} }
+@media (max-width:1099px){ .pane[aria-label="Input"]{overflow:visible} }
+
+/* ============================================================ refinements, round 3 */
+
+/* on/off options as switches (keyboard and screen readers still see a checkbox) */
+.check input[type=checkbox]{-webkit-appearance:none;appearance:none;flex:none;width:34px;height:20px;margin:0;border-radius:10px;
+  background:var(--fill2);position:relative;cursor:pointer;transition:background-color .2s ease}
+.check input[type=checkbox]::before{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;
+  box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .2s cubic-bezier(.32,.72,0,1)}
+.check input[type=checkbox]:checked{background:var(--btn)}
+.check input[type=checkbox]:checked::before{transform:translateX(14px)}
+.check input[type=checkbox]:focus-visible{box-shadow:var(--focus);border-radius:10px}
+.check input[type=checkbox]:disabled{opacity:.45;cursor:default}
+.hud .check input[type=checkbox]{width:30px;height:18px}
+.hud .check input[type=checkbox]::before{width:14px;height:14px}
+.hud .check input[type=checkbox]:checked::before{transform:translateX(12px)}
+@media (forced-colors:active){ .check input[type=checkbox]{appearance:auto;-webkit-appearance:auto;width:auto;height:auto} .check input[type=checkbox]::before{display:none} }
+
+/* thin, quiet scrollbars like macOS overlay scrollbars */
+.pane,.dlg-body,.tablewrap,textarea{scrollbar-width:thin;scrollbar-color:var(--fill2) transparent}
+
+/* toast as a glass capsule */
+.toast{border-radius:999px;padding:9px 16px;background:var(--glass);color:var(--ink);border:.5px solid var(--line);
+  -webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);font-weight:500}
+
+::selection{background:color-mix(in srgb,var(--btn) 25%,transparent)}
+#tabout tr[data-i]:hover td{background:var(--fill)}
+.collection li{border-bottom:.5px solid var(--line);padding:7px 0}
+@media (prefers-reduced-motion:reduce){ .check input[type=checkbox],.check input[type=checkbox]::before{transition:none} }
+@media (prefers-reduced-transparency: reduce){ .toast{background:var(--panel);-webkit-backdrop-filter:none;backdrop-filter:none} }
+
+/* ---- round 4: links, disclosures, small buttons ---- */
+/* standalone footer links read as one row of plain accent text */
+footer a,footer button{color:var(--accent);text-decoration:none;font-size:12px}
+footer a:hover,footer button:hover{text-decoration:underline}
+/* links inside text keep an underline (not colour alone) but a quiet one */
+.pane a,.dlg-body a{text-decoration-color:color-mix(in srgb,currentColor 35%,transparent);text-underline-offset:2px}
+.pane a:hover,.dlg-body a:hover{text-decoration-color:currentColor}
+.helptip{text-decoration-color:var(--faint)}
+/* disclosure rows: a chevron that turns, instead of the browser triangle */
+details.paste>summary,.fxcomp>summary,details.assume>summary{list-style:none;display:flex;align-items:center;gap:6px}
+details.paste>summary::-webkit-details-marker,.fxcomp>summary::-webkit-details-marker,details.assume>summary::-webkit-details-marker{display:none}
+details.paste>summary::before,.fxcomp>summary::before,details.assume>summary::before{
+  content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);transition:transform .2s ease;flex:none;margin:0 2px}
+details[open].paste>summary::before,details[open].fxcomp>summary::before,details[open].assume>summary::before{transform:rotate(45deg)}
+details.paste>summary:hover,.fxcomp>summary:hover,details.assume>summary:hover{color:var(--ink)}
+/* the copy-as-TSV button as a small filled capsule */
+.copytsv{border:none;background:var(--fill);color:var(--accent);border-radius:999px;padding:3px 8px}
+.copytsv:hover{background:var(--fill2);color:var(--accent)}
+@media (prefers-reduced-motion:reduce){ details>summary::before{transition:none} }
+
+/* ---- round 5: status glyphs in the validation tables ---- */
+td.ok,td.bad{font-weight:600;white-space:nowrap}
+td.ok::before{content:"\2713\00a0" / "";}
+td.bad::before{content:"\2715\00a0" / "";}
+
+/* ---- round 6: a phone-shaped 3-D stage (the drawing fits the band between the control bars) ---- */
+@media (max-width:600px){ #cv{height:min(62vh,calc(100vw + 20px))} }

@@ -130,7 +130,7 @@ function updateTotal() {
   grid.querySelectorAll("input").forEach(function (i) {
     var v = i.value.trim();
     if (!v || NOT_DETECTED.test(v)) return;
-    if (!NUMBER_RE.test(v)) { bad = true; return; }
+    if (!NUMBER_RE.test(v) || parseFloat(v) > 100) { bad = true; return; }
     var x = parseFloat(v); n++;
     if (i.dataset.ox === "H2O" || i.dataset.ox === "CO2") vol += x; else tot += x;
   });
@@ -154,8 +154,10 @@ function scheduleCalc() {
   calcTimer = setTimeout(function () { calculate(); }, 350);
 }
 grid.addEventListener("input", function (e) {
+  // a decimal comma ("50,5", European keyboards and spreadsheets) is read as a point
+  if (/^\d*,\d*$/.test(e.target.value.trim())) e.target.value = e.target.value.trim().replace(",", ".");
   var v = e.target.value.trim();
-  e.target.setAttribute("aria-invalid", v !== "" && !NOT_DETECTED.test(v) && (!NUMBER_RE.test(v) || parseFloat(v) < 0) ? "true" : "false");
+  e.target.setAttribute("aria-invalid", v !== "" && !NOT_DETECTED.test(v) && (!NUMBER_RE.test(v) || parseFloat(v) < 0 || parseFloat(v) > 100) ? "true" : "false");
   updateTotal(); scheduleCalc();
 });
 $("label").addEventListener("input", scheduleCalc);
@@ -254,6 +256,12 @@ function calculate(silent) {
   syncSelectHints();                     // selects may have been set from a saved sample or a link
   var opts = readOptions(), ox = readOxides();
   try {
+    // the form takes wt%: a value over 100 is a typo (1e9), not an analysis to normalise.
+    // The engine itself allows it, as mineral end-members pass formula masses.
+    Object.keys(ox).forEach(function (k) {
+      if (NUMBER_RE.test(ox[k]) && parseFloat(ox[k]) > 100)
+        throw Object.assign(new Error(k + " is " + ox[k] + " wt%; an oxide content cannot exceed 100 wt%"), { name: "InputError" });
+    });
     state.comp = new O.Composition(ox, opts);
   } catch (e) {
     if (e.name !== "InputError") throw e;
@@ -662,12 +670,23 @@ function renderClass() {
   var g = r.ytGroup, short = g.replace(/^\d\.\s*/, "");
   var h = '<div class="sub" id="classFor" style="margin-bottom:6px">for <span style="font-weight:600">' + esc(state.comp.label) + '</span></div>'
     + '<b class="badge g' + groupNumber(g) + '" title="Yoder & Tilley (1962) normative group">' + esc(short) + '</b>'
-    + '<div class="sub">CMAS subvolume: ' + esc(r.cmasSubspace) + '</div>'
+    + '<div class="sub">CMAS subvolume: ' + esc(r.cmasSubspace) + '</div>' + schemeNote(groupNumber(g), r.cmasSubspace)
     + '<table class="planes" style="margin-top:8px"><tr><th>Dividing plane</th><th class="n">side</th><th>meaning</th></tr>';
   (state.space === "cmas" ? r.cmasPlanes : r.basaltPlanes).forEach(function (p) {
     h += '<tr><td>' + esc(p.plane) + '</td><td class="n">' + esc(p.sign) + '</td><td>' + esc(p.side) + '</td></tr>';
   });
   el.innerHTML = h + '</table>';
+}
+/* The norm group and the CMAS subvolume can disagree near a dividing plane:
+   say why instead of leaving two contradicting labels. Groups 2 and 4 lie on
+   the planes themselves, so either neighbouring subvolume agrees with them. */
+function schemeNote(ng, sub) {
+  var key = /^critically/.test(sub) ? "c" : /^oversaturated/.test(sub) ? "o" : /^undersaturated/.test(sub) ? "u" : null;
+  var fits = { c: "45", o: "12", u: "234" };
+  if (!key || ng === "0" || fits[key].indexOf(ng) >= 0) return "";
+  return '<div class="sub" role="note" id="schemeNote" style="margin-top:6px">&#9432; The normative group and the CMAS subvolume differ here. '
+    + "The CIPW norm puts iron into magnetite and ilmenite and keeps it apart from MgO, while CMAS adds FeO to MgO, so a composition "
+    + "close to a dividing plane can fall on different sides in the two schemes. The group follows the norm; the subvolume follows the projection.</div>";
 }
 /* warnings surface as callouts; routine assumptions stay in the drawer */
 function renderWarnings() {
@@ -1233,6 +1252,10 @@ $("saveSample").addEventListener("click", function () {
   var item = { label: o.label, oxides: readOxides(), feRatio: o.feRatio, plagMode: o.plagMode,
                vertexWeights: o.vertexWeights, savedAt: new Date().toISOString() };
   if (redoxSource) item.redox = redoxSource;
+  // a second click (or double-click) on the same composition and settings saves nothing new
+  var same = function (it) { return it && JSON.stringify([it.label, it.oxides, it.feRatio, it.plagMode, it.vertexWeights, it.redox])
+    === JSON.stringify([item.label, item.oxides, item.feRatio, item.plagMode, item.vertexWeights, item.redox]); };
+  if (same(list[0])) { toast(o.label + " is already saved"); return; }
   if (CLOUD) CLOUD.ensureIds([item]);
   list.unshift(item);
   if (list.length > MAX_COLLECTION) toast("The collection keeps the newest " + MAX_COLLECTION + " compositions");
@@ -1573,7 +1596,7 @@ document.querySelectorAll("[data-doc]").forEach(function (b) { b.addEventListene
 var TODAY = new Date().toISOString().slice(0, 10);
 // keep TOOL_VERSION equal to pyproject.toml (tools/build_definitions.py checks it);
 // TOOL_DOI is the Zenodo concept DOI, which resolves to the latest version
-var TOOL_VERSION = "0.16.1", TOOL_DOI = "10.5281/zenodo.24820778";
+var TOOL_VERSION = "0.17.0", TOOL_DOI = "10.5281/zenodo.24820778";
 var TOOL_CITE = "Tiwari, K. (2026). TetraScope: O'Hara projection workbench (version " + TOOL_VERSION + ") [Software]. Zenodo. https://doi.org/" + TOOL_DOI;
 /* Version badge and What's new (release notes bundled by tools/build_definitions.py) */
 (function () {
