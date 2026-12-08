@@ -104,6 +104,16 @@ async function projected(page) {
     assert(await page.textContent("#classFor") === "for Dyke", "classification does not name the sample");
   });
 
+  await test("a new visit without a link picks up the last session; Clear makes it open on the example again", async (page) => {
+    await ready(page);
+    await page.fill("#label", "Dyke 7"); await page.fill("#ox_SiO2", "48.9"); await page.click("#calc");
+    await ready(page);                     // no hash: a fresh visit
+    assert(await page.inputValue("#label") === "Dyke 7" && await page.inputValue("#ox_SiO2") === "48.9", "last session not restored");
+    await page.click("#clear");
+    await ready(page);
+    assert(/Y&T 14\*/.test(await page.inputValue("#label")), "cleared session still restored");
+  });
+
   await test("decimal comma read as a point; an oxide over 100 wt% is flagged; a repeated Save adds nothing", async (page) => {
     await ready(page);
     await page.fill("#ox_SiO2", "49,16");

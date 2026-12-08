@@ -1515,8 +1515,11 @@ function applyOverlays(ov, spec) {
       state.view2d = { z: z, c: [cx, cy], key: spec.space + spec.points.join() + "|" + spec.basis.join() };
   }
 }
+var KEY_LAST = "tetrascope.lastSession";
 function writeHash() {
-  try { history.replaceState(null, "", "#s=" + b64urlEncode(JSON.stringify(stateSnapshot(true)))); } catch (e) {}
+  var h = "#s=" + b64urlEncode(JSON.stringify(stateSnapshot(true)));
+  try { history.replaceState(null, "", h); } catch (e) {}
+  try { localStorage.setItem(KEY_LAST, h); } catch (e) { /* private mode */ }
 }
 function readHash() {
   var m = /[#&]s=([A-Za-z0-9_-]+)/.exec(location.hash);
@@ -1884,6 +1887,7 @@ $("clear").addEventListener("click", function () {
   writeOxides({}); $("label").value = ""; showInputError(null);
   state.comp = null; state.rep = null; state.res = null;   // no stale result for the cleared form
   runProjection(); writeHash();
+  try { localStorage.removeItem(KEY_LAST); } catch (e) {}   // the next visit opens on the example again
 });
 $("loadex").addEventListener("click", function () {
   var k = $("examples").value; writeOxides(EXAMPLES[k]); $("label").value = k; editingExample = k; calculate();
@@ -1967,7 +1971,14 @@ $("rxApply").addEventListener("click", function () {
     $("rxOut").textContent = e.message;
   }
 });
+// a visit with no link in the address picks up the last session on this device
+var lastSession = null;
+if (!/[#&]s=/.test(location.hash)) {
+  try { lastSession = localStorage.getItem(KEY_LAST); } catch (e) {}
+  if (lastSession) try { history.replaceState(null, "", lastSession); } catch (e) { lastSession = null; }
+}
 var restored = readHash();
+if (restored === true && lastSession) toast("Your last session is back. Clear starts afresh.", 4000);
 if (restored !== true) {
   var first = "Y&T 14* Olivine tholeiite";
   writeOxides(EXAMPLES[first] || EXAMPLES[Object.keys(EXAMPLES)[0]]);
