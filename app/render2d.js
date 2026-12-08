@@ -6,11 +6,11 @@
  * U carries:
  *   O, LABELS, state, $, esc, cssVar, download, FX_COLORS, MIX_COLOR, fxMax, fxStep, mixTip,
  *   LIQ_COLORS, CURVE_STYLE, curvePressures, curveFigs, mixLegend, liqLegend, resultRows,
- *   dataTag, dataColor, legendHTML, ring2D */
+ *   dataTag, dataColor, legendHTML, ring2D, phaseName */
 (function (root) {
 "use strict";
 root.OharaRender2D = function (U) {
-var O = U.O, LABELS = U.LABELS, state = U.state, $ = U.$, esc = U.esc, cssVar = U.cssVar,
+var phaseName = U.phaseName, O = U.O, LABELS = U.LABELS, state = U.state, $ = U.$, esc = U.esc, cssVar = U.cssVar,
     download = U.download, FX_COLORS = U.FX_COLORS, MIX_COLOR = U.MIX_COLOR, fxMax = U.fxMax,
     fxStep = U.fxStep, mixTip = U.mixTip, LIQ_COLORS = U.LIQ_COLORS, CURVE_STYLE = U.CURVE_STYLE,
     curvePressures = U.curvePressures, curveFigs = U.curveFigs, mixLegend = U.mixLegend,
@@ -233,7 +233,7 @@ function draw2D() {
     refMarks.push({ p: p, k: k });
     markers.push({ x: p[0], y: p[1], r: 3 });
     s.push('<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="3" fill="' + cRef + '"><title>'
-      + esc(k + " - " + O.endmemberName(spec.space, k)) + '</title></circle>');
+      + esc(phaseName(spec.space, k)) + '</title></circle>');
     if (!atVertex && !dup) items.push({ x: p[0], y: p[1], text: k, size: 10.5, r: 3, priority: 1, fill: cRef });
     else reserved.push({ x0: p[0] - 4, y0: p[1] - 4, x1: p[0] + 4, y1: p[1] + 4 });
   });

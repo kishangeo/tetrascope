@@ -226,7 +226,7 @@ function fillProjections() {
     }
     keys.forEach(function (k) {
       var o = document.createElement("option"); o.value = k;
-      o.textContent = k + " - " + O.endmemberName(state.space, k); s.appendChild(o);
+      o.textContent = phaseName(state.space, k); s.appendChild(o);
     });
   });
   var defs = state.space === "cmas" ? ["M2S", "", "CS", "MS", "A"] : ["Di", "", "Ol", "Ne", "Qz"];
@@ -247,8 +247,9 @@ function updateCustomNote() {
   var spec = currentSpec(); if (!state.custom || !spec) return;
   var n = spec.points.length + spec.basis.length;
   $("customnote").textContent = n === 4
-    ? "valid shape: " + spec.points.length + " projection point(s) + " + spec.basis.length + " target vertices"
-    : "a projection needs four reference points in total (currently " + n + ")";
+    ? (spec.points.length === 1 ? "Ternary diagram: projected from one phase onto three vertices."
+                                : "Binary section: projected from two phases onto a join of two vertices.")
+    : "A projection needs four reference points in total; " + n + " are chosen.";
 }
 
 // ------------------------------------------------------------ calculation
@@ -927,12 +928,23 @@ document.addEventListener("keydown", function (e) {
 })();
 
 // ---------------------------------------------- 2-D diagram (render2d.js)
+/* "M2S - olivine / forsterite (Mg₂SiO₄)": plain text (menus, tooltips) cannot carry
+   <sub>, so formula digits inside the brackets become Unicode subscripts. Only digits
+   after an element or a bracket: coefficients such as 3CaO or .1.5SiO2 stay as they are. */
+function phaseName(space, k) {
+  var n = O.endmemberName(space, k);
+  return (n.indexOf(k + " ") === 0 ? "" : k + " - ") + n.replace(/\(([^)]*)\)/g, function (m, f) {
+    return "(" + f.replace(/([A-Za-z)])(\d+)/g, function (x, a, d) {
+      return a + d.replace(/\d/g, function (c) { return "₀₁₂₃₄₅₆₇₈₉"[c]; });
+    }) + ")";
+  });
+}
 var R2D = window.OharaRender2D({
   O: O, LABELS: LABELS, state: state, $: $, esc: esc, cssVar: cssVar, download: download,
   FX_COLORS: FX_COLORS, MIX_COLOR: MIX_COLOR, fxMax: fxMax, fxStep: fxStep, mixTip: mixTip,
   LIQ_COLORS: LIQ_COLORS, CURVE_STYLE: CURVE_STYLE, curvePressures: curvePressures, curveFigs: curveFigs,
   mixLegend: mixLegend, liqLegend: liqLegend, resultRows: resultRows, dataTag: dataTag,
-  dataColor: dataColor, legendHTML: legendHTML, ring2D: ring2D
+  dataColor: dataColor, legendHTML: legendHTML, ring2D: ring2D, phaseName: phaseName
 });
 var draw2D = R2D.draw2D, shortLabel = R2D.shortLabel;
 
@@ -941,7 +953,7 @@ var R3D = window.OharaRender3D({
   O: O, LABELS: LABELS, state: state, $: $, cssVar: cssVar, FX_COLORS: FX_COLORS, MIX_COLOR: MIX_COLOR,
   mixTip: mixTip, LIQ_COLORS: LIQ_COLORS, mixLegend: mixLegend, liqLegend: liqLegend, dataTag: dataTag,
   dataColor: dataColor, legendHTML: legendHTML, hlIndex: hlIndex, setHover: setHover,
-  togglePin: togglePin
+  togglePin: togglePin, phaseName: phaseName
 });
 var draw3D = R3D.draw3D, resize = R3D.resize;
 
