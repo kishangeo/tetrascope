@@ -34,11 +34,11 @@ function store(key, val) {
     localStorage.setItem(key, JSON.stringify(val));
   } catch (e) { return null; }
 }
-function toast(msg) {
+function toast(msg, ms) {
   var t = document.createElement("div");
   t.className = "toast"; t.textContent = msg; t.setAttribute("role", "status");
   document.body.appendChild(t);
-  setTimeout(function () { t.remove(); }, 2400);
+  setTimeout(function () { t.remove(); }, ms || 2400);
 }
 function copyText(text) {
   function fallback() {
@@ -156,7 +156,12 @@ function scheduleCalc() {
   clearTimeout(calcTimer);
   calcTimer = setTimeout(function () { calculate(); }, 350);
 }
+var editingExample = null;               // name of an example just loaded into the form, until the first edit
 grid.addEventListener("input", function (e) {
+  if (editingExample) {
+    toast("Editing the example " + editingExample + ": oxides you leave alone keep its values. Clear empties the form.", 6000);
+    editingExample = null;
+  }
   // a decimal comma ("50,5", European keyboards and spreadsheets) is read as a point
   if (/^\d*,\d*$/.test(e.target.value.trim())) e.target.value = e.target.value.trim().replace(",", ".");
   e.target.setAttribute("aria-invalid", badValue(e.target.value.trim()) ? "true" : "false");
@@ -193,6 +198,7 @@ function readOxides() {
   return out;
 }
 function writeOxides(ox) {
+  editingExample = null;
   redoxSource = null;                    // a new composition: the fO2-derived ratio no longer applies
   grid.querySelectorAll("input").forEach(function (i) {
     var v = ox[i.dataset.ox];
@@ -1868,14 +1874,19 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
 }
 
 // ---------------------------------------------------------------- events
-$("calc").addEventListener("click", function () { calculate(); });
+$("calc").addEventListener("click", function () {
+  // results update as you type; on a phone (stacked panes) the button's visible effect is to bring the diagram up
+  var d = document.querySelector('section[aria-label="Diagram"]');
+  if (calculate() && d && d.getBoundingClientRect().top > innerHeight)
+    d.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+});
 $("clear").addEventListener("click", function () {
   writeOxides({}); $("label").value = ""; showInputError(null);
   state.comp = null; state.rep = null; state.res = null;   // no stale result for the cleared form
   runProjection(); writeHash();
 });
 $("loadex").addEventListener("click", function () {
-  var k = $("examples").value; writeOxides(EXAMPLES[k]); $("label").value = k; calculate();
+  var k = $("examples").value; writeOxides(EXAMPLES[k]); $("label").value = k; editingExample = k; calculate();
 });
 $("vweights").addEventListener("change", function () { if (state.comp) calculate(); });
 $("space").addEventListener("change", function () { state.space = this.value; fillProjections(); runProjection(); writeHash(); });
@@ -1962,6 +1973,7 @@ if (restored !== true) {
   writeOxides(EXAMPLES[first] || EXAMPLES[Object.keys(EXAMPLES)[0]]);
   $("label").value = EXAMPLES[first] ? first : Object.keys(EXAMPLES)[0];
   $("examples").value = $("label").value;
+  editingExample = $("label").value;
 }
 updateTotal();
 resize();

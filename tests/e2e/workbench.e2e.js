@@ -108,6 +108,7 @@ async function projected(page) {
     await ready(page);
     await page.fill("#ox_SiO2", "49,16");
     assert(await page.inputValue("#ox_SiO2") === "49.16", "decimal comma not converted");
+    assert(/Editing the example/.test(await page.textContent(".toast")), "no notice when typing over the preloaded example");
     assert(await page.getAttribute("#ox_SiO2", "aria-invalid") === "false", "converted value flagged");
     await page.fill("#ox_MgO", "1e9");
     assert(await page.getAttribute("#ox_MgO", "aria-invalid") === "true", "1e9 wt% not flagged");
@@ -445,6 +446,9 @@ async function projected(page) {
     await page.evaluate(() => document.getElementById("btnShare").click());
     assert(!(await page.evaluate(() => document.querySelector("details.expopts").open)), "figure options left open behind a dialog");
     await page.keyboard.press("Escape");
+    // Calculate on a phone brings the diagram into view
+    await page.evaluate(() => { scrollTo(0, 0); document.getElementById("calc").click(); });
+    await page.waitForFunction(() => document.querySelector('section[aria-label="Diagram"]').getBoundingClientRect().top < innerHeight, null, { timeout: 3000 });
     // tabs: one tab stop per bar; arrow keys move and select
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.focus('[data-tab="t2d"]');
