@@ -667,7 +667,11 @@ function renderAll() {
 function groupNumber(g) { var m = /^(\d)\./.exec(g || ""); return m ? m[1] : "0"; }
 function renderClass() {
   var r = state.rep, el = $("classout");
-  if (!r) { el.innerHTML = '<span class="muted">Enter a composition.</span>'; return; }
+  if (!r) {
+    var err = $("inputError").textContent;    // say why there is no result, not just "enter a composition"
+    el.innerHTML = err ? '<div class="bad">No result: ' + esc(err) + '</div>' : '<span class="muted">Enter a composition.</span>';
+    return;
+  }
   var g = r.ytGroup, short = g.replace(/^\d\.\s*/, "");
   var h = '<div class="sub" id="classFor" style="margin-bottom:6px">for <span style="font-weight:600">' + esc(state.comp.label) + '</span></div>'
     + '<b class="badge g' + groupNumber(g) + '" title="Yoder & Tilley (1962) normative group">' + esc(short) + '</b>'

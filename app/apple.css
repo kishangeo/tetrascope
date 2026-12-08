@@ -250,3 +250,7 @@ td.bad::before{content:"\2715\00a0" / "";}
 @media (min-width:640px) and (max-width:1099px){ .ledger{grid-template-columns:repeat(4,1fr)} }
 /* one line per sample in the results table; it scrolls sideways instead of wrapping */
 #tabout td,#tabout th{white-space:nowrap}
+
+/* ---- round 11: states ---- */
+/* an empty oxide box must not read as a typed 0 */
+.cell input::placeholder{color:var(--faint);opacity:.5}

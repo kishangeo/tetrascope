@@ -428,11 +428,12 @@
       <div class="chips hidden" id="pressChips" role="group" aria-label="Pressures of the O'Hara 1968 boundaries shown" style="margin-top:4px"></div>
 
       <div class="row" style="margin-top:12px">
+        <!-- inside the action bar, so the reason a Calculate failed is in view next to the button -->
+        <div id="inputError" class="errbox hidden" role="alert" style="flex:1 1 100%;margin:0 0 2px"></div>
         <button class="btn" id="calc" title="Results also update as you type">Calculate</button>
         <button class="btn ghost" id="saveSample">Save to collection</button>
         <button class="btn ghost" id="clear" style="flex:0 0 auto">Clear</button>
       </div>
-      <div id="inputError" class="errbox hidden" role="alert"></div>
     </div>
 
     <div id="modeDataset" role="tabpanel" class="hidden">
