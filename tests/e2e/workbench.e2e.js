@@ -456,6 +456,15 @@ async function projected(page) {
     await page.evaluate(() => document.getElementById("btnShare").click());
     assert(!(await page.evaluate(() => document.querySelector("details.expopts").open)), "figure options left open behind a dialog");
     await page.keyboard.press("Escape");
+    // a tap on a 2-D reference point shows its name (no hover on touch)
+    const tapped = await page.evaluate(() => {
+      const c = document.querySelector("#svgwrap circle"), r = c.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+      c.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch", clientX: x, clientY: y }));
+      c.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: x, clientY: y }));
+      const t = document.getElementById("tip2d"), tr = t.getBoundingClientRect();
+      return { text: t.textContent, hidden: t.classList.contains("hidden"), title: c.querySelector("title").textContent, right: tr.right };
+    });
+    assert(!tapped.hidden && tapped.text === tapped.title && tapped.right <= 340, "tap did not name the point: " + JSON.stringify(tapped));
     // Calculate on a phone brings the diagram into view
     await page.evaluate(() => { scrollTo(0, 0); document.getElementById("calc").click(); });
     await page.waitForFunction(() => document.querySelector('section[aria-label="Diagram"]').getBoundingClientRect().top < innerHeight, null, { timeout: 3000 });

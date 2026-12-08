@@ -254,3 +254,4 @@ td.bad::before{content:"\2715\00a0" / "";}
 /* ---- round 11: states ---- */
 /* an empty oxide box must not read as a typed 0 */
 .cell input::placeholder{color:var(--faint);opacity:.5}
+#tip2d{white-space:normal;max-width:min(320px,70vw)}

@@ -96,6 +96,30 @@ function pan2d(dx, dy) { var V = state.view2d; if (V.z === 1) return; V.c = [V.c
   wrap.addEventListener("pointerup", end);
   wrap.addEventListener("pointercancel", end);
   wrap.addEventListener("click", function (e) { if (swallow) { swallow = false; e.stopPropagation(); } }, true);   // a drag is not a click
+  /* a touch screen cannot hover, so a tap shows the name (the SVG <title>) of
+     the mark under the finger, or of the nearest point within a fingertip */
+  var lastPointer = "mouse";
+  wrap.addEventListener("pointerdown", function (e) { lastPointer = e.pointerType; }, true);
+  wrap.addEventListener("click", function (e) {
+    var tip = $("tip2d"); tip.classList.add("hidden");
+    if (lastPointer !== "touch") return;   // a mouse has the native tooltip
+    var el = e.target.closest && e.target.closest("svg *"), best = null, bd = 24;
+    if (!(el && el.querySelector(":scope > title"))) {
+      el = null;
+      wrap.querySelectorAll("circle, polygon, ellipse").forEach(function (c) {
+        if (!c.querySelector(":scope > title")) return;
+        var r = c.getBoundingClientRect(), d = Math.hypot(r.left + r.width / 2 - e.clientX, r.top + r.height / 2 - e.clientY);
+        if (d < bd) { bd = d; best = c; }
+      });
+      el = best;
+    }
+    if (!el) return;
+    var box = wrap.parentNode.getBoundingClientRect();
+    tip.textContent = el.querySelector(":scope > title").textContent;
+    tip.classList.remove("hidden");
+    tip.style.left = Math.max(0, Math.min(e.clientX - box.left, box.width - tip.offsetWidth - 10)) + "px";   // stays inside on a phone
+    tip.style.top = (e.clientY - box.top) + "px";
+  });
   wrap.addEventListener("keydown", function (e) {
     var k = e.key, st = e.shiftKey ? 120 : 40;
     if (k === "+" || k === "=") zoom2d(1.25);
@@ -120,6 +144,7 @@ var FS = 1, exporting = false, fsTimer = null;
 window.addEventListener("resize", function () { clearTimeout(fsTimer); fsTimer = setTimeout(draw2D, 200); });  // e.g. a phone turned sideways
 function draw2D() {
   var wrap = $("svgwrap"), spec = state.spec;
+  $("tip2d").classList.add("hidden");
   if (!spec) { wrap.innerHTML = ""; return; }
   // drawn while its tab is hidden too, so fall back to the width of the pane it will show in
   var ww = wrap.clientWidth || ((wrap.closest(".pane") || wrap).clientWidth - 40);
@@ -379,7 +404,7 @@ function draw2D() {
     + (state.curves && state.curves.match.length ? '<span><span class="sw" style="background:var(--ink);opacity:.75"></span>O&rsquo;Hara (1968) boundaries, ' + esc(curvePressures().join(", ")) + '</span>' : "")
     + mixLegend();
 
-  var cap = (spec.source ? spec.source + ". " : "") + "Grey points are the reference phases of the system in this projection (hover for names)."
+  var cap = (spec.source ? spec.source + ". " : "") + "Grey points are the reference phases of the system in this projection (hover or tap for names)."
     + (binary ? "" : " Each edge is graduated in per cent of the vertex it runs towards.")
     + (state.dataRes.length ? " Click a point to inspect it; it is highlighted in every view." : "");
   if (state.mc && state.mc.pts) cap += " Small dots: " + state.mc.n + " Monte Carlo draws with each oxide varied by " + (state.mc.sig * 100).toFixed(1)
@@ -409,7 +434,7 @@ function draw2D() {
     : state.curves.any ? " O'Hara (1968) boundaries: no pressure selected."
     : " O'Hara (1968) boundaries are drawn only in his projections from olivine into CS–MS–A (Figs 4, 9) and from orthopyroxene into M₂S–C₂S₃–A₂S₃ (Figs 5, 10).";
   var hidden = items.filter(function (i) { return !i.placed; }).length;
-  if (hidden) cap += " " + hidden + " label(s) omitted to avoid overlaps; hover the points.";
+  if (hidden) cap += " " + hidden + " label(s) omitted to avoid overlaps; hover or tap the points.";
   if (Z > 1) cap += " Zoomed ×" + (Math.round(Z * 10) / 10) + " (Ctrl + wheel or + and − to zoom, drag or arrow keys to pan, 0 to reset)"
     + (offDiagram.length ? "; " + offDiagram.length + " point(s) outside the view" : "") + ".";
   else if (offDiagram.length) cap += " Outside the visible diagram: " + offDiagram.slice(0, 6).join(", ")
