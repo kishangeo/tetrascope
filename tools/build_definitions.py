@@ -139,6 +139,8 @@ def _md_inline(t):
             url, tail = url[:-1], url[-1] + tail
         return '<a href="%s" target="_blank" rel="noopener">%s</a>%s' % (url, url, tail)
     t = html.escape(t, quote=False)
+    # the notes write formulae with <sub>/<sup> (as on GitHub): keep exactly those tags
+    t = re.sub(r"&lt;(/?)(sub|sup)&gt;", r"<\1\2>", t)
     t = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", t)
     t = re.sub(r"(?<![\w*])\*([^*\s][^*]*?)\*(?![\w*])", r"<em>\1</em>", t)
     t = re.sub(r"`(.+?)`", r"<code>\1</code>", t)

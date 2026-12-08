@@ -661,7 +661,7 @@
   <div class="dlg-head"><h3 id="fbTitle">Feedback &amp; suggestions</h3><button class="dlg-close" data-close aria-label="Close">&times;</button></div>
   <div class="dlg-body">
     <form id="fbForm">
-      <label>category</label>
+      <label>Category</label>
       <div class="cats" id="fbCats" role="group" aria-label="category">
         <button type="button" data-cat="bug" aria-pressed="false">Bug</button>
         <button type="button" data-cat="feature" aria-pressed="true">Feature idea</button>
@@ -669,12 +669,12 @@
         <button type="button" data-cat="ux" aria-pressed="false">Usability</button>
         <button type="button" data-cat="other" aria-pressed="false">Other</button>
       </div>
-      <label style="margin-top:10px">rating</label>
+      <label style="margin-top:10px">Rating</label>
       <div class="stars" id="fbStars" role="radiogroup" aria-label="rating"></div>
-      <label style="margin-top:10px" for="fbMsg">message (3&ndash;3000 characters)</label>
+      <label style="margin-top:10px" for="fbMsg">Message (3&ndash;3000 characters)</label>
       <textarea id="fbMsg" maxlength="3000" required style="font-family:inherit;font-size:13px"></textarea>
       <div class="muted" id="fbCount">0 / 3000</div>
-      <label style="margin-top:8px" for="fbEmail">email (optional, only if you want a reply)</label>
+      <label style="margin-top:8px" for="fbEmail">Email (optional, only if you want a reply)</label>
       <input id="fbEmail" type="email" maxlength="200" autocomplete="email">
       <label class="check" style="margin-top:8px"><input type="checkbox" id="fbContext" checked> attach the current composition and diagram (helps us reproduce issues)</label>
       <div class="row"><button class="btn" type="submit" id="fbSubmit">Send feedback</button></div>

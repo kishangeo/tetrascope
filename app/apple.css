@@ -230,3 +230,23 @@ td.bad::before{content:"\2715\00a0" / "";}
 
 /* ---- round 6: a phone-shaped 3-D stage (the drawing fits the band between the control bars) ---- */
 @media (max-width:600px){ #cv{height:min(62vh,calc(100vw + 20px))} }
+
+/* ---- round 8: share sheet ---- */
+/* the summary is prose, not code; only the link keeps the monospace face */
+#shareText{font-family:inherit;font-size:13px;line-height:1.45}
+/* one action style for every share button: tinted fill, accent label */
+#dlgShare .row .btn.ghost,.sharegrid a,.sharegrid button{color:var(--accent);font-weight:500;min-height:36px}
+#dlgShare .row .btn.ghost:hover,.sharegrid a:hover,.sharegrid button:hover{background:var(--fill2)}
+#dlgShare .row .btn.ghost{flex:1}
+/* the point inspector sits on the white diagram pane: give it a tinted card */
+#inspector{background:var(--sunk);padding:10px 14px}
+#inspector .insp-head button{width:24px;height:24px;padding:0;border-radius:50%;border:0;background:var(--fill);color:var(--muted);line-height:24px}
+
+/* ---- round 9: in-between widths ---- */
+/* the app name never shortens; the tagline gives way first */
+.brand h1{flex:none;overflow:visible}
+@media (max-width:1000px){ .brand p{display:none} }
+/* tablets show the input panel full width: four oxides per row instead of two wide ones */
+@media (min-width:640px) and (max-width:1099px){ .ledger{grid-template-columns:repeat(4,1fr)} }
+/* one line per sample in the results table; it scrolls sideways instead of wrapping */
+#tabout td,#tabout th{white-space:nowrap}
