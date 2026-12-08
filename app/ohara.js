@@ -236,6 +236,7 @@
         v = 0;
       } else v = toNumber(key, val);
       if (k === "FeO*" || k === "Fe2O3*") {
+        if (v === 0) return;             // an empty total-iron box typed as 0 is not total iron
         if (feTotal) throw InputError("total iron was given twice");
         feTotal = [k, v]; return;
       }

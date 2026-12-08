@@ -88,6 +88,22 @@ async function projected(page) {
     assert(/all checks pass/.test(val), "in-page validation did not pass");
   });
 
+  await test("Clear empties the result with the form; a 0 in FeOT next to FeO is accepted", async (page) => {
+    await ready(page);
+    await page.click("#clear");
+    assert(/Enter a composition/.test(await page.textContent("#classout")), "classification kept after Clear");
+    assert(await page.inputValue("#label") === "" && await page.locator("#inputError").isHidden(), "label kept or error shown after Clear");
+    await page.click('[data-tab="t2d"]');
+    assert(!/Y&amp;T 14|Y&T 14/.test(await page.innerHTML("#svgwrap")), "cleared sample still plotted");
+    await page.fill("#label", "Dyke");
+    for (const [k, v] of [["SiO2", "50.5"], ["Al2O3", "15"], ["FeO", "9.5"], ["FeOT", "0"], ["Fe2O3", "0"], ["MgO", "8"], ["CaO", "11.5"], ["Na2O", "2.6"]])
+      await page.fill("#ox_" + k, v);
+    await page.click("#calc");
+    assert(await page.locator("#inputError").isHidden(), "FeOT 0 rejected: " + await page.textContent("#inputError"));
+    assert(await page.locator("#classout b").count() === 1 && /Dyke/.test(await page.innerHTML("#svgwrap")), "sample not classified and plotted");
+    assert(await page.textContent("#classFor") === "for Dyke", "classification does not name the sample");
+  });
+
   await test("manual opens from the workbench; every contents link resolves", async (page) => {
     await ready(page);
     await page.click("#btnHelp");

@@ -259,7 +259,7 @@ function calculate(silent) {
     if (e.name !== "InputError") throw e;
     state.comp = null; state.rep = null; state.res = null;
     showInputError(e.message);
-    renderAll();
+    runProjection();
     return false;
   }
   showInputError(null);
@@ -660,7 +660,8 @@ function renderClass() {
   var r = state.rep, el = $("classout");
   if (!r) { el.innerHTML = '<span class="muted">Enter a composition.</span>'; return; }
   var g = r.ytGroup, short = g.replace(/^\d\.\s*/, "");
-  var h = '<b class="badge g' + groupNumber(g) + '" title="Yoder & Tilley (1962) normative group">' + esc(short) + '</b>'
+  var h = '<div class="sub" id="classFor" style="margin-bottom:6px">for <span style="font-weight:600">' + esc(state.comp.label) + '</span></div>'
+    + '<b class="badge g' + groupNumber(g) + '" title="Yoder & Tilley (1962) normative group">' + esc(short) + '</b>'
     + '<div class="sub">CMAS subvolume: ' + esc(r.cmasSubspace) + '</div>'
     + '<table class="planes" style="margin-top:8px"><tr><th>Dividing plane</th><th class="n">side</th><th>meaning</th></tr>';
   (state.space === "cmas" ? r.cmasPlanes : r.basaltPlanes).forEach(function (p) {
@@ -1572,7 +1573,7 @@ document.querySelectorAll("[data-doc]").forEach(function (b) { b.addEventListene
 var TODAY = new Date().toISOString().slice(0, 10);
 // keep TOOL_VERSION equal to pyproject.toml (tools/build_definitions.py checks it);
 // TOOL_DOI is the Zenodo concept DOI, which resolves to the latest version
-var TOOL_VERSION = "0.16.0", TOOL_DOI = "10.5281/zenodo.24820778";
+var TOOL_VERSION = "0.16.1", TOOL_DOI = "10.5281/zenodo.24820778";
 var TOOL_CITE = "Tiwari, K. (2026). TetraScope: O'Hara projection workbench (version " + TOOL_VERSION + ") [Software]. Zenodo. https://doi.org/" + TOOL_DOI;
 /* Version badge and What's new (release notes bundled by tools/build_definitions.py) */
 (function () {
@@ -1820,7 +1821,11 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
 
 // ---------------------------------------------------------------- events
 $("calc").addEventListener("click", function () { calculate(); });
-$("clear").addEventListener("click", function () { writeOxides({}); showInputError(null); });
+$("clear").addEventListener("click", function () {
+  writeOxides({}); $("label").value = ""; showInputError(null);
+  state.comp = null; state.rep = null; state.res = null;   // no stale result for the cleared form
+  runProjection(); writeHash();
+});
 $("loadex").addEventListener("click", function () {
   var k = $("examples").value; writeOxides(EXAMPLES[k]); $("label").value = k; calculate();
 });

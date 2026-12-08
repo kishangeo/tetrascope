@@ -50,6 +50,13 @@ def test_total_iron_cannot_be_mixed_with_split_iron():
     assert _raises(Composition, dict(BASALT, FeOT=10.0))
 
 
+def test_zero_total_iron_is_not_given():
+    # an empty FeOT box typed as 0 next to FeO and Fe2O3 is not total iron (v0.16.1)
+    a, b = Composition(dict(BASALT, FeOT=0)), Composition(BASALT)
+    assert np.allclose(a.cmas_vec, b.cmas_vec)
+    assert _raises(Composition, dict(BASALT, FeOT=0, Fe2O3T=5.0))
+
+
 def test_empty_analysis_rejected():
     assert _raises(Composition, {})
     assert _raises(Composition, {"H2O": 5.0})

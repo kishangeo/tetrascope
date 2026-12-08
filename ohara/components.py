@@ -167,6 +167,8 @@ def parse_oxides(raw, fe_ratio=0.15, lenient=False):
         else:
             v = _to_number(key, val)
         if k in ("FeO*", "Fe2O3*"):
+            if v == 0:                   # an empty total-iron box typed as 0 is not total iron
+                continue
             if fe_total is not None:
                 raise InputError("total iron was given twice")
             fe_total = (k, v)
