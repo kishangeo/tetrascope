@@ -114,6 +114,17 @@ async function projected(page) {
     assert(/Y&T 14\*/.test(await page.inputValue("#label")), "cleared session still restored");
   });
 
+  await test("batch CSV: a row with an oxide over 100 wt% is skipped; a Total column is not checked", async (page) => {
+    await ready(page);
+    await page.click('[data-mode="dataset"]');
+    await page.click("#pasteBox summary");
+    await page.fill("#csv", "label,SiO2,Al2O3,FeO,MgO,CaO,Na2O,Total\nok,49.5,13.5,11,9,10.5,2.3,100.4\ntypo,4950,13.5,11,9,10.5,2.3,100.4");
+    await page.click("#loadcsv");
+    await page.waitForFunction(() => /1 plotted/.test(document.getElementById("csvReport").textContent));
+    const rep = await page.textContent("#csvReport");
+    assert(/1 skipped/.test(rep) && /SiO2 is 4950 wt%/.test(rep), "typo row not skipped: " + rep);
+  });
+
   await test("decimal comma read as a point; an oxide over 100 wt% is flagged; a repeated Save adds nothing", async (page) => {
     await ready(page);
     await page.fill("#ox_SiO2", "49,16");

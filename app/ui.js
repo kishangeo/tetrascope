@@ -148,6 +148,14 @@ function updateTotal() {
     b.setAttribute("aria-pressed", Math.abs(Number(b.dataset.fe) - Number($("feratio").value)) < 1e-9 ? "true" : "false");
   });
 }
+/* analyses are wt%: a value over 100 is a typo (1e9, 4916 for 49.16), not one to
+   normalise away. The engine itself allows it, as mineral end-members pass formula masses. */
+function checkWtPercent(ox) {
+  Object.keys(ox).forEach(function (k) {
+    if (NUMBER_RE.test(String(ox[k])) && parseFloat(ox[k]) > 100)
+      throw Object.assign(new Error(k + " is " + ox[k] + " wt%; an oxide content cannot exceed 100 wt%"), { name: "InputError" });
+  });
+}
 function badValue(v) {
   return v !== "" && !NOT_DETECTED.test(v) && (!NUMBER_RE.test(v) || parseFloat(v) < 0 || parseFloat(v) > 100);
 }
@@ -265,12 +273,7 @@ function calculate(silent) {
   syncSelectHints();                     // selects may have been set from a saved sample or a link
   var opts = readOptions(), ox = readOxides();
   try {
-    // the form takes wt%: a value over 100 is a typo (1e9), not an analysis to normalise.
-    // The engine itself allows it, as mineral end-members pass formula masses.
-    Object.keys(ox).forEach(function (k) {
-      if (NUMBER_RE.test(ox[k]) && parseFloat(ox[k]) > 100)
-        throw Object.assign(new Error(k + " is " + ox[k] + " wt%; an oxide content cannot exceed 100 wt%"), { name: "InputError" });
-    });
+    checkWtPercent(ox);
     state.comp = new O.Composition(ox, opts);
   } catch (e) {
     if (e.name !== "InputError") throw e;
@@ -994,6 +997,7 @@ function loadRecords(records, name) {
         feRatio: o.feRatio !== undefined ? o.feRatio : opts.feRatio,
         plagMode: o.plagMode || opts.plagMode, vertexWeights: o.vertexWeights || opts.vertexWeights,
         lenient: $("csvLenient").checked });
+      checkWtPercent(c.oxides);           // recognised oxides only: a Total or ppm column is not checked
       state.dataset.push({ label: label, comp: c, rep: O.report(c), group: rec.group || "", color: rec.color || "",
                            meta: rec.meta || rec.oxides || {} });
     } catch (e) {
