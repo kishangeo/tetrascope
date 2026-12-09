@@ -69,7 +69,8 @@ function csvCell(s) {
 }
 /* "Al2O3" -> "Al<sub>2</sub>O<sub>3</sub>" for display */
 function chemHTML(s) {
-  return esc(s).replace(/([A-Za-z\)])(\d+)/g, "$1<sub>$2</sub>").replace(/\*$/, "*");
+  return esc(s).replace(/([A-Za-z])(\d)\+/g, "$1<sup>$2+</sup>")   // Fe3+ is a charge, not a count
+    .replace(/([A-Za-z\)])(\d+)/g, "$1<sub>$2</sub>").replace(/\*$/, "*");
 }
 
 // ------------------------------------------------------------------- theme
@@ -173,6 +174,8 @@ function scheduleCalc() {
 var edited = false;                      // typed since the last save of the session (see pagehide)
 var editingExample = null, touched = {};  // example in the form; oxides typed since it was loaded
 function oxName(k) { return k.replace(/\d/g, function (d) { return "₀₁₂₃₄₅₆₇₈₉"[d]; }); }
+/* formula digits in projection names and phase labels as subscripts (M2S to M₂S); never used on sample names */
+function subs(t) { return String(t).replace(/([A-Za-z])(\d+)/g, function (m, a, d) { return a + oxName(d); }); }
 function exampleLeft() {
   return Array.prototype.filter.call(grid.querySelectorAll("input"), function (i) {
     return !touched[i.dataset.ox] && i.value.trim() !== "";
@@ -260,7 +263,7 @@ function fillProjections() {
   var sel = $("proj"), prev = sel.value;
   sel.innerHTML = "";
   O.PROJECTIONS.filter(function (p) { return p.space === state.space; }).forEach(function (p) {
-    var o = document.createElement("option"); o.value = p.id; o.textContent = p.title; sel.appendChild(o);
+    var o = document.createElement("option"); o.value = p.id; o.textContent = subs(p.title); sel.appendChild(o);
   });
   if (Array.prototype.some.call(sel.options, function (o) { return o.value === prev; })) sel.value = prev;
   var keys = Object.keys(state.space === "cmas" ? O.CMAS_ENDMEMBERS : O.BASALT_ENDMEMBERS);
@@ -271,7 +274,7 @@ function fillProjections() {
     }
     keys.forEach(function (k) {
       var o = document.createElement("option"); o.value = k;
-      o.textContent = phaseName(state.space, k); s.appendChild(o);
+      o.textContent = subs(phaseName(state.space, k)); s.appendChild(o);
     });
   });
   var defs = state.space === "cmas" ? ["M2S", "", "CS", "MS", "A"] : ["Di", "", "Ol", "Ne", "Qz"];
@@ -758,7 +761,7 @@ function renderProj() {
   var el = $("projout");
   if (state.err) { el.innerHTML = '<div class="bad">' + esc(state.err) + '</div>'; return; }
   var r = state.res; if (!r) { el.innerHTML = "&mdash;"; return; }
-  var h = '<div><b style="font-weight:600">' + esc(r.title) + '</b></div>' + (r.source ? '<div class="sub" style="margin-top:2px">' + esc(r.source) + '</div>' : "")
+  var h = '<div><b style="font-weight:600">' + chemHTML(r.title) + '</b></div>' + (r.source ? '<div class="sub" style="margin-top:2px">' + esc(r.source) + '</div>' : "")
     + '<table style="margin-top:6px"><tr><th>Component</th><th class="n">wt %</th><th class="n">formula units ' + copyBtn("proj") + '</th></tr>';
   Object.keys(r.components).forEach(function (k) {
     h += '<tr><td>' + chemHTML(k) + '</td><td class="n">' + fmt(r.components[k], 3) + '</td><td class="n">' + fmt(r.formulaUnits[k], 4) + '</td></tr>';
@@ -771,7 +774,7 @@ function renderProj() {
   r.projectionLine.forEach(function (l) {
     h += '<div class="sub helptip" tabindex="0" role="button" style="margin-top:2px" data-tip="' + esc("Amount of the projection phase (formula units per 100 g)"
       + " added to or subtracted from the sample to reach the plane. Negative: the phase is added, i.e. the sample lies on the far side of the plane"
-      + " from that phase. Its size says how far the sample is from the plane, not how good the result is.") + '">' + esc(l) + '</div>';
+      + " from that phase. Its size says how far the sample is from the plane, not how good the result is.") + '">' + chemHTML(l) + '</div>';
   });
   if (r.note) h += '<div class="sub">' + esc(r.note) + '</div>';
   el.innerHTML = h;
@@ -826,7 +829,7 @@ function renderAssume() {
   el.innerHTML = (state.comp.assumptionSteps || [["", list]]).map(function (st) {
     var items = st[1].filter(keep); if (!items.length) return "";
     return (HEAD[st[0]] ? '<h4 class="asmhead">' + esc(HEAD[st[0]]) + '</h4>' : "")
-      + '<ul>' + items.map(function (a) { return '<li>' + esc(a) + '</li>'; }).join("") + '</ul>';
+      + '<ul>' + items.map(function (a) { return '<li>' + chemHTML(a) + '</li>'; }).join("") + '</ul>';
   }).join("");
 }
 function resultRows() {
@@ -1007,7 +1010,7 @@ var R2D = window.OharaRender2D({
   FX_COLORS: FX_COLORS, MIX_COLOR: MIX_COLOR, fxMax: fxMax, fxStep: fxStep, mixTip: mixTip,
   LIQ_COLORS: LIQ_COLORS, CURVE_STYLE: CURVE_STYLE, curvePressures: curvePressures, curveFigs: curveFigs,
   mixLegend: mixLegend, liqLegend: liqLegend, resultRows: resultRows, dataTag: dataTag,
-  dataColor: dataColor, legendHTML: legendHTML, ring2D: ring2D, phaseName: phaseName
+  dataColor: dataColor, legendHTML: legendHTML, ring2D: ring2D, phaseName: phaseName, subs: subs
 });
 var draw2D = R2D.draw2D, shortLabel = R2D.shortLabel;
 
@@ -1016,7 +1019,7 @@ var R3D = window.OharaRender3D({
   O: O, LABELS: LABELS, state: state, $: $, cssVar: cssVar, FX_COLORS: FX_COLORS, MIX_COLOR: MIX_COLOR,
   mixTip: mixTip, LIQ_COLORS: LIQ_COLORS, mixLegend: mixLegend, liqLegend: liqLegend, dataTag: dataTag,
   dataColor: dataColor, legendHTML: legendHTML, hlIndex: hlIndex, setHover: setHover,
-  togglePin: togglePin, phaseName: phaseName
+  togglePin: togglePin, phaseName: phaseName, subs: subs
 });
 var draw3D = R3D.draw3D, resize = R3D.resize;
 

@@ -5,14 +5,14 @@
  * renderer shares with the rest of the workbench, and returns {draw3D, resize}.
  * U carries:
  *   O, LABELS, state, $, cssVar, FX_COLORS, MIX_COLOR, mixTip, LIQ_COLORS, mixLegend,
- *   liqLegend, dataTag, dataColor, legendHTML, hlIndex, setHover, togglePin, phaseName */
+ *   liqLegend, dataTag, dataColor, legendHTML, hlIndex, setHover, togglePin, phaseName, subs */
 (function (root) {
 "use strict";
 root.OharaRender3D = function (U) {
 var O = U.O, LABELS = U.LABELS, state = U.state, $ = U.$, cssVar = U.cssVar, FX_COLORS = U.FX_COLORS,
     MIX_COLOR = U.MIX_COLOR, mixTip = U.mixTip, LIQ_COLORS = U.LIQ_COLORS, mixLegend = U.mixLegend,
     liqLegend = U.liqLegend, dataTag = U.dataTag, dataColor = U.dataColor, legendHTML = U.legendHTML,
-    hlIndex = U.hlIndex, setHover = U.setHover, togglePin = U.togglePin, phaseName = U.phaseName;
+    hlIndex = U.hlIndex, setHover = U.setHover, togglePin = U.togglePin, phaseName = U.phaseName, subs = U.subs;
 
 // -------------------------------------------------------------------- 3-D
 var cv = $("cv"), ctx = cv.getContext("2d");
@@ -120,9 +120,9 @@ function draw3D() {
     var p = proj3(xyz);
     ctx.fillStyle = ref; ctx.beginPath(); ctx.arc(p[0], p[1], 2.6, 0, 6.3); ctx.fill();
     hits3d.push({ x: p[0], y: p[1], text: phaseName(space, k) });
-    var box = { x0: p[0] + 4, y0: p[1] - 13, x1: p[0] + 6 + ctx.measureText(k).width, y1: p[1] - 1 };
+    var box = { x0: p[0] + 4, y0: p[1] - 13, x1: p[0] + 6 + ctx.measureText(subs(k)).width, y1: p[1] - 1 };
     if (!placed3.some(function (b) { return LABELS.overlaps(b, box); })) {
-      placed3.push(box); ctx.fillStyle = muted; label(k, p[0] + 5, p[1] - 3);
+      placed3.push(box); ctx.fillStyle = muted; label(subs(k), p[0] + 5, p[1] - 3);
     }
   });
   (state.liq || []).forEach(function (L) {
@@ -224,7 +224,7 @@ function draw3D() {
   $("legend3d").innerHTML =
     '<span><span class="sw" style="background:' + rgba(planeCols[0], 0.7) + '"></span>Critical plane of undersaturation</span>'
     + '<span><span class="sw" style="background:' + rgba(planeCols[1], 0.7) + '"></span>Plane of silica saturation</span>' + legendHTML() + liqLegend() + mixLegend();
-  if (state.spec) $("viewProjKey").textContent = state.spec.points[0];
+  if (state.spec) $("viewProjKey").textContent = subs(state.spec.points[0]);
 }
 /* One pointer rotates (a press that does not move pins the point under it);
    two fingers pinch-zoom. Each pointer is followed by its id, so a second

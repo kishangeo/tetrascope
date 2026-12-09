@@ -6,11 +6,11 @@
  * U carries:
  *   O, LABELS, state, $, esc, cssVar, download, FX_COLORS, MIX_COLOR, fxMax, fxStep, mixTip,
  *   LIQ_COLORS, CURVE_STYLE, curvePressures, curveFigs, mixLegend, liqLegend, resultRows,
- *   dataTag, dataColor, legendHTML, ring2D, phaseName */
+ *   dataTag, dataColor, legendHTML, ring2D, phaseName, subs */
 (function (root) {
 "use strict";
 root.OharaRender2D = function (U) {
-var phaseName = U.phaseName, O = U.O, LABELS = U.LABELS, state = U.state, $ = U.$, esc = U.esc, cssVar = U.cssVar,
+var phaseName = U.phaseName, subs = U.subs, O = U.O, LABELS = U.LABELS, state = U.state, $ = U.$, esc = U.esc, cssVar = U.cssVar,
     download = U.download, FX_COLORS = U.FX_COLORS, MIX_COLOR = U.MIX_COLOR, fxMax = U.fxMax,
     fxStep = U.fxStep, mixTip = U.mixTip, LIQ_COLORS = U.LIQ_COLORS, CURVE_STYLE = U.CURVE_STYLE,
     curvePressures = U.curvePressures, curveFigs = U.curveFigs, mixLegend = U.mixLegend,
@@ -456,8 +456,6 @@ function measureText(text, size, weight) {
   measureCtx.font = (weight || 400) + " " + size * FS + "px Segoe UI, Arial, sans-serif";
   return measureCtx.measureText(String(text)).width;
 }
-/* formula digits as subscripts (M2S to M₂S); only for the diagram's own titles and corner labels, never sample names */
-function subs(t) { return String(t).replace(/([A-Za-z])(\d+)/g, function (m, a, d) { return a + d.replace(/\d/g, function (x) { return "₀₁₂₃₄₅₆₇₈₉"[x]; }); }); }
 function shortLabel(l) { l = String(l); return l.length > 22 ? l.slice(0, 21) + "…" : l; }
 
 // --------------------------------------------------------------- exports
