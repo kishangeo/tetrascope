@@ -136,13 +136,22 @@ async function projected(page) {
     await page.fill("#ox_SiO2", "50.5"); await page.fill("#ox_Cr2O3", "0.2");
     const note = await page.textContent("#exNote");
     assert(/Fe₂O₃ 1\.31/.test(note) && !/SiO₂|Cr₂O₃/.test(note), "note lists typed oxides or misses leftovers: " + note);
+    await page.waitForFunction(() => /Includes values left from the example: .*Fe₂O₃ 1\.31/.test(document.getElementById("classout").textContent));
     await page.click("#exDrop");
     assert(await page.locator("#exNote").isHidden(), "note still shown");
     assert(await page.inputValue("#ox_Fe2O3") === "" && await page.inputValue("#ox_SiO2") === "50.5" && await page.inputValue("#ox_Cr2O3") === "0.2", "wrong fields removed");
     await page.fill("#ox_MgO", "-3"); await page.fill("#ox_CaO", "abc"); await page.click("#calc");
     assert(/CaO \(not a number\)/.test(await page.textContent("#inputError")) || /MgO \(negative\)/.test(await page.textContent("#inputError")), "no reason given: " + await page.textContent("#inputError"));
+    await page.fill("#ox_CaO", "11.5"); await page.fill("#ox_SiO2", "abc"); await page.click("#calc");
+    assert(/^SiO₂ is not a number/.test(await page.textContent("#inputError")), "formula not subscripted in the message: " + await page.textContent("#inputError"));
     await page.click("#clear");
     assert(await page.inputValue("#examples") === "", "example menu still names an example after Clear");
+  });
+
+  await test("assumptions are listed by calculation step", async (page) => {
+    await ready(page);
+    const heads = await page.$$eval("#assumeout .asmhead", (hs) => hs.map((h) => h.textContent));
+    assert(heads.join("|") === "CMAS projection (O'Hara 1968)|CIPW norm|Basalt tetrahedron (Yoder & Tilley 1962)", "steps: " + heads.join("|"));
   });
 
   await test("a script that fails to download is reported on the page, not left half-built", async (page, context, errors) => {

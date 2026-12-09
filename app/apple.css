@@ -273,3 +273,11 @@ td.bad::before{content:"\2715\00a0" / "";}
   linear-gradient(to left,var(--panel) 30%,transparent) right/28px 100% no-repeat local,
   radial-gradient(farthest-side at 0 50%,rgba(0,0,0,.2),transparent) left/12px 100% no-repeat scroll,
   radial-gradient(farthest-side at 100% 50%,rgba(0,0,0,.2),transparent) right/12px 100% no-repeat scroll}
+.asmhead{margin:10px 0 2px;font-size:12px;font-weight:600;color:var(--muted)}
+.asmhead:first-child{margin-top:4px}
+/* phones: the table fits the screen. Plot coordinates (x, y) are left out (they stay
+   in the CSV and the Projected position panel); names and groups wrap */
+@media (max-width:600px){
+  #tabout .xy{display:none}
+  #tabout td:not(.n),#tabout th:not(.n){white-space:normal;min-width:84px}
+}

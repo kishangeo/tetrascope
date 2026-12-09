@@ -246,9 +246,13 @@ function readOptions() {
            feRatio: fr === "" ? NaN : Number(fr),
            plagMode: $("plagmode").value, vertexWeights: $("vweights").value };
 }
+var OXIDE_RE = new RegExp("'?\\b(" + OXIDE_FIELDS.slice().sort(function (a, b) { return b.length - a.length; })
+  .map(function (k) { return k.replace(/[*]/g, "\\*"); }).join("|") + ")(?![A-Za-z0-9])'?", "g");
 function showInputError(msg) {
   var el = $("inputError");
   if (!msg) { el.classList.add("hidden"); el.textContent = ""; return; }
+  // formulae as in the input fields (SiO₂, not 'SiO2')
+  msg = msg.replace(OXIDE_RE, function (m, k) { return oxName(k); });
   el.textContent = msg; el.classList.remove("hidden");
 }
 
@@ -720,6 +724,9 @@ function renderClass() {
   var h = '<div class="sub" id="classFor" style="margin-bottom:6px">for <span style="font-weight:600">' + esc(state.comp.label) + '</span></div>'
     + '<b class="badge g' + groupNumber(g) + '" title="Yoder & Tilley (1962) normative group">' + esc(short) + '</b>'
     + '<div class="sub">CMAS subvolume: ' + esc(r.cmasSubspace) + '</div>' + schemeNote(groupNumber(g), r.cmasSubspace)
+    + (editingExample && Object.keys(touched).length && exampleLeft().length   // see the note under the oxides
+      ? '<div class="warn" style="margin-top:6px">Includes values left from the example: '
+        + esc(exampleLeft().map(function (i) { return oxName(i.dataset.ox) + " " + i.value.trim(); }).join(", ")) + '.</div>' : "")
     + '<table class="planes" style="margin-top:8px"><tr><th>Dividing plane</th><th class="n">side</th><th>meaning</th></tr>';
   (state.space === "cmas" ? r.cmasPlanes : r.basaltPlanes).forEach(function (p) {
     h += '<tr><td>' + esc(p.plane) + '</td><td class="n">' + esc(p.sign) + '</td><td>' + esc(p.side) + '</td></tr>';
@@ -809,10 +816,18 @@ function renderComp() {
 function renderAssume() {
   var el = $("assumeout");
   if (!state.rep) { el.innerHTML = "&mdash;"; $("assumeSum").textContent = "Assumptions applied"; return; }
-  var list = state.rep.assumptions.filter(function (a) { return !/^WARNING/.test(a); });
+  function keep(a) { return !/^WARNING/.test(a); }
+  var list = state.rep.assumptions.filter(keep);
   $("assumeSum").textContent = "Assumptions applied (" + list.length + ")";
-  el.innerHTML = list.length ? '<ul>' + list.map(function (a) { return '<li>' + esc(a) + '</li>'; }).join("") + '</ul>'
-    : '<span class="muted">None beyond the standard reduction.</span>';
+  if (!list.length) { el.innerHTML = '<span class="muted">None beyond the standard reduction.</span>'; return; }
+  // by calculation step, so the CMAS and tetrahedron reductions are not read as one list
+  var HEAD = { input: "Reading the analysis", cmas: "CMAS projection (O'Hara 1968)",
+               norm: "CIPW norm", tetra: "Basalt tetrahedron (Yoder & Tilley 1962)" };
+  el.innerHTML = (state.comp.assumptionSteps || [["", list]]).map(function (st) {
+    var items = st[1].filter(keep); if (!items.length) return "";
+    return (HEAD[st[0]] ? '<h4 class="asmhead">' + esc(HEAD[st[0]]) + '</h4>' : "")
+      + '<ul>' + items.map(function (a) { return '<li>' + esc(a) + '</li>'; }).join("") + '</ul>';
+  }).join("");
 }
 function resultRows() {
   var rows = [];
@@ -827,12 +842,12 @@ function renderTable() {
   if (!rows.length) { el.innerHTML = '<div class="muted">Nothing calculated yet.</div>' + note; return; }
   var keys = Object.keys(rows[0].res.components), groups = rows.some(function (r) { return r.group; });
   var h = '<table><tr><th>Sample</th>' + (groups ? '<th>' + esc(colorLabel()) + '</th>' : "") + keys.map(function (k) { return '<th class="n">' + chemHTML(k) + '</th>'; }).join("")
-    + '<th class="n">x</th><th class="n">y</th><th>Yoder &amp; Tilley group</th></tr>';
+    + '<th class="n xy">x</th><th class="n xy">y</th><th>Yoder &amp; Tilley group</th></tr>';
   rows.forEach(function (r) {
     h += '<tr data-i="' + r.i + '" tabindex="0"><td>' + esc(r.label) + '</td>'
       + (groups ? '<td>' + (r.i >= 0 ? '<span class="sw" style="background:' + esc(r.color) + '"></span>' : "") + esc(r.group) + '</td>' : "")
       + keys.map(function (k) { return '<td class="n">' + fmt(r.res.components[k], 2) + '</td>'; }).join("")
-      + '<td class="n">' + fmt(r.res.xy[0], 4) + '</td><td class="n">' + fmt(r.res.xy[1], 4) + '</td><td>' + esc(r.rep.ytGroup.split(" (")[0]) + '</td></tr>';
+      + '<td class="n xy">' + fmt(r.res.xy[0], 4) + '</td><td class="n xy">' + fmt(r.res.xy[1], 4) + '</td><td>' + esc(r.rep.ytGroup.split(" (")[0]) + '</td></tr>';
   });
   el.innerHTML = h + '</table>' + note;
   markTable();

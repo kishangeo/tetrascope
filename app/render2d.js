@@ -148,7 +148,7 @@ function draw2D() {
   if (!spec) { wrap.innerHTML = ""; return; }
   // drawn while its tab is hidden too, so fall back to the width of the pane it will show in
   var ww = wrap.clientWidth || ((wrap.closest(".pane") || wrap).clientWidth - 40);
-  FS = exporting || ww <= 0 ? 1 : Math.min(1.9, Math.max(1, SVG_W / ww));
+  FS = exporting || ww <= 0 ? 1 : Math.min(2.2, Math.max(1, 1.15 * SVG_W / ww));
   var ink = cssVar("--ink"), muted = cssVar("--muted"), line = cssVar("--line"), panel = cssVar("--panel");
   var cSample = cssVar("--sample"), cRef = cssVar("--ref");
   var side = SVG_W - 2 * PAD, binary = spec.basis.length === 2;
@@ -192,7 +192,7 @@ function draw2D() {
   s.push('<rect class="bg" width="100%" height="100%" fill="' + panel + '"/>');
   // the title block has a fixed height above the diagram, so it grows less than the labels
   // title block: grows less than the labels, so its three lines still fit above the apex
-  var k = Math.min(FS, 1.45), hf = k / FS, hy = FS > 1 ? [26, 48, 67] : [30, 50, 67];
+  var k = Math.min(FS, 1.6), hf = k / FS, hy = FS > 1.45 ? [24, 45, 63] : FS > 1 ? [26, 48, 67] : [30, 50, 67];
   s.push(txt(SVG_W / 2, hy[0], spec.title || "", "middle", 15 * hf, ink, 600));
   s.push(txt(SVG_W / 2, hy[1], "Projected from " + spec.points.join(" + ") + " · weight per cent", "middle", 12 * hf, muted));
   if (spec.source) s.push(txt(SVG_W / 2, hy[2], spec.source, "middle", 11 * hf, muted));

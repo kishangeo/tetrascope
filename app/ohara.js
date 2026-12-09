@@ -493,6 +493,8 @@
     this.vertexWeights = vw;
     this.basaltMoles = tt.moles;
     this.assumptions = this.assumptions.concat(tt.notes);
+    // the same notes by calculation step, for display (input, CMAS, norm, tetrahedron)
+    this.assumptionSteps = [["input", p.notes], ["cmas", c.notes], ["norm", nn.notes], ["tetra", tt.notes]];
     this.plagMode = plagMode;
     this.feRatio = feRatio;
     this.ytGroup = yoderTilleyGroup(nn.norm);
