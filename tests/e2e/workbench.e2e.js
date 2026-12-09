@@ -145,6 +145,24 @@ async function projected(page) {
     assert(await page.inputValue("#examples") === "", "example menu still names an example after Clear");
   });
 
+  await test("a script that fails to download is reported on the page, not left half-built", async (page, context, errors) => {
+    await page.route("**/petro.js", (r) => r.abort());
+    await page.goto(base + "/index.html");
+    await page.waitForSelector(".bootfail", { timeout: 5000 });
+    assert(/did not load completely/.test(await page.textContent(".bootfail")), "no load-failure notice");
+    errors.length = 0;                     // the failed file and its knock-on errors are the point of this test
+  });
+
+  await test("typed but not calculated work survives leaving the page; the total waits for a fixed value; the example menu lets go", async (page) => {
+    await ready(page);
+    await page.fill("#label", "Halfway"); await page.fill("#ox_SiO2", "5000");
+    assert(await page.inputValue("#examples") === "", "example menu still names the example after an edit");
+    assert(/Anhydrous total —/.test(await page.textContent("#totalbar")), "total shown with a rejected value: " + await page.textContent("#totalbar"));
+    await page.goto(base + "/index.html");                // leave at once: no Calculate ran
+    await page.waitForFunction(() => document.querySelector("#projout table") || window.tetrascopeReady);
+    assert(await page.inputValue("#label") === "Halfway" && await page.inputValue("#ox_SiO2") === "5000", "typed work lost on leaving");
+  });
+
   await test("decimal comma read as a point; an oxide over 100 wt% is flagged; a repeated Save adds nothing", async (page) => {
     await ready(page);
     await page.fill("#ox_SiO2", "49,16");

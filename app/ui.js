@@ -135,11 +135,12 @@ function updateTotal() {
     if (i.dataset.ox === "H2O" || i.dataset.ox === "CO2") vol += x; else tot += x;
   });
   var bar = $("totalbar"), lo = O.DEFS.validation.total_min, hi = O.DEFS.validation.total_max;
-  bar.className = "totalbar" + (n ? (tot >= lo && tot <= hi && !bad ? " ok" : " warn") : "");
-  bar.firstElementChild.textContent = n ? "Anhydrous " + tot.toFixed(2) + " wt%" : "Total —";
-  bar.lastElementChild.textContent = !n ? "" : bad ? "check value"
+  bar.className = "totalbar" + (n || bad ? (tot >= lo && tot <= hi && !bad ? " ok" : " warn") : "");
+  // a rejected value is left out of the sum, so no sum is shown until it is fixed
+  bar.firstElementChild.textContent = bad ? "Anhydrous total —" : n ? "Anhydrous " + tot.toFixed(2) + " wt%" : "Total —";
+  bar.lastElementChild.textContent = !n && !bad ? "" : bad ? "fix the outlined value"
     : (tot >= lo && tot <= hi ? lo + "–" + hi + " ✓" : "outside " + lo + "–" + hi);
-  bar.title = n ? "Anhydrous total " + tot.toFixed(2) + " wt% (accepted range " + lo + "–" + hi + " wt%)" : "";
+  bar.title = n && !bad ? "Anhydrous total " + tot.toFixed(2) + " wt% (accepted range " + lo + "–" + hi + " wt%)" : "";
   // the Fe3+ ratio only matters when total iron is entered
   var hasTotal = $("ox_FeOT").value.trim() !== "";
   $("feratio").disabled = !hasTotal;
@@ -169,6 +170,7 @@ function scheduleCalc() {
 /* typing over an example: the oxides not yet overwritten still hold the
    example's values and enter the calculation. A note lists them, with a
    button to remove them, until each is overwritten or removed. */
+var edited = false;                      // typed since the last save of the session (see pagehide)
 var editingExample = null, touched = {};  // example in the form; oxides typed since it was loaded
 function oxName(k) { return k.replace(/\d/g, function (d) { return "₀₁₂₃₄₅₆₇₈₉"[d]; }); }
 function exampleLeft() {
@@ -188,12 +190,14 @@ $("exDrop").addEventListener("click", function () {
 });
 grid.addEventListener("input", function (e) {
   if (editingExample) { touched[e.target.dataset.ox] = true; updateExNote(); }
+  $("examples").value = "";               // the form no longer holds the example as loaded
+  edited = true;
   // a decimal comma ("50,5", European keyboards and spreadsheets) is read as a point
   if (/^\d*,\d*$/.test(e.target.value.trim())) e.target.value = e.target.value.trim().replace(",", ".");
   e.target.setAttribute("aria-invalid", badValue(e.target.value.trim()) ? "true" : "false");
   updateTotal(); scheduleCalc();
 });
-$("label").addEventListener("input", scheduleCalc);
+$("label").addEventListener("input", function () { edited = true; scheduleCalc(); });
 /* short option text in the selects; the full definition is the option's
    title, shown as the select's tooltip and in a hint line where there is one */
 function syncSelectHints() {
@@ -1544,7 +1548,10 @@ function applyOverlays(ov, spec) {
   }
 }
 var KEY_LAST = "tetrascope.lastSession";
+// leaving the page (Back, closing the tab) before Calculate still keeps what was typed
+addEventListener("pagehide", function () { if (edited) writeHash(); });
 function writeHash() {
+  edited = false;
   var h = "#s=" + b64urlEncode(JSON.stringify(stateSnapshot(true)));
   try { history.replaceState(null, "", h); } catch (e) {}
   try { localStorage.setItem(KEY_LAST, h); } catch (e) { /* private mode */ }
@@ -2020,4 +2027,5 @@ if (restored !== true) {
 updateTotal();
 resize();
 calculate(true);
+window.tetrascopeReady = true;           // boot.js: start-up finished
 })();

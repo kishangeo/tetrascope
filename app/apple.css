@@ -265,3 +265,11 @@ td.bad::before{content:"\2715\00a0" / "";}
   background:var(--warn-bg);color:var(--warn);font-size:12.5px;line-height:1.4}
 .exnote span{flex:1 1 200px}
 #accountIcon{display:flex}
+.bootfail{position:sticky;top:0;z-index:50;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px 12px;
+  padding:10px 16px;background:var(--bad-bg);color:var(--bad);font-size:14px;font-weight:500}
+/* a table wider than the screen shows a shadow on the side that scrolls */
+.tablewrap{background:
+  linear-gradient(to right,var(--panel) 30%,transparent) left/28px 100% no-repeat local,
+  linear-gradient(to left,var(--panel) 30%,transparent) right/28px 100% no-repeat local,
+  radial-gradient(farthest-side at 0 50%,rgba(0,0,0,.2),transparent) left/12px 100% no-repeat scroll,
+  radial-gradient(farthest-side at 100% 50%,rgba(0,0,0,.2),transparent) right/12px 100% no-repeat scroll}
