@@ -190,12 +190,16 @@ function draw2D() {
 
   s.push('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + SVG_W + ' ' + H + '" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" font-family="Segoe UI, Arial, sans-serif" role="img" aria-label="' + esc(spec.title || "projection") + '">');
   s.push('<rect class="bg" width="100%" height="100%" fill="' + panel + '"/>');
-  // the title block has a fixed height above the diagram, so it grows less than the labels
-  // title block: grows less than the labels, so its three lines still fit above the apex
+  // title block: grows less than the labels, so its three lines still fit above the apex;
+  // a line too long for the width is set smaller rather than cut off at the edges
   var k = Math.min(FS, 1.6), hf = k / FS, hy = FS > 1.45 ? [24, 45, 63] : FS > 1 ? [26, 48, 67] : [30, 50, 67];
-  s.push(txt(SVG_W / 2, hy[0], spec.title || "", "middle", 15 * hf, ink, 600));
-  s.push(txt(SVG_W / 2, hy[1], "Projected from " + spec.points.join(" + ") + " · weight per cent", "middle", 12 * hf, muted));
-  if (spec.source) s.push(txt(SVG_W / 2, hy[2], spec.source, "middle", 11 * hf, muted));
+  function head(y, t, size, col, w) {
+    size *= hf; size = Math.min(size, size * (SVG_W - 24) / Math.max(1, measureText(t, size, w)));
+    s.push(txt(SVG_W / 2, y, t, "middle", size, col, w));
+  }
+  head(hy[0], spec.title || "", 15, ink, 600);
+  head(hy[1], "Projected from " + spec.points.join(" + ") + " · weight per cent", 12, muted);
+  if (spec.source) head(hy[2], spec.source, 11, muted);
   reserved.push({ x0: 0, y0: 0, x1: SVG_W, y1: 76 });
   if (Z > 1) s.push('<defs><clipPath id="clip2d"><rect x="' + bounds.x0 + '" y="' + bounds.y0 + '" width="' + (bounds.x1 - bounds.x0)
     + '" height="' + (bounds.y1 - bounds.y0) + '"/></clipPath></defs><g clip-path="url(#clip2d)">');
@@ -215,7 +219,10 @@ function draw2D() {
     s.push(txt(b[0], b[1] - 16, spec.basis[1], "middle", 14, ink, 600));
     s.push(txt(SVG_W / 2, a[1] + 42, "wt % " + spec.basis[1] + " (of " + spec.basis[0] + " + " + spec.basis[1] + ")", "middle", 11, muted));
     reserved.push({ x0: 0, y0: a[1] + 2, x1: SVG_W, y1: a[1] + 48 });
-    [a, b].forEach(function (v) { reserved.push({ x0: v[0] - 20, y0: v[1] - 32, x1: v[0] + 20, y1: v[1] - 10 }); });
+    [a, b].forEach(function (v, j) {           // the end labels, at the size they are drawn
+      var hw = measureText(spec.basis[j], 14, 600) / 2 + 4;
+      reserved.push({ x0: v[0] - hw, y0: v[1] - 18 - 14 * FS, x1: v[0] + hw, y1: v[1] - 10 });
+    });
   } else {
     var v0 = P(0, 0), v1 = P(1, 0), v2 = P(0.5, Math.sqrt(3) / 2);
     vertexPts = [v0, v1, v2];
