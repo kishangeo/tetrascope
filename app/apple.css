@@ -255,3 +255,13 @@ td.bad::before{content:"\2715\00a0" / "";}
 /* an empty oxide box must not read as a typed 0 */
 .cell input::placeholder{color:var(--faint);opacity:.5}
 #tip2d{white-space:normal;max-width:min(320px,70vw)}
+/* phones: no hover tooltips, so the header buttons keep a small caption under the icon */
+@media (max-width:760px){
+  .iconbtn:not(#themeSwitch){flex-direction:column;gap:2px;height:40px;padding:0 4px}
+  .iconbtn .lbl{display:block;font-size:10px;line-height:1;font-weight:500}
+  .iconbtn #accountIcon svg{width:15px;height:15px}
+}
+.exnote{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin-top:8px;padding:8px 12px;border-radius:10px;
+  background:var(--warn-bg);color:var(--warn);font-size:12.5px;line-height:1.4}
+.exnote span{flex:1 1 200px}
+#accountIcon{display:flex}

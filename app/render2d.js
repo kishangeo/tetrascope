@@ -148,7 +148,7 @@ function draw2D() {
   if (!spec) { wrap.innerHTML = ""; return; }
   // drawn while its tab is hidden too, so fall back to the width of the pane it will show in
   var ww = wrap.clientWidth || ((wrap.closest(".pane") || wrap).clientWidth - 40);
-  FS = exporting || ww <= 0 ? 1 : Math.min(1.6, Math.max(1, 0.85 * SVG_W / ww));
+  FS = exporting || ww <= 0 ? 1 : Math.min(1.9, Math.max(1, SVG_W / ww));
   var ink = cssVar("--ink"), muted = cssVar("--muted"), line = cssVar("--line"), panel = cssVar("--panel");
   var cSample = cssVar("--sample"), cRef = cssVar("--ref");
   var side = SVG_W - 2 * PAD, binary = spec.basis.length === 2;

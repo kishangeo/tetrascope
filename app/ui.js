@@ -130,7 +130,7 @@ function updateTotal() {
   grid.querySelectorAll("input").forEach(function (i) {
     var v = i.value.trim();
     if (!v || NOT_DETECTED.test(v)) return;
-    if (!NUMBER_RE.test(v) || parseFloat(v) > 100) { bad = true; return; }
+    if (badValue(v)) { bad = true; return; }   // left out of the total, like text and values over 100
     var x = parseFloat(v); n++;
     if (i.dataset.ox === "H2O" || i.dataset.ox === "CO2") vol += x; else tot += x;
   });
@@ -156,20 +156,38 @@ function checkWtPercent(ox) {
       throw Object.assign(new Error(k + " is " + ox[k] + " wt%; an oxide content cannot exceed 100 wt%"), { name: "InputError" });
   });
 }
-function badValue(v) {
-  return v !== "" && !NOT_DETECTED.test(v) && (!NUMBER_RE.test(v) || parseFloat(v) < 0 || parseFloat(v) > 100);
+function badReason(v) {
+  if (v === "" || NOT_DETECTED.test(v)) return null;
+  return !NUMBER_RE.test(v) ? "not a number" : parseFloat(v) < 0 ? "negative" : parseFloat(v) > 100 ? "over 100 wt%" : null;
 }
+function badValue(v) { return !!badReason(v); }
 var calcTimer = null;
 function scheduleCalc() {
   clearTimeout(calcTimer);
   calcTimer = setTimeout(function () { calculate(); }, 350);
 }
-var editingExample = null;               // name of an example just loaded into the form, until the first edit
+/* typing over an example: the oxides not yet overwritten still hold the
+   example's values and enter the calculation. A note lists them, with a
+   button to remove them, until each is overwritten or removed. */
+var editingExample = null, touched = {};  // example in the form; oxides typed since it was loaded
+function oxName(k) { return k.replace(/\d/g, function (d) { return "₀₁₂₃₄₅₆₇₈₉"[d]; }); }
+function exampleLeft() {
+  return Array.prototype.filter.call(grid.querySelectorAll("input"), function (i) {
+    return !touched[i.dataset.ox] && i.value.trim() !== "";
+  });
+}
+function updateExNote() {
+  var left = editingExample && Object.keys(touched).length ? exampleLeft() : [];
+  $("exNote").classList.toggle("hidden", !left.length);
+  if (left.length) $("exNote").firstElementChild.textContent = "Still from the example " + editingExample + ": "
+    + left.map(function (i) { return oxName(i.dataset.ox) + " " + i.value.trim(); }).join(", ") + ".";
+}
+$("exDrop").addEventListener("click", function () {
+  exampleLeft().forEach(function (i) { i.value = ""; i.setAttribute("aria-invalid", "false"); });
+  editingExample = null; touched = {}; updateExNote(); updateTotal(); calculate();
+});
 grid.addEventListener("input", function (e) {
-  if (editingExample) {
-    toast("Editing the example " + editingExample + ": oxides you leave alone keep its values. Clear empties the form.", 6000);
-    editingExample = null;
-  }
+  if (editingExample) { touched[e.target.dataset.ox] = true; updateExNote(); }
   // a decimal comma ("50,5", European keyboards and spreadsheets) is read as a point
   if (/^\d*,\d*$/.test(e.target.value.trim())) e.target.value = e.target.value.trim().replace(",", ".");
   e.target.setAttribute("aria-invalid", badValue(e.target.value.trim()) ? "true" : "false");
@@ -196,6 +214,9 @@ var EXAMPLES = {};
 ((DATA.examples && DATA.examples.rows) || []).forEach(function (r) { EXAMPLES[r.label] = r.oxides; });
 ((DATA.yoder_tilley_1962 && DATA.yoder_tilley_1962.rows) || []).forEach(function (r) { EXAMPLES[r.label] = r.oxides; });
 ((DATA.tilley_yoder_schairer && DATA.tilley_yoder_schairer.rows) || []).forEach(function (r) { EXAMPLES[r.label] = r.oxides; });
+(function () {                           // shown once the form no longer holds an example
+  var o = document.createElement("option"); o.value = ""; o.textContent = "Examples…"; o.disabled = true; $("examples").appendChild(o);
+})();
 Object.keys(EXAMPLES).forEach(function (k) {
   var o = document.createElement("option"); o.value = k; o.textContent = k; $("examples").appendChild(o);
 });
@@ -206,7 +227,7 @@ function readOxides() {
   return out;
 }
 function writeOxides(ox) {
-  editingExample = null;
+  editingExample = null; touched = {}; $("exNote").classList.add("hidden");
   redoxSource = null;                    // a new composition: the fO2-derived ratio no longer applies
   grid.querySelectorAll("input").forEach(function (i) {
     var v = ox[i.dataset.ox];
@@ -281,9 +302,10 @@ function calculate(silent) {
     // the engine stops at the first bad value: name the others too, and outline them all
     var others = [];
     grid.querySelectorAll("input").forEach(function (i) {
-      var bad = badValue(i.value.trim());
-      i.setAttribute("aria-invalid", bad ? "true" : "false");
-      if (bad && e.message.indexOf(i.dataset.ox + " ") !== 0 && e.message.indexOf("'" + i.dataset.ox + "'") < 0) others.push(i.dataset.ox);
+      var why = badReason(i.value.trim());
+      i.setAttribute("aria-invalid", why ? "true" : "false");
+      if (why && e.message.indexOf(i.dataset.ox + " ") !== 0 && e.message.indexOf("'" + i.dataset.ox + "'") < 0)
+        others.push(i.dataset.ox + " (" + why + ")");
     });
     showInputError(e.message + (others.length ? "; also check " + others.join(", ") : ""));
     runProjection();
@@ -1892,11 +1914,13 @@ $("calc").addEventListener("click", function () {
 $("clear").addEventListener("click", function () {
   writeOxides({}); $("label").value = ""; showInputError(null);
   state.comp = null; state.rep = null; state.res = null;   // no stale result for the cleared form
+  $("examples").value = "";
   runProjection(); writeHash();
   try { localStorage.removeItem(KEY_LAST); } catch (e) {}   // the next visit opens on the example again
 });
 $("loadex").addEventListener("click", function () {
-  var k = $("examples").value; writeOxides(EXAMPLES[k]); $("label").value = k; editingExample = k; calculate();
+  var k = $("examples").value; if (!EXAMPLES[k]) return;
+  writeOxides(EXAMPLES[k]); $("label").value = k; editingExample = k; calculate();
 });
 $("vweights").addEventListener("change", function () { if (state.comp) calculate(); });
 $("space").addEventListener("change", function () { state.space = this.value; fillProjections(); runProjection(); writeHash(); });
@@ -1985,6 +2009,7 @@ if (!/[#&]s=/.test(location.hash)) {
 }
 var restored = readHash();
 if (restored === true && lastSession) toast("Your last session is back. Clear starts afresh.", 4000);
+if (restored === true) $("examples").value = EXAMPLES[$("label").value] ? $("label").value : "";
 if (restored !== true) {
   var first = "Y&T 14* Olivine tholeiite";
   writeOxides(EXAMPLES[first] || EXAMPLES[Object.keys(EXAMPLES)[0]]);

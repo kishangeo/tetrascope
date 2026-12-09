@@ -131,11 +131,25 @@ async function projected(page) {
     assert(/1 plotted/.test(eu) && !/skipped/.test(eu), "decimal-comma CSV not read: " + eu);
   });
 
+  await test("typing over the example: leftover values are listed and can be removed; Clear resets the example menu", async (page) => {
+    await ready(page);
+    await page.fill("#ox_SiO2", "50.5"); await page.fill("#ox_Cr2O3", "0.2");
+    const note = await page.textContent("#exNote");
+    assert(/Fe₂O₃ 1\.31/.test(note) && !/SiO₂|Cr₂O₃/.test(note), "note lists typed oxides or misses leftovers: " + note);
+    await page.click("#exDrop");
+    assert(await page.locator("#exNote").isHidden(), "note still shown");
+    assert(await page.inputValue("#ox_Fe2O3") === "" && await page.inputValue("#ox_SiO2") === "50.5" && await page.inputValue("#ox_Cr2O3") === "0.2", "wrong fields removed");
+    await page.fill("#ox_MgO", "-3"); await page.fill("#ox_CaO", "abc"); await page.click("#calc");
+    assert(/CaO \(not a number\)/.test(await page.textContent("#inputError")) || /MgO \(negative\)/.test(await page.textContent("#inputError")), "no reason given: " + await page.textContent("#inputError"));
+    await page.click("#clear");
+    assert(await page.inputValue("#examples") === "", "example menu still names an example after Clear");
+  });
+
   await test("decimal comma read as a point; an oxide over 100 wt% is flagged; a repeated Save adds nothing", async (page) => {
     await ready(page);
     await page.fill("#ox_SiO2", "49,16");
     assert(await page.inputValue("#ox_SiO2") === "49.16", "decimal comma not converted");
-    assert(/Editing the example/.test(await page.textContent(".toast")), "no notice when typing over the preloaded example");
+    assert(/Still from the example .*Cr₂O₃ 0\.09/.test(await page.textContent("#exNote")), "no note on example values left in the form");
     assert(await page.getAttribute("#ox_SiO2", "aria-invalid") === "false", "converted value flagged");
     await page.fill("#ox_MgO", "1e9");
     assert(await page.getAttribute("#ox_MgO", "aria-invalid") === "true", "1e9 wt% not flagged");

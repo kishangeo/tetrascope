@@ -354,6 +354,7 @@
       </div>
       <div class="ledger" id="oxgrid" style="margin-top:8px"></div>
       <div class="totalbar" id="totalbar" role="status" aria-live="polite"><span>Total &mdash;</span><span></span></div>
+      <div class="exnote hidden" id="exNote" role="status"><span></span> <button type="button" class="btn ghost sm" id="exDrop">Remove them</button></div>
 
       <h2 class="sec">Iron and feldspar</h2>
       <label for="feratio">Fe<sup>3+</sup>/&Sigma;Fe, atomic</label>
@@ -766,12 +767,13 @@ Yoder, H. S. & Tilley, C. E. (1962). Origin of basalt magmas: an experimental st
       <p><b>Your compositions stay on your device unless you share or sync them.</b> Every calculation runs in this page; nothing is uploaded unless you sign in to sync, send feedback or post a share link.</p>
       <ul>
         <li><b>Saved collection, your last session, theme and feedback history</b> are stored in this browser's local storage. Clearing site data removes them.</li>
-        <li><b>Share links</b> contain the composition in the part of the address after <code>#</code>, which browsers do not send to servers. Untick "include the composition" to share only the diagram choice.</li>
+        <li><b>The address bar</b> holds the current composition after <code>#</code>, so a reload keeps your work; that address is kept in this browser's history like any page. Browsers do not send the part after <code>#</code> to servers.</li>
+        <li><b>Share links</b> carry the composition the same way. Untick "include the composition" to share only the diagram choice.</li>
         <li><b>Signing in is optional.</b> If you sign in with Google, the site operator's Firebase project (the same one RockMin ID
           uses) receives your Google account's name, email and photo address, and stores your saved compositions under your account so
           you can reach them from other browsers. Nothing is sent unless you sign in; Google's sign-in code is loaded only when you click
           &ldquo;Sign in&rdquo;. Signing out stops syncing; compositions already in your account stay there until you delete them.</li>
-        <li><b>Feedback</b> is kept in this browser. It is sent to a database only if the site operator has configured one (see <code>config.js</code>); if so, only what you type, your rating, an optional email and, if ticked, the current composition are sent. Submissions cannot be read back through the app.</li>
+        <li><b>Feedback</b> is kept in this browser. It is sent to a database only if this deployment has one (stated at the end of this page); if so, only what you type, your rating, an optional email and, if ticked, the current composition are sent. Submissions cannot be read back through the app. To have feedback or synced compositions removed, ask through Feedback.</li>
         <li><b>Social share buttons</b> open the chosen service in a new tab with the text you see; nothing is sent until you post it there.</li>
         <li>No third-party code is loaded: the QR-code library is bundled with the app (qrcodejs 1.0.0, MIT licence).</li>
       </ul>
