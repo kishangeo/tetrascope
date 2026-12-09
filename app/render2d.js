@@ -218,7 +218,9 @@ function draw2D() {
     s.push(txt(a[0], a[1] - 16, spec.basis[0], "middle", 14, ink, 600));
     s.push(txt(b[0], b[1] - 16, spec.basis[1], "middle", 14, ink, 600));
     s.push(txt(SVG_W / 2, a[1] + 42, "wt % " + spec.basis[1] + " (of " + spec.basis[0] + " + " + spec.basis[1] + ")", "middle", 11, muted));
-    reserved.push({ x0: 0, y0: a[1] + 2, x1: SVG_W, y1: a[1] + 48 });
+    reserved.push({ x0: 0, y0: a[1] + 2, x1: SVG_W, y1: H });   // labels stay above the axis, clear of the ticks and caption
+    // the strip just above the axis: a label there sits on the line and among the leaders
+    reserved.push({ x0: a[0], y0: a[1] - 12 * FS, x1: b[0], y1: a[1] + 2 });
     [a, b].forEach(function (v, j) {           // the end labels, at the size they are drawn
       var hw = measureText(spec.basis[j], 14, 600) / 2 + 4;
       reserved.push({ x0: v[0] - hw, y0: v[1] - 18 - 14 * FS, x1: v[0] + hw, y1: v[1] - 10 });
