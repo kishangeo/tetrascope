@@ -123,6 +123,12 @@ async function projected(page) {
     await page.waitForFunction(() => /1 plotted/.test(document.getElementById("csvReport").textContent));
     const rep = await page.textContent("#csvReport");
     assert(/1 skipped/.test(rep) && /SiO2 is 4950 wt%/.test(rep), "typo row not skipped: " + rep);
+    // a European spreadsheet: semicolons and decimal commas
+    await page.fill("#csv", "label;SiO2;Al2O3;FeO;MgO;CaO;Na2O;fe_ratio\nEU;49,5;13,5;11;9;10,5;2,3;0,2");
+    await page.click("#loadcsv");
+    await page.waitForFunction(() => /EU|1 plotted/.test(document.getElementById("csvReport").textContent));
+    const eu = await page.textContent("#csvReport");
+    assert(/1 plotted/.test(eu) && !/skipped/.test(eu), "decimal-comma CSV not read: " + eu);
   });
 
   await test("decimal comma read as a point; an oxide over 100 wt% is flagged; a repeated Save adds nothing", async (page) => {

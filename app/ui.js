@@ -1068,9 +1068,11 @@ function recordsFromCSV(text, map) {
   }
   var out = parsed.records.map(function (r) {
     var ox = {}, opts = {}, err = null;
-    use.forEach(function (h) { if (r[h] !== undefined && String(r[h]).trim() !== "") ox[h] = r[h]; });
+    // a decimal comma (semicolon or tab files from European spreadsheets) is read as a point
+    function dec(v) { v = String(v).trim(); return /^\d*,\d+$/.test(v) ? v.replace(",", ".") : v; }
+    use.forEach(function (h) { if (r[h] !== undefined && String(r[h]).trim() !== "") ox[h] = dec(r[h]); });
     if (feKey && String(r[feKey]).trim() !== "") {
-      var fv = String(r[feKey]).trim();
+      var fv = dec(r[feKey]);
       if (NUMBER_RE.test(fv)) opts.feRatio = Number(fv); else err = "fe_ratio '" + fv + "' is not a number";
     }
     if (plagKey && String(r[plagKey]).trim() !== "") opts.plagMode = String(r[plagKey]).trim();
