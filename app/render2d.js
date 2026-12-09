@@ -194,7 +194,7 @@ function draw2D() {
   // a line too long for the width is set smaller rather than cut off at the edges
   var k = Math.min(FS, 1.6), hf = k / FS, hy = FS > 1.45 ? [24, 45, 63] : FS > 1 ? [26, 48, 67] : [30, 50, 67];
   function head(y, t, size, col, w) {
-    size *= hf; size = Math.min(size, size * (SVG_W - 24) / Math.max(1, measureText(t, size, w)));
+    t = subs(t); size *= hf; size = Math.min(size, size * (SVG_W - 24) / Math.max(1, measureText(t, size, w)));
     s.push(txt(SVG_W / 2, y, t, "middle", size, col, w));
   }
   head(hy[0], spec.title || "", 15, ink, 600);
@@ -215,14 +215,14 @@ function draw2D() {
       s.push(ln(p, [p[0], p[1] + 6], ink, 1));
       if (i % 2 === 0) ticks.push({ x: p[0], y: p[1] + 19, t: String(i * 10), anchor: "middle" });
     }
-    s.push(txt(a[0], a[1] - 16, spec.basis[0], "middle", 14, ink, 600));
-    s.push(txt(b[0], b[1] - 16, spec.basis[1], "middle", 14, ink, 600));
-    s.push(txt(SVG_W / 2, a[1] + 42, "wt % " + spec.basis[1] + " (of " + spec.basis[0] + " + " + spec.basis[1] + ")", "middle", 11, muted));
+    s.push(txt(a[0], a[1] - 16, subs(spec.basis[0]), "middle", 14, ink, 600));
+    s.push(txt(b[0], b[1] - 16, subs(spec.basis[1]), "middle", 14, ink, 600));
+    s.push(txt(SVG_W / 2, a[1] + 42, subs("wt % " + spec.basis[1] + " (of " + spec.basis[0] + " + " + spec.basis[1] + ")"), "middle", 11, muted));
     reserved.push({ x0: 0, y0: a[1] + 2, x1: SVG_W, y1: H });   // labels stay above the axis, clear of the ticks and caption
     // the strip just above the axis: a label there sits on the line and among the leaders
     reserved.push({ x0: a[0], y0: a[1] - 12 * FS, x1: b[0], y1: a[1] + 2 });
     [a, b].forEach(function (v, j) {           // the end labels, at the size they are drawn
-      var hw = measureText(spec.basis[j], 14, 600) / 2 + 4;
+      var hw = measureText(subs(spec.basis[j]), 14, 600) / 2 + 4;
       reserved.push({ x0: v[0] - hw, y0: v[1] - 18 - 14 * FS, x1: v[0] + hw, y1: v[1] - 10 });
     });
   } else {
@@ -247,9 +247,9 @@ function draw2D() {
                                       anchor: n[0] > 0.1 ? "start" : n[0] < -0.1 ? "end" : "middle" });
       }
     });
-    s.push(txt(v0[0] - 10, v0[1] + 34, spec.basis[0], "end", 14, ink, 600));
-    s.push(txt(v1[0] + 10, v1[1] + 34, spec.basis[1], "start", 14, ink, 600));
-    s.push(txt(v2[0], v2[1] - 14, spec.basis[2], "middle", 14, ink, 600));
+    s.push(txt(v0[0] - 10, v0[1] + 34, subs(spec.basis[0]), "end", 14, ink, 600));
+    s.push(txt(v1[0] + 10, v1[1] + 34, subs(spec.basis[1]), "start", 14, ink, 600));
+    s.push(txt(v2[0], v2[1] - 14, subs(spec.basis[2]), "middle", 14, ink, 600));
     reserved.push({ x0: 0, y0: v0[1] + 4, x1: SVG_W, y1: v0[1] + 40 });
     reserved.push({ x0: v2[0] - 40, y0: v2[1] - 32, x1: v2[0] + 40, y1: v2[1] - 6 });
   }
@@ -269,7 +269,7 @@ function draw2D() {
     markers.push({ x: p[0], y: p[1], r: 3 });
     s.push('<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="3" fill="' + cRef + '"><title>'
       + esc(phaseName(spec.space, k)) + '</title></circle>');
-    if (!atVertex && !dup) items.push({ x: p[0], y: p[1], text: k, size: 10.5, r: 3, priority: 1, fill: cRef });
+    if (!atVertex && !dup) items.push({ x: p[0], y: p[1], text: subs(k), size: 10.5, r: 3, priority: 1, fill: cRef });
     else reserved.push({ x0: p[0] - 4, y0: p[1] - 4, x1: p[0] + 4, y1: p[1] + 4 });
   });
 
@@ -456,6 +456,8 @@ function measureText(text, size, weight) {
   measureCtx.font = (weight || 400) + " " + size * FS + "px Segoe UI, Arial, sans-serif";
   return measureCtx.measureText(String(text)).width;
 }
+/* formula digits as subscripts (M2S to M₂S); only for the diagram's own titles and corner labels, never sample names */
+function subs(t) { return String(t).replace(/([A-Za-z])(\d+)/g, function (m, a, d) { return a + d.replace(/\d/g, function (x) { return "₀₁₂₃₄₅₆₇₈₉"[x]; }); }); }
 function shortLabel(l) { l = String(l); return l.length > 22 ? l.slice(0, 21) + "…" : l; }
 
 // --------------------------------------------------------------- exports

@@ -331,7 +331,7 @@ async function projected(page) {
     await page.click('[data-tab="t2d"]');
     const [svgDl] = await Promise.all([page.waitForEvent("download"), page.click("#dlsvg")]);
     const svg = fs.readFileSync(await svgDl.path(), "utf8");
-    assert(svg.startsWith("<svg") && svg.includes("from olivine (M2S) into CS-MS-A"), "SVG export wrong");
+    assert(svg.startsWith("<svg") && svg.includes("from olivine (M₂S) into CS-MS-A"), "SVG export wrong");
     assert((svg.match(/<circle/g) || []).length >= 26, "SVG missing points");
     assert(/<svg[^>]* width="85mm"/.test(svg), "SVG not sized for a single column");
     assert(/class="bg"[^>]*fill="#ffffff"|fill="#ffffff"[^>]*class="bg"/.test(svg), "SVG background not white");
