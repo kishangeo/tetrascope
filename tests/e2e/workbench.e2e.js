@@ -338,6 +338,8 @@ async function projected(page) {
     assert(mmW === 85 && minPt >= 5.95, "85 mm figure has " + minPt.toFixed(2) + " pt text");
     assert(/M<sub>2<\/sub>S/.test(await page.innerHTML("#projout")) && (await page.locator("#proj option").first().textContent()).includes("M₂S"), "formula subscripts missing in the projection panel");
     assert((svg.match(/<circle/g) || []).length >= 26, "SVG missing points");
+    // Y&T 24 has MS < 0 here: it plots past the CS-A edge, drawn hollow and named in the caption
+    assert((svg.match(/stroke-width="1.8"/g) || []).length === 1 && (await page.textContent("#cap2d")).includes("Y&T 24* Olivine nephelinite has a negative component"), "point beyond the edge not marked");
     assert(/<svg[^>]* width="85mm"/.test(svg), "SVG not sized for a single column");
     assert(/class="bg"[^>]*fill="#ffffff"|fill="#ffffff"[^>]*class="bg"/.test(svg), "SVG background not white");
     assert(svg.includes("Reference phases"), "SVG legend missing");

@@ -168,7 +168,10 @@ function draw2D() {
     var px = PAD + x * side, py = baseY - y * side;
     return Z === 1 ? [px, py] : [V.C[0] + Z * (px - V.c[0]), V.C[1] + Z * (py - V.c[1])];
   }
-  var s = [], reserved = [], items = [], offDiagram = [], ticks = [], markers = [];
+  var s = [], reserved = [], items = [], offDiagram = [], ticks = [], markers = [], beyond = [];
+  /* a negative component puts the point past an edge of the diagram (it lies outside the
+     volume the projection covers); such points are drawn hollow and named in the caption */
+  function negative(res) { return Object.keys(res.components).some(function (k) { return res.components[k] < -1e-6; }); }
   /* named layers (Inkscape and Illustrator open them as layers) */
   var layerOpen = false;
   function layer(id, name) {
@@ -281,9 +284,10 @@ function draw2D() {
     if (!inView(p)) { offDiagram.push(d.label); return; }
     var col = dataColor(d);
     markers.push({ x: p[0], y: p[1], r: 4.5 });
-    var tag = dataTag(d);
-    s.push('<circle data-i="' + di + '" cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="4.5" fill="' + esc(col)
-      + '" fill-opacity="0.85" stroke="' + panel + '" stroke-width="0.8"><title>' + esc(d.label + (tag ? " [" + tag + "]" : "") + ": "
+    var tag = dataTag(d), out = negative(d.res);
+    if (out) beyond.push(d.label);
+    s.push('<circle data-i="' + di + '" cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="4.5" fill="' + (out ? panel : esc(col))
+      + '" fill-opacity="0.85" stroke="' + (out ? esc(col) : panel) + '" stroke-width="' + (out ? 1.8 : 0.8) + '"><title>' + esc(d.label + (tag ? " [" + tag + "]" : "") + ": "
       + Object.keys(d.res.components).map(function (k) { return k + " " + d.res.components[k].toFixed(1); }).join(", ")) + '</title></circle>');
     if (showDataLabels) items.push({ x: p[0], y: p[1], text: shortLabel(d.label), size: 10, r: 4.5, priority: 2, fill: col });
     else reserved.push({ x0: p[0] - 5.5, y0: p[1] - 5.5, x1: p[0] + 5.5, y1: p[1] + 5.5 });
@@ -371,6 +375,7 @@ function draw2D() {
   layer("sample", "Sample");
   if (state.res) {
     var sp = binary ? P(state.res.xy[0], 0) : P(state.res.xy[0], state.res.xy[1]);
+    if (negative(state.res)) beyond.unshift(state.comp.label + " (sample)");
     if (inView(sp)) {
       markers.push({ x: sp[0], y: sp[1], r: 7 });
       s.push('<circle data-i="-1" cx="' + sp[0].toFixed(1) + '" cy="' + sp[1].toFixed(1) + '" r="6.5" fill="' + cSample
@@ -443,6 +448,10 @@ function draw2D() {
       + "; solid = field boundary, thick = solid-solution limit, dotted = tie triangle, dashed = probable boundary in natural compositions. Hover a line for its name and pressure."
     : state.curves.any ? " O'Hara (1968) boundaries: no pressure selected."
     : " O'Hara (1968) boundaries are drawn only in his projections from olivine into CS–MS–A (Figs 4, 9) and from orthopyroxene into M₂S–C₂S₃–A₂S₃ (Figs 5, 10).";
+  if (beyond.length) cap += " " + (beyond.length === 1 ? beyond[0] + " has" : beyond.length + " points have") + " a negative component and"
+    + (beyond.length === 1 ? " plots" : " plot") + " beyond the edge of the diagram, outside the volume this projection covers"
+    + (beyond.length > 1 ? " (" + beyond.slice(0, 6).join(", ") + (beyond.length > 6 ? " and " + (beyond.length - 6) + " more" : "") + ")" : "")
+    + (beyond.some(function (l) { return !/ \(sample\)$/.test(l); }) ? "; dataset points of this kind are drawn hollow." : ".");
   var hidden = items.filter(function (i) { return !i.placed; }).length;
   if (hidden) cap += " " + hidden + " label(s) omitted to avoid overlaps; hover or tap the points.";
   if (Z > 1) cap += " Zoomed ×" + (Math.round(Z * 10) / 10) + " (Ctrl + wheel or + and − to zoom, drag or arrow keys to pan, 0 to reset)"
