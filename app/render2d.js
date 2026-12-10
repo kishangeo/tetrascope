@@ -499,8 +499,20 @@ function exportFigure(o) {
       if (sw.classList.contains("lgtitle")) legend.push({ c: null, t: sw.textContent.trim() });
       else legend.push({ c: getComputedStyle(sw).backgroundColor, t: sw.parentNode.textContent.trim(), grouped: sw.parentNode.classList.contains("lgin") });
     });
-    var svg = document.querySelector("#svgwrap svg");
+    var svg = document.querySelector("#svgwrap svg"), bottom = 0;
     svg = svg ? svg.cloneNode(true) : null;
+    /* lowest drawn element (ignoring the background), so the figure does not carry the
+       empty band the screen keeps for labels pushed below the diagram; measured in an
+       off-screen box because the 2-D panel may be hidden behind another tab */
+    if (svg) {
+      var probe = document.createElement("div");
+      probe.style.cssText = "position:fixed;left:-10000px;top:0;width:" + SVG_W + "px;visibility:hidden";
+      probe.appendChild(svg); document.body.appendChild(probe);
+      Array.prototype.forEach.call(svg.querySelectorAll("text, line, circle, ellipse, path, polygon, polyline"), function (el) {
+        if (o.labels || !el.closest(".plabel")) { var b = el.getBBox(); if (b.width || b.height) bottom = Math.max(bottom, b.y + b.height); }
+      });
+      probe.remove(); probe.removeChild(svg);
+    }
   } finally {
     exporting = false;
     if (prev === null) root.removeAttribute("data-theme"); else root.setAttribute("data-theme", prev);
@@ -508,6 +520,10 @@ function exportFigure(o) {
   }
   if (!svg) return null;
   var vb = svg.viewBox.baseVal, w = vb.width, h = vb.height;
+  if (bottom > 0 && bottom + 10 < h) {
+    h = Math.ceil(bottom + 10); svg.setAttribute("viewBox", "0 0 " + w + " " + h);
+    var bgr = svg.querySelector("rect.bg"); if (bgr) bgr.setAttribute("height", h);
+  }
   if (!o.labels) Array.prototype.forEach.call(svg.querySelectorAll(".plabel"), function (g) { g.remove(); });
   var ring = svg.querySelector("#hlring"); if (ring) ring.remove();     // the on-screen selection is not part of a figure
   var bg = svg.querySelector("rect.bg");
