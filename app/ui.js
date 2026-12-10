@@ -70,7 +70,7 @@ function csvCell(s) {
 /* "Al2O3" -> "Al<sub>2</sub>O<sub>3</sub>" for display */
 function chemHTML(s) {
   return esc(s).replace(/([A-Za-z])(\d)\+/g, "$1<sup>$2+</sup>")   // Fe3+ is a charge, not a count
-    .replace(/([A-Za-z\)])(\d+)/g, "$1<sub>$2</sub>").replace(/\*$/, "*");
+    .replace(/([A-Za-z\)])(\d+)/g, "$1<sub>$2</sub>").replace(/\*$/, "*").replace(/ -&gt; /g, " → ");   // engine notes keep ASCII (parity with Python)
 }
 
 // ------------------------------------------------------------------- theme
