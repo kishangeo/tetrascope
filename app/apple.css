@@ -14,7 +14,7 @@
   --bg:#f2f2f7; --panel:#ffffff; --sunk:#f2f2f7; --field:#ffffff; --ink:#1d1d1f; --muted:#6e6e73; --faint:#8e8e93;
   --line:#e3e3e8; --accent:#0066cc; --accent-ink:#ffffff; --accent-soft:#e8f1fc; --btn:#0071e3; --fill:rgba(118,118,128,.12); --fill2:rgba(118,118,128,.2);
   --warn:#9a5800; --warn-bg:#fff4e0; --ok:#1a7f37; --ok-bg:#e9f7ee; --bad:#d70015; --bad-bg:#fff0f0;
-  --sample:#c93400; --data:#0066cc; --ref:#8e8e93; --plane1:201,52,0; --plane2:0,102,204;
+  --sample:#c93400; --data:#0066cc; --ref:#737378; --plane1:201,52,0; --plane2:0,102,204;
   --glass:rgba(255,255,255,.72); --shadow:0 12px 40px rgba(0,0,0,.14);
   --focus:0 0 0 3px rgba(0,113,227,.4);
 }
