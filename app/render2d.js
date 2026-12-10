@@ -140,7 +140,7 @@ var SVG_W = 640, SVG_H = 650, PAD = 74, TOP = 96;
 /* On a narrow screen the 640-unit diagram is drawn at about half size, which
    leaves 5 px labels; text is scaled up there (labels are placed at that size,
    so they still avoid each other). Exported figures always use FS = 1. */
-var FS = 1, exporting = false, fsTimer = null;
+var FS = 1, exporting = false, exportFS = 1, fsTimer = null;
 window.addEventListener("resize", function () { clearTimeout(fsTimer); fsTimer = setTimeout(draw2D, 200); });  // e.g. a phone turned sideways
 function draw2D() {
   var wrap = $("svgwrap"), spec = state.spec;
@@ -148,7 +148,7 @@ function draw2D() {
   if (!spec) { wrap.innerHTML = ""; return; }
   // drawn while its tab is hidden too, so fall back to the width of the pane it will show in
   var ww = wrap.clientWidth || ((wrap.closest(".pane") || wrap).clientWidth - 40);
-  FS = exporting || ww <= 0 ? 1 : Math.min(2.2, Math.max(1, 1.15 * SVG_W / ww));
+  FS = exporting ? exportFS : ww <= 0 ? 1 : Math.min(2.2, Math.max(1, 1.15 * SVG_W / ww));
   var ink = cssVar("--ink"), muted = cssVar("--muted"), line = cssVar("--line"), panel = cssVar("--panel");
   var cSample = cssVar("--sample"), cRef = cssVar("--ref");
   var side = SVG_W - 2 * PAD, binary = spec.basis.length === 2;
@@ -488,11 +488,16 @@ function exportFigure(o) {
   if (!state.spec) return null;
   var root = document.documentElement, prev = root.getAttribute("data-theme"), legend = [];
   root.setAttribute("data-theme", "light");
+  var mm = o.width === "screen" ? null : Number(o.width);
+  /* printed at mm wide, one viewBox unit is mm / SVG_W millimetres; enlarge the text so the
+     smallest (9.5-unit tick numbers) is at least MIN_PT in print (journals ask for 6-7 pt) */
+  var MIN_PT = 6, ptPerUnit = mm ? mm / SVG_W / (25.4 / 72) : 0;
+  exportFS = mm ? Math.min(2.2, Math.max(1, MIN_PT / (9.5 * ptPerUnit))) : 1;
   try {
     exporting = true; draw2D();
     if (o.legend) Array.prototype.forEach.call($("legend2d").querySelectorAll(".sw, .lgtitle"), function (sw) {
       if (sw.classList.contains("lgtitle")) legend.push({ c: null, t: sw.textContent.trim() });
-      else legend.push({ c: getComputedStyle(sw).backgroundColor, t: sw.parentNode.textContent.trim() });
+      else legend.push({ c: getComputedStyle(sw).backgroundColor, t: sw.parentNode.textContent.trim(), grouped: sw.parentNode.classList.contains("lgin") });
     });
     var svg = document.querySelector("#svgwrap svg");
     svg = svg ? svg.cloneNode(true) : null;
@@ -508,26 +513,35 @@ function exportFigure(o) {
   var bg = svg.querySelector("rect.bg");
   if (bg) { if (o.bg === "transparent") bg.remove(); else bg.setAttribute("fill", "#ffffff"); }
   if (legend.length) {
-    var NS = "http://www.w3.org/2000/svg", per = 3, colW = (w - 40) / per, rowH = 20, y0 = h + 4;
+    var NS = "http://www.w3.org/2000/svg", k = exportFS, per = k > 1.4 ? 2 : 3, colW = (w - 40) / per, rowH = 20 * k, y0 = h + 4;
     var g = document.createElementNS(NS, "g");
     g.setAttribute("id", "layer-legend"); g.setAttribute("inkscape:groupmode", "layer"); g.setAttribute("inkscape:label", "Legend");
-    g.setAttribute("font-size", "12"); g.setAttribute("fill", "#334155");
-    legend.forEach(function (it, i) {
-      var x = 20 + (i % per) * colW, y = y0 + Math.floor(i / per) * rowH;
+    g.setAttribute("font-size", +(12 * k).toFixed(1)); g.setAttribute("fill", "#334155");
+    /* a heading gets its own row, its entries follow beneath it, and the next ungrouped
+       entry starts a fresh row; an entry too long for one column takes two or three */
+    var row = 0, col = 0, inGroup = false;
+    function newRow() { if (col > 0) { row++; col = 0; } }
+    measureCtx.font = 12 * k + "px Segoe UI, Arial, sans-serif";
+    legend.forEach(function (it) {
+      var span = it.c ? Math.min(per, Math.ceil((15 * k + measureCtx.measureText(it.t).width + 8) / colW)) : per;
+      if (!it.c || (inGroup && !it.grouped)) newRow();
+      if (col + span > per) newRow();
+      inGroup = !it.c || !!it.grouped;
+      var x = 20 + col * colW, y = y0 + row * rowH;
+      col += span; if (col >= per) newRow();
       var r = document.createElementNS(NS, "rect");
-      r.setAttribute("x", x); r.setAttribute("y", y + 4); r.setAttribute("width", 10); r.setAttribute("height", 10);
+      r.setAttribute("x", x); r.setAttribute("y", y + 4 * k); r.setAttribute("width", 10 * k); r.setAttribute("height", 10 * k);
       r.setAttribute("rx", 2); r.setAttribute("fill", it.c);
       var t = document.createElementNS(NS, "text");
-      t.setAttribute("x", it.c ? x + 15 : x); t.setAttribute("y", y + 13); t.textContent = it.t;
+      t.setAttribute("x", it.c ? x + 15 * k : x); t.setAttribute("y", y + 13 * k); t.textContent = it.t;
       if (it.c) g.appendChild(r); else t.setAttribute("font-weight", "600");
       g.appendChild(t);
     });
     svg.appendChild(g);
-    h = y0 + Math.ceil(legend.length / per) * rowH + 6;
+    h = y0 + (row + (col > 0 ? 1 : 0)) * rowH + 6 * k;
     svg.setAttribute("viewBox", "0 0 " + w + " " + h);
     if (bg) bg.setAttribute("height", h);
   }
-  var mm = o.width === "screen" ? null : Number(o.width);
   if (mm) { svg.setAttribute("width", mm + "mm"); svg.setAttribute("height", (mm * h / w).toFixed(2) + "mm"); }
   else { svg.setAttribute("width", w); svg.setAttribute("height", h); }
   return { svg: new XMLSerializer().serializeToString(svg), w: w, h: h, mm: mm };

@@ -332,6 +332,10 @@ async function projected(page) {
     const [svgDl] = await Promise.all([page.waitForEvent("download"), page.click("#dlsvg")]);
     const svg = fs.readFileSync(await svgDl.path(), "utf8");
     assert(svg.startsWith("<svg") && svg.includes("from olivine (M₂S) into CS-MS-A"), "SVG export wrong");
+    // the default 85 mm figure: no text smaller than 6 pt once printed at that width
+    const mmW = Number((svg.match(/width="([\d.]+)mm"/) || [])[1]), vbW = Number(svg.match(/viewBox="0 0 ([\d.]+)/)[1]);
+    const minPt = Math.min(...[...svg.matchAll(/font-size="([\d.]+)"/g)].map(m => Number(m[1]))) * mmW / vbW / (25.4 / 72);
+    assert(mmW === 85 && minPt >= 5.95, "85 mm figure has " + minPt.toFixed(2) + " pt text");
     assert(/M<sub>2<\/sub>S/.test(await page.innerHTML("#projout")) && (await page.locator("#proj option").first().textContent()).includes("M₂S"), "formula subscripts missing in the projection panel");
     assert((svg.match(/<circle/g) || []).length >= 26, "SVG missing points");
     assert(/<svg[^>]* width="85mm"/.test(svg), "SVG not sized for a single column");

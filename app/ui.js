@@ -896,7 +896,7 @@ function legendHTML() {
     var sc = colorScale();
     if (sc) {
       h += '<span class="lgtitle">' + esc(colorLabel()) + (sc.type === "num" ? " (equal bands)" : "") + ':</span>';
-      sc.entries.forEach(function (e) { h += '<span><span class="sw" style="background:' + esc(e.color) + '"></span>' + esc(e.label) + '</span>'; });
+      sc.entries.forEach(function (e) { h += '<span class="lgin"><span class="sw" style="background:' + esc(e.color) + '"></span>' + esc(e.label) + '</span>'; });
     } else if (state.colorBy === "__color") {
       var seen = {};
       state.dataRes.forEach(function (d) {
