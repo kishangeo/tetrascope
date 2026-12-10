@@ -1057,7 +1057,8 @@ function loadRecords(records, name) {
   $("csvReport").innerHTML = esc(name) + ": " + state.dataset.length + " plotted"
     + (skipped.length ? ', <span class="warn">' + skipped.length + " skipped</span><ul>"
       + skipped.slice(0, 8).map(function (s) { return "<li>" + esc(s) + "</li>"; }).join("")
-      + (skipped.length > 8 ? "<li>and " + (skipped.length - 8) + " more</li>" : "") + "</ul>" : "");
+      + (skipped.length > 8 ? "<li>and " + (skipped.length - 8) + " more</li>" : "") + "</ul>" : "")
+    + (records.length ? "" : ' <span class="warn">(no rows below the header line)</span>');
   runProjection();
 }
 var METADATA = O.DEFS.metadata_columns.map(function (c) { return c.toLowerCase(); });
