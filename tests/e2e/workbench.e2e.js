@@ -356,6 +356,12 @@ async function projected(page) {
     const [svg2] = await Promise.all([page.waitForEvent("download"), page.click("#dlsvg")]);
     const t2 = fs.readFileSync(await svg2.path(), "utf8");
     assert(!t2.includes('class="bg"') && !t2.includes('class="plabel"') && !/width="\d+mm"/.test(t2), "export options ignored");
+    // a binary diagram's figure closes the room kept above the axis for stacked labels
+    await page.evaluate(() => { const s = document.getElementById("proj"); s.value = "cmas_ol_pl_join"; s.dispatchEvent(new Event("change", { bubbles: true })); });
+    const [svg3] = await Promise.all([page.waitForEvent("download"), page.click("#dlsvg")]);
+    const vb3 = fs.readFileSync(await svg3.path(), "utf8").match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/);
+    assert(vb3[2] / vb3[1] < 0.5, "binary figure keeps the gap under the title: " + vb3[0]);
+    await page.evaluate(() => { const s = document.getElementById("proj"); s.value = "cmas_ol_CS_MS_A"; s.dispatchEvent(new Event("change", { bubbles: true })); });
     const [csvDl] = await Promise.all([page.waitForEvent("download"), page.click("#dlcsv")]);
     const lines = fs.readFileSync(await csvDl.path(), "utf8").trim().split(/\r?\n/);
     assert(lines[0].startsWith("label,CS,MS,A,x,y"), "CSV header: " + lines[0]);

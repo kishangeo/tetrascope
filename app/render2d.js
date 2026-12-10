@@ -195,7 +195,7 @@ function draw2D() {
   var k = Math.min(FS, 1.6), hf = k / FS, hy = FS > 1.45 ? [24, 45, 63] : FS > 1 ? [26, 48, 67] : [30, 50, 67];
   function head(y, t, size, col, w) {
     t = subs(t); size *= hf; size = Math.min(size, size * (SVG_W - 24) / Math.max(1, measureText(t, size, w)));
-    s.push(txt(SVG_W / 2, y, t, "middle", size, col, w));
+    s.push(txt(SVG_W / 2, y, t, "middle", size, col, w).replace("<text", '<text class="hd"'));
   }
   head(hy[0], spec.title || "", 15, ink, 600);
   head(hy[1], "Projected from " + spec.points.join(" + ") + " · weight per cent", 12, muted);
@@ -499,7 +499,7 @@ function exportFigure(o) {
       if (sw.classList.contains("lgtitle")) legend.push({ c: null, t: sw.textContent.trim() });
       else legend.push({ c: getComputedStyle(sw).backgroundColor, t: sw.parentNode.textContent.trim(), grouped: sw.parentNode.classList.contains("lgin") });
     });
-    var svg = document.querySelector("#svgwrap svg"), bottom = 0;
+    var svg = document.querySelector("#svgwrap svg"), bottom = 0, top = Infinity, hdBot = 0;
     svg = svg ? svg.cloneNode(true) : null;
     /* lowest drawn element (ignoring the background), so the figure does not carry the
        empty band the screen keeps for labels pushed below the diagram; measured in an
@@ -509,7 +509,11 @@ function exportFigure(o) {
       probe.style.cssText = "position:fixed;left:-10000px;top:0;width:" + SVG_W + "px;visibility:hidden";
       probe.appendChild(svg); document.body.appendChild(probe);
       Array.prototype.forEach.call(svg.querySelectorAll("text, line, circle, ellipse, path, polygon, polyline"), function (el) {
-        if (o.labels || !el.closest(".plabel")) { var b = el.getBBox(); if (b.width || b.height) bottom = Math.max(bottom, b.y + b.height); }
+        if (o.labels || !el.closest(".plabel")) {
+          var b = el.getBBox(); if (!b.width && !b.height) return;
+          if (el.classList.contains("hd")) { hdBot = Math.max(hdBot, b.y + b.height); return; }
+          bottom = Math.max(bottom, b.y + b.height); top = Math.min(top, b.y);
+        }
       });
       probe.remove(); probe.removeChild(svg);
     }
@@ -520,6 +524,15 @@ function exportFigure(o) {
   }
   if (!svg) return null;
   var vb = svg.viewBox.baseVal, w = vb.width, h = vb.height;
+  /* a binary diagram sits low on screen to leave room for stacked labels; in a figure the
+     unused part of that room is closed up so the axis follows the title block */
+  var lift = hdBot > 0 && top < Infinity ? top - hdBot - 18 * exportFS : 0;
+  if (lift > 0) {
+    Array.prototype.forEach.call(svg.children, function (el) {
+      if (el.tagName !== "defs" && !el.classList.contains("bg") && !el.classList.contains("hd")) el.setAttribute("transform", "translate(0 " + (-lift).toFixed(1) + ")");
+    });
+    bottom -= lift;
+  }
   if (bottom > 0 && bottom + 10 < h) {
     h = Math.ceil(bottom + 10); svg.setAttribute("viewBox", "0 0 " + w + " " + h);
     var bgr = svg.querySelector("rect.bg"); if (bgr) bgr.setAttribute("height", h);
