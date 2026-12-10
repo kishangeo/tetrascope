@@ -35,6 +35,14 @@
     return true;
   }
 
+  /* do segments s and t cross? (shared end points, i.e. leaders from the same point, do not count) */
+  function segmentsCross(s, t) {
+    function side(ax, ay, bx, by, cx, cy) { return (bx - ax) * (cy - ay) - (by - ay) * (cx - ax); }
+    var d1 = side(t[0], t[1], t[2], t[3], s[0], s[1]), d2 = side(t[0], t[1], t[2], t[3], s[2], s[3]),
+        d3 = side(s[0], s[1], s[2], s[3], t[0], t[1]), d4 = side(s[0], s[1], s[2], s[3], t[2], t[3]);
+    return d1 * d2 < 0 && d3 * d4 < 0;
+  }
+
   /* items: [{x, y, text, size, r (marker radius), priority (higher first),
    *          required (never drop)}]
    * reserved: [{x0,y0,x1,y1}]  bounds: {x0,y0,x1,y1}
@@ -45,7 +53,9 @@
    * returns items with {lx, ly, anchor, box, leader, placed} filled in. */
   function place(items, reserved, bounds, opts) {
     var measure = (opts && opts.measure) || function (t, size) { return textWidth(t, size); };
-    var boxes = (reserved || []).slice();
+    var boxes = (reserved || []).slice(), leaders = [];
+    /* a leader runs from the point to the nearest point of its label (as render2d draws it) */
+    function leaderOf(x, y, b) { return [x, y, Math.min(Math.max(x, b.x0), b.x1), Math.min(Math.max(y, b.y0), b.y1)]; }
     items.forEach(function (it) {
       var r = (it.r || 3) + 1;
       boxes.push({ x0: it.x - r, y0: it.y - r, x1: it.x + r, y1: it.y + r, marker: true });
@@ -57,7 +67,8 @@
       var it = items[idx], size = it.size || 11, w = measure(it.text, size, it.weight) + 3,
           h = Math.ceil(size * 1.4);
       var best = null, segs = (opts && opts.segments) || [];
-      for (var pass = segs.length ? 0 : 1; pass < 2 && !best; pass++)
+      // pass 0 avoids diagram lines and leaders, pass 1 only leaders, pass 2 neither
+      for (var pass = 0; pass < 3 && !best; pass++)
       for (var ring = 0; ring < 5 && !best; ring++) {
         var gap = (it.r || 3) + 3 + ring * (size * 0.9);
         for (var k = 0; k < DIRS.length; k++) {
@@ -73,8 +84,16 @@
             if (boxes[j].owner === idx) continue;
             if (overlaps(box, boxes[j])) { hit = true; break; }
           }
-          if (!hit && pass === 0) {
-            for (var m = 0; m < segs.length; m++) if (segmentHitsBox(segs[m], box)) { hit = true; break; }
+          if (!hit && pass < 2) {
+            for (var m = 0; pass === 0 && m < segs.length; m++) if (segmentHitsBox(segs[m], box)) { hit = true; break; }
+            // nor run through another label's leader, nor send its own leader through a placed label
+            for (m = 0; !hit && m < leaders.length; m++) if (segmentHitsBox(leaders[m], box)) hit = true;
+            if (!hit && ring > 0) {
+              var own = leaderOf(it.x, it.y, box);
+              for (m = 0; !hit && m < boxes.length; m++)
+                if (boxes[m].label && segmentHitsBox(own, boxes[m])) hit = true;
+              for (m = 0; !hit && m < leaders.length; m++) if (segmentsCross(own, leaders[m])) hit = true;
+            }
           }
           if (!hit) { best = { box: box, ring: ring }; break; }
         }
@@ -86,8 +105,9 @@
         best = { box: { x0: bx, y0: by, x1: bx + w, y1: by + h }, ring: 5 };
       }
       if (best) {
-        best.box.owner = idx;
+        best.box.owner = idx; best.box.label = true;
         boxes.push(best.box);
+        if (best.ring > 0) leaders.push(leaderOf(it.x, it.y, best.box));
         it.placed = true;
         it.box = best.box;
         it.lx = best.box.x0 + 1.5;
@@ -110,5 +130,5 @@
   }
 
   return { place: place, textWidth: textWidth, overlaps: overlaps, anyOverlap: anyOverlap,
-           segmentHitsBox: segmentHitsBox };
+           segmentHitsBox: segmentHitsBox, segmentsCross: segmentsCross };
 }));

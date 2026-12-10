@@ -311,7 +311,7 @@
     if (n.P2O5 > 0) notes.push("apatite removed: CaO reduced by 10/3 x P2O5");
     if (n.Na2O + n.K2O > 0) notes.push("albite and orthoclase recast as the equivalent weight of anorthite (CAS2); jadeite/aegirine recast as CaTs (CAS)");
     if (n.TiO2 > 0) notes.push("TiO2 recast with the spinel component: M reduced and A increased by mol TiO2");
-    if (n.Fe2O3 + n.Cr2O3 > 0) notes.push("magnetite and chromite recast as spinel (Fe2O3, Cr2O3 -> A)");
+    if (n.Fe2O3 + n.Cr2O3 > 0) notes.push("magnetite and chromite recast as spinel (Fe2O3, Cr2O3 → A)");
     if (n.FeO + n.MnO + n.NiO > 0) notes.push("FeO, MnO and NiO treated as MgO; all olivines plot as forsterite (M2S)");
     [["C", C], ["M", M], ["A", A], ["S", S]].forEach(function (p) {
       if (p[1] < 0) notes.push("WARNING: component " + p[0] + " is negative (" + p[1].toFixed(3)
