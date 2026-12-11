@@ -3,9 +3,12 @@
  * Greedy placement in priority order. Each label tries eight positions
  * around its point at increasing distances; a position is accepted only if
  * its box overlaps no marker, no already-placed label, no reserved region
- * (vertex labels, title) and stays inside the drawing bounds. Labels that
- * had to move away from their point get a leader line; optional labels that
- * cannot be placed are dropped (their point keeps a hover tooltip).
+ * (vertex labels, title) and stays inside the drawing bounds. Among those,
+ * a position that crosses no diagram line, leader or label wins, nearest
+ * first. Labels that had to move away from their point get a leader line;
+ * optional labels that cannot be placed are dropped (their point keeps a
+ * hover tooltip). A repair pass then moves any label whose leader still
+ * runs through another label or crosses another leader to a better spot.
  * Tested in tests/test_labels_js.py.
  */
 (function (root, factory) {
@@ -63,60 +66,92 @@
     var order = items.map(function (_, i) { return i; }).sort(function (a, b) {
       return (items[b].priority || 0) - (items[a].priority || 0);
     });
-    order.forEach(function (idx) {
-      var it = items[idx], size = it.size || 11, w = measure(it.text, size, it.weight) + 3,
-          h = Math.ceil(size * 1.4);
-      var best = null, segs = (opts && opts.segments) || [];
-      // pass 0 avoids diagram lines and leaders, pass 1 only leaders, pass 2 neither
-      for (var pass = 0; pass < 3 && !best; pass++)
-      for (var ring = 0; ring < 5 && !best; ring++) {
+    /* candidate boxes of item idx, nearest ring first */
+    function candidates(idx, fn, rings) {
+      var it = items[idx], size = it.size || 11, w = measure(it.text, size, it.weight) + 3, h = Math.ceil(size * 1.4);
+      for (var ring = 0; ring < (rings || 5); ring++) {
         var gap = (it.r || 3) + 3 + ring * (size * 0.9);
         for (var k = 0; k < DIRS.length; k++) {
-          var dx = DIRS[k][0], dy = DIRS[k][1];
-          var cx = it.x + dx * gap, cy = it.y + dy * gap;
-          var x0 = dx > 0 ? cx : dx < 0 ? cx - w : cx - w / 2;
-          var y0 = dy > 0 ? cy : dy < 0 ? cy - h : cy - h / 2;
+          var dx = DIRS[k][0], dy = DIRS[k][1], cx = it.x + dx * gap, cy = it.y + dy * gap;
+          var x0 = dx > 0 ? cx : dx < 0 ? cx - w : cx - w / 2, y0 = dy > 0 ? cy : dy < 0 ? cy - h : cy - h / 2;
           var box = { x0: x0, y0: y0, x1: x0 + w, y1: y0 + h };
-          if (bounds && (box.x0 < bounds.x0 || box.x1 > bounds.x1 ||
-                         box.y0 < bounds.y0 || box.y1 > bounds.y1)) continue;
-          var hit = false;
-          for (var j = 0; j < boxes.length; j++) {
-            if (boxes[j].owner === idx) continue;
-            if (overlaps(box, boxes[j])) { hit = true; break; }
-          }
-          if (!hit && pass < 2) {
-            for (var m = 0; pass === 0 && m < segs.length; m++) if (segmentHitsBox(segs[m], box)) { hit = true; break; }
-            // nor run through another label's leader, nor send its own leader through a placed label
-            for (m = 0; !hit && m < leaders.length; m++) if (segmentHitsBox(leaders[m], box)) hit = true;
-            if (!hit && ring > 0) {
-              var own = leaderOf(it.x, it.y, box);
-              for (m = 0; !hit && m < boxes.length; m++)
-                if (boxes[m].label && segmentHitsBox(own, boxes[m])) hit = true;
-              for (m = 0; !hit && m < leaders.length; m++) if (segmentsCross(own, leaders[m])) hit = true;
-            }
-          }
-          if (!hit) { best = { box: box, ring: ring }; break; }
+          if (bounds && (box.x0 < bounds.x0 || box.x1 > bounds.x1 || box.y0 < bounds.y0 || box.y1 > bounds.y1)) continue;
+          if (fn(box, ring) === false) return;
         }
       }
+    }
+    /* crossings of a label of item idx in box: Infinity if it covers a marker, a reserved
+       region or another label; else each diagram line it crosses counts 1, and each leader
+       through it, its own leader through another label, or two leaders crossing count 100 */
+    function cost(idx, box, ring) {
+      var it = items[idx], c = 0, own = ring > 0 ? leaderOf(it.x, it.y, box) : null, j;
+      for (j = 0; j < boxes.length; j++) {
+        if (boxes[j].owner === idx) continue;
+        if (overlaps(box, boxes[j])) return Infinity;
+        if (own && boxes[j].label && segmentHitsBox(own, boxes[j])) c += 100;
+      }
+      for (j = 0; j < segs.length; j++) if (segmentHitsBox(segs[j], box)) c += 1;
+      for (j = 0; j < leaders.length; j++) {
+        if (leaders[j].owner === idx) continue;
+        if (segmentHitsBox(leaders[j], box)) c += 100;
+        if (own && segmentsCross(own, leaders[j])) c += 100;
+      }
+      return c;
+    }
+    function put(idx, box, ring) {
+      box.owner = idx; box.label = true; boxes.push(box);
+      if (ring > 0) { var l = leaderOf(items[idx].x, items[idx].y, box); l.owner = idx; leaders.push(l); }
+      items[idx].box = box; items[idx].ring = ring; items[idx].placed = true;
+    }
+    function lift(idx) {
+      boxes = boxes.filter(function (b) { return b.owner !== idx; });
+      leaders = leaders.filter(function (l) { return l.owner !== idx; });
+    }
+    var segs = (opts && opts.segments) || [];
+    /* greedy, in priority order: the nearest spot with no crossings, else (allowing the diagram
+       lines) the nearest with no leader trouble, else the free spot with the fewest crossings */
+    order.forEach(function (idx) {
+      var it = items[idx], best = null, clear = null, fb = null;
+      candidates(idx, function (box, ring) {
+        var c = cost(idx, box, ring);
+        if (c === 0) { best = { box: box, ring: ring }; return false; }
+        if (c < 100 && !clear) clear = { box: box, ring: ring };
+        if (c < Infinity && (!fb || c < fb.c)) fb = { box: box, ring: ring, c: c };
+      });
+      best = best || clear || fb;
       if (!best && it.required) {
         // last resort: straight above, clamped into bounds
+        var size = it.size || 11, w = measure(it.text, size, it.weight) + 3, h = Math.ceil(size * 1.4);
         var bx = Math.min(Math.max(it.x - w / 2, bounds ? bounds.x0 : -1e9), (bounds ? bounds.x1 : 1e9) - w);
         var by = Math.max(it.y - (it.r || 3) - 4 - h, bounds ? bounds.y0 : -1e9);
         best = { box: { x0: bx, y0: by, x1: bx + w, y1: by + h }, ring: 5 };
       }
-      if (best) {
-        best.box.owner = idx; best.box.label = true;
-        boxes.push(best.box);
-        if (best.ring > 0) leaders.push(leaderOf(it.x, it.y, best.box));
-        it.placed = true;
-        it.box = best.box;
-        it.lx = best.box.x0 + 1.5;
-        it.ly = best.box.y0 + size * 1.1;
-        it.anchor = "start";
-        it.leader = best.ring > 0;
-      } else {
-        it.placed = false;
-      }
+      if (best) put(idx, best.box, best.ring); else it.placed = false;
+    });
+    /* repair: a label that still crosses something moves to its cheapest free spot (looking a
+       little farther out), now that every other label is known; a few sweeps settle it */
+    for (var sweep = 0; sweep < 4; sweep++) {
+      var moved = false;
+      order.forEach(function (idx) {
+        var it = items[idx];
+        if (!it.placed || it.ring > 7) return;
+        var now = cost(idx, it.box, it.ring);
+        if (now === 0) return;
+        var best = null;
+        candidates(idx, function (box, ring) {
+          var c = cost(idx, box, ring) + ring * 0.01;
+          if (c < now - 0.5 && (!best || c < best.c)) best = { box: box, ring: ring, c: c };
+        }, 8);
+        if (best) { lift(idx); put(idx, best.box, best.ring); moved = true; }
+      });
+      if (!moved) break;
+    }
+    items.forEach(function (it) {
+      if (!it.placed) return;
+      it.lx = it.box.x0 + 1.5;
+      it.ly = it.box.y0 + (it.size || 11) * 1.1;
+      it.anchor = "start";
+      it.leader = it.ring > 0;
     });
     return items;
   }

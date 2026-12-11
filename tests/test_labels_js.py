@@ -1,5 +1,6 @@
 """Label placement (app/labels.js): no two placed labels overlap, no label
-covers another point's marker, required labels are always placed.
+covers another point's marker, required labels are always placed, and
+leaders seldom run through another label or cross another leader.
 
 Uses the real reference phases of every preset projection plus the 25
 analyses of Yoder & Tilley's Table 2 as a crowded worst case."""
@@ -14,7 +15,8 @@ const app = process.argv[1];
 global.OHARA_DEFS = require(app + '/definitions.js');
 const O = require(app + '/ohara.js'), L = require(app + '/labels.js');
 const DS = require(app + '/datasets.js');
-let fails = 0, checked = 0;
+let fails = 0, checked = 0, trouble = 0, leaders = 0;
+function leaderOf(it) { const b = it.box; return [it.x, it.y, Math.min(Math.max(it.x, b.x0), b.x1), Math.min(Math.max(it.y, b.y0), b.y1)]; }
 const W = 620, H = 600, pad = 70, side = W - 2 * pad, top = 110;
 function P(x, y) { return [pad + x * side, top + (Math.sqrt(3) / 2) * side - y * side]; }
 O.PROJECTIONS.filter(p => p.basis.length === 3).forEach(function (spec) {
@@ -42,6 +44,12 @@ O.PROJECTIONS.filter(p => p.basis.length === 3).forEach(function (spec) {
   checked++;
   const o = L.anyOverlap(items);
   if (o) { fails++; console.log('FAIL ' + spec.id + ': labels overlap ' + o.join(' / ')); }
+  const led = items.filter(it => it.placed && it.leader);
+  leaders += led.length;
+  led.forEach(function (a, i) {
+    items.forEach(function (b) { if (b !== a && b.placed && L.segmentHitsBox(leaderOf(a), b.box)) trouble++; });
+    led.slice(i + 1).forEach(function (b) { if (L.segmentsCross(leaderOf(a), leaderOf(b))) trouble++; });
+  });
   items.forEach(function (it, i) {
     if (!it.placed) { if (it.required) { fails++; console.log('FAIL required label dropped'); } return; }
     items.forEach(function (m, j) {
@@ -53,7 +61,10 @@ O.PROJECTIONS.filter(p => p.basis.length === 3).forEach(function (spec) {
     });
   });
 });
-console.log('labels.js: ' + checked + ' crowded diagrams, ' + (fails ? fails + ' FAILED' : 'no overlaps'));
+// a leader through a label or two crossing leaders: 65 in these 12 crowded diagrams once the
+// placement is repaired (162 with greedy placement alone); fail if it creeps back up
+if (trouble > 80) { fails++; console.log('FAIL ' + trouble + ' leader crossings (at most 80)'); }
+console.log('labels.js: ' + checked + ' crowded diagrams, ' + leaders + ' leaders, ' + trouble + ' leader crossings, ' + (fails ? fails + ' FAILED' : 'no overlaps'));
 process.exit(fails ? 1 : 0);
 """
 
