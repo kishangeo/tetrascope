@@ -98,7 +98,8 @@ browser-parity tests.
 pip install .
 ```
 
-(installs the `ohara` command; the data file travels inside the wheel.)
+(installs the `ohara` command; the data file travels inside the wheel. Without
+installing, `python -m ohara` from the top-level folder does the same.)
 
 ```bash
 node app/serve.js 8765

@@ -127,3 +127,11 @@ if __name__ == "__main__":
                 print("FAIL %s: %s" % (name, exc))
     print("\n%s" % ("all checks passed" if not fails else "%d FAILED" % fails))
     sys.exit(1 if fails else 0)
+
+
+def test_python_m_ohara():
+    """`python -m ohara` works from a fresh download, without installing the package."""
+    p = subprocess.run([sys.executable, "-m", "ohara", "--oxides", "SiO2=43.19,Al2O3=36.65,CaO=20.16",
+                        "--projection", "cmas_ol_CS_MS_A", "--json"], cwd=ROOT, capture_output=True, text=True)
+    assert p.returncode == 0, p.stderr
+    assert json.loads(p.stdout)["projections"][0]["components"]
