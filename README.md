@@ -80,7 +80,7 @@ tools/
   figure_check.py           scores the digitised O'Hara figure points
   sw.template.js            template for app/sw.js (cache name = version + a hash
                             of every cached file, generated)
-tests/                    ten suites, run by run_tests.py (tests/e2e: browser)
+tests/                    fifteen suites, run by run_tests.py (tests/e2e: browser)
 .github/workflows/ci.yml  CI: tests on Python 3.9-3.13 and Node 18/20/22 (Linux and
                           Windows), stale-asset and vendor-hash checks, Chromium
                           end-to-end job, wheel build + install test, GitHub
@@ -348,20 +348,23 @@ presets have condition numbers below 20.
 
 ## 4. Validation
 
-`python run_tests.py` runs ten suites:
+`python run_tests.py` runs fifteen suites:
 
 | suite | what it checks |
 | --- | --- |
 | `test_validation` | the CMAS reduction and projected positions against hand calculations from mineral stoichiometry (e.g. anorthite from olivine at CS 27.73 / MS 47.93 / A 24.34; the plane CS-MS-A seen edge-on from enstatite, O'Hara Fig.10) |
 | `test_published` | **Yoder & Tilley (1962) Table 2** and **Tilley, Yoder & Schairer (1963, 1964)**: transcriptions reproduce every printed total; the CIPW norm matches the printed norms; normative groups match; per-cell provenance is consistent |
 | `test_inputs` | input rejection, phosphate-rich and peralkaline inputs never give negative minerals, silica mass balance through the deficiency cascade, scale invariance, coplanar and near-coplanar projections |
-| `test_parity` | Python vs browser engine: 1116 cases (250 random compositions from ultramafic to peralkaline, both feldspar modes, both vertex-weight options, Fe ratios 0/0.15/1 with total-iron input, Table 2, examples, not-detected tokens, 16 malformed inputs) x 15 projections - every numeric field to 1e-8 and every warning/assumption string identical; generated files not stale |
+| `test_parity` | Python vs browser engine: 1118 cases (250 random compositions from ultramafic to peralkaline, both feldspar modes, both vertex-weight options, Fe ratios 0/0.15/1 with total-iron input, Table 2, examples, not-detected tokens, 16 malformed inputs) x 15 projections - every numeric field to 1e-8 and every warning/assumption string identical; generated files not stale |
 | `test_csv_js` | the browser CSV parser against Python's `csv` module, including quoted commas |
-| `test_labels_js` | no label overlaps on crowded diagrams |
+| `test_labels_js` | no label overlaps on crowded diagrams, and leaders seldom run through a label or cross another leader |
 | `test_cli` | one-line errors and exit codes, CSV line numbers, strict and lenient column handling, the CSV template |
 | `test_cloud_js` | sign-in/sync logic: Firestore encoding, RockMin `isValidSavedSample` schema for awkward inputs, merge, SDK pins |
 | `test_figures` | 45 points digitised from O'Hara's Figs 4A, 4B, 4C, 5, 9, 10, 11, incl. 11 natural basalts (below), with two negative controls and the documented Fig. 5 discrepancy |
-| `test_e2e` | Chromium end-to-end (25 workflows): first load, manual links, CSV upload (quoted comma), strict headers, groups and per-row settings, share-link round trips (with overlays, multi-stage path and zoom, and malformed links), SVG/CSV export, fractionation, FC/AFC paths and their CSV, mixing, 2-D and 3-D zoom with mouse, keys and touch, collection across reloads, theme, sign-in loading under the Content-Security-Policy, offline reload with QR (runs when `npm install` has been done) |
+| `test_redox` | Fe<sup>3+</sup>/ΣFe from fO<sub>2</sub> (Kress & Carmichael 1991): reference values, monotonic in fO<sub>2</sub>, identical in both engines, CLI option |
+| `test_liquids` | experimental CMAS liquids: complete rows, the printed norms of Presnall et al. (1979) reproduced, Milholland & Presnall (1998) Table 7 recalculated, the change from quartz- to olivine-normative melts with pressure |
+| `test_curves` | O'Hara's digitised boundaries: each figure tied to its projection, curves meet at his invariant points, Fig. 9 end points on the triangle edges, Fig. 10 olivine apex, tie triangles closed |
+| `test_e2e` | Chromium end-to-end (33 workflows): first load, manual links, CSV upload (quoted comma), strict headers, groups and per-row settings, share-link round trips (with overlays, multi-stage path and zoom, and malformed links), SVG/CSV export, fractionation, FC/AFC paths and their CSV, mixing, 2-D and 3-D zoom with mouse, keys and touch, collection across reloads, theme, sign-in loading under the Content-Security-Policy, offline reload with QR (runs when `npm install` has been done) |
 | `test_ui_modules_js` | colour scales, PNG resolution chunk, and the fractionation, mixing and FC/AFC mass balance (`petro.js`), in Node |
 | `test_zenodo_metadata` | `.zenodo.json` agrees with `CITATION.cff` (title, description, keywords, licence, ORCID, reference DOIs) |
 
@@ -515,7 +518,7 @@ samples are read back into TetraScope's collection.
 
 ## Deployment
 
-The site is served by GitHub Pages from the root of this repository; the root
+The site is served by Vercel (`vercel.json`; `.vercelignore` lists what is served) from the root of this repository; the root
 `index.html` forwards to `app/`. Nothing needs building: the files in `app/`
 are the site. After changing `ohara/data/definitions.json` or `data/*.csv`,
 run `python tools/build_definitions.py` and commit the regenerated

@@ -240,7 +240,8 @@ b<sub>i</sub> themselves would give molecular coordinates, which is a different 
       <i>subtracted</i> to reach the plane; negative: P must be <i>added</i>. A basalt projected from olivine usually has a
       small negative a, because it is displaced from CS&ndash;MS&ndash;A towards silica.</li>
   <li><b>Negative coordinates</b> mean the point lies outside the triangle. This is legitimate: spinel projected from olivine,
-      for instance, lies beyond the MS corner (MA = M<sub>2</sub>S &minus; MS + A).</li>
+      for instance, lies beyond the MS corner (MA = M<sub>2</sub>S &minus; MS + A). The 2-D diagram draws such a point as an
+      open circle beyond the edge and names it in the caption; a point too far out to show is listed in the caption and in the results table.</li>
   <li><b>Validity.</b> The system has a unique solution unless P lies in the target plane (then the whole plane is seen edge-on and
       the projection is undefined). TetraScope judges this with the condition number of the column-normalised system: above
       10<sup>10</sup> the projection is refused; above 10<sup>3</sup> (analytical errors amplified more than 1000-fold) it is
@@ -328,6 +329,8 @@ they may not, and the difference is informative.</p>
       Oxides the model does not use (SrO, BaO, SO<sub>3</sub>, F, Cl, ZrO<sub>2</sub> &hellip;) are accepted and listed. Descriptive CSV
       columns (label, rock, locality, total, &hellip;) are skipped. "Lenient import" ignores unknown columns deliberately.</li>
   <li><b>Values</b> must be finite, non-negative numbers; negative, non-numeric and infinite values are rejected with the oxide named.
+      A value over 100&nbsp;wt% is a typing error (4916 for 49.16), not something to normalise away: the form refuses it, and a CSV row
+      with one is skipped with the reason. A decimal comma (<code>49,16</code>) is read as a point, in the form and in semicolon- or tab-separated files.
       Laboratory entries for <i>not detected</i> (<code>n.d.</code>, <code>bdl</code>, <code>tr.</code>, <code>nil</code>, <code>-</code>,
       <code>&lt;0.01</code>) are read as zero and reported. Values of components the model does not use are not read at all.</li>
   <li><b>Each oxide once.</b> The same oxide in two columns (for example <code>SiO2</code> and <code>sio2</code>) is an error rather than
@@ -475,6 +478,7 @@ collection, offline use) are tested in Chromium.</p>
   <li><b>Explanations</b>: dotted-underlined terms (condition number, coefficient) show their explanation on hover,
       keyboard focus or a tap; Esc or a tap elsewhere closes it.</li>
   <li><b>Built-in data</b>: Yoder &amp; Tilley's Table 2 and a set of reference compositions and end members.</li>
+  <li>A new visit without a link picks up where the last one left off; <b>Clear</b> starts afresh.</li>
   <li><b>My collection</b> keeps compositions in this browser; export it as CSV. Where the site offers it, <b>Sign in</b>
       with a Google account keeps the collection in your account as well, so it follows you to other browsers (and to
       RockMin ID if it uses the same account). Signing in is optional; see Docs &rarr; Privacy for what it shares.</li>
@@ -485,11 +489,12 @@ collection, offline use) are tested in Chromium.</p>
       composition" to share only the diagram choice.</li>
   <li><b>Export</b>: SVG and PNG of the diagram; CSV of coordinates, condition numbers and groups. <b>Figure&hellip;</b> sets the
       width (as on screen, or 85, 120 or 175&nbsp;mm for journal columns), the PNG resolution (300, 600 or 1200&nbsp;dpi, recorded in the file),
-      a white or transparent background, and whether point labels and the legend are included. Exports always use the light palette,
+      a white or transparent background, and whether point labels and the legend are included. Text is enlarged where needed so that
+      none is smaller than 6&nbsp;pt in print. Exports always use the light palette,
       even in dark mode. The choices are remembered in this browser. The SVG is organised in named layers (frame, reference phases,
       data, O'Hara boundaries, experimental liquids, uncertainty, mixing, fractionation, sample, labels, legend) that Inkscape and
       Illustrator open as layers, so each can be restyled or hidden in one step.</li>
-  <li><b>Zoom the diagram</b> with the + and &minus; buttons over it, Ctrl (&#8984; on a Mac) and the mouse wheel, a trackpad pinch,
+  <li><b>Zoom the diagram</b> with the + and &minus; buttons under it, Ctrl (&#8984; on a Mac) and the mouse wheel, a trackpad pinch,
       a two-finger pinch on a touch screen, or the + and &minus; keys once the diagram has keyboard focus. When zoomed, drag (one finger on a touch screen) or use the arrow keys to pan; at full view one finger still scrolls the page; Reset or 0 shows the
       whole diagram. Zooming spreads crowded points apart while symbols and labels keep their size, and labels are placed again for
       the view. SVG and PNG exports show the current view, clipped to the plot area. Changing the diagram returns to the full view.</li>
