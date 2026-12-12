@@ -59,6 +59,7 @@ function download(name, type, data) {
   a.href = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type: type }));
   a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  toast("Downloaded " + name);
 }
 /* CSV cell, quoted when needed; text that a spreadsheet would run as a
  * formula (=, +, -, @ at the start, and not a number) gets a leading quote */
@@ -1278,6 +1279,10 @@ function collection() {
 }
 function tombstones() { return store(KEY_TOMB) || []; }
 function cloudUser() { return cloudOn ? CLOUD.currentUser() : null; }
+/* the Fe3+/total Fe setting only matters when the analysis gives total iron */
+function hasTotalIron(ox) {
+  return Object.keys(ox || {}).some(function (k) { return /^(FeO\*|FeOT|FeOt|Fe2O3\*|Fe2O3T|Fe2O3t)$/.test(k) && parseFloat(ox[k]) > 0; });
+}
 function itemSettings(it) {
   var fr = typeof it.feRatio === "number" && isFinite(it.feRatio) ? it.feRatio : 0.15;
   return { feRatio: fr, plagMode: it.plagMode === "ab" ? "ab" : "plag", vertexWeights: it.vertexWeights === "femg" ? "femg" : "mg" };
@@ -1292,7 +1297,7 @@ function renderCollection() {
   ul.innerHTML = list.map(function (it, i) {
     var st = itemSettings(it);
     return '<li><span title="' + esc(it.label) + '">' + esc(it.label)
-      + ' <span class="meta">Fe ' + st.feRatio.toFixed(2) + ' &middot; ' + st.plagMode + (st.vertexWeights === "femg" ? " &middot; Fe-Mg" : "")
+      + ' <span class="meta">' + (hasTotalIron(it.oxides) && !it.redox ? "Fe³⁺/ΣFe " + st.feRatio.toFixed(2) + " &middot; " : "") + st.plagMode + (st.vertexWeights === "femg" ? " &middot; Fe-Mg" : "")
       + (it.redox ? ' &middot; <span title="Fe³⁺/ΣFe from Kress &amp; Carmichael (1991)">' + esc(redoxText(it.redox)) + '</span>' : "") + '</span></span>'
       + '<span style="display:flex;gap:4px;flex:none"><button class="btn ghost sm" data-load="' + i + '">Load</button>'
       + '<button class="btn ghost sm" data-del="' + i + '" aria-label="Delete ' + esc(it.label) + '">&times;</button></span></li>';

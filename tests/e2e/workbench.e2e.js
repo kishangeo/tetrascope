@@ -332,6 +332,7 @@ async function projected(page) {
     const [svgDl] = await Promise.all([page.waitForEvent("download"), page.click("#dlsvg")]);
     const svg = fs.readFileSync(await svgDl.path(), "utf8");
     assert(svg.startsWith("<svg") && svg.includes("from olivine (M₂S) into CS-MS-A"), "SVG export wrong");
+    assert(await page.locator(".toast", { hasText: "Downloaded ohara_projection" }).count() > 0, "no confirmation after export");
     // the default 85 mm figure: no text smaller than 6 pt once printed at that width
     const mmW = Number((svg.match(/width="([\d.]+)mm"/) || [])[1]), vbW = Number(svg.match(/viewBox="0 0 ([\d.]+)/)[1]);
     const minPt = Math.min(...[...svg.matchAll(/font-size="([\d.]+)"/g)].map(m => Number(m[1]))) * mmW / vbW / (25.4 / 72);
@@ -389,6 +390,9 @@ async function projected(page) {
     await page.reload();
     await page.waitForFunction(() => document.querySelector("#projout table"));
     assert(/kept sample/.test(await page.textContent("#collection")), "not persisted");
+    // the Fe3+/total Fe setting is shown only when the saved analysis gives total iron
+    const totalFe = parseFloat(await page.inputValue('[data-ox="FeO*"]')) > 0, meta = await page.textContent("#collection .meta");
+    assert(/Fe³⁺\/ΣFe/.test(meta) === totalFe, "collection meta: " + meta);
     await page.fill("#label", "something else");
     await page.click('[data-mode="collection"]');
     await page.click('#collection [data-load="0"]');
