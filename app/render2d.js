@@ -250,8 +250,14 @@ function draw2D() {
                                       anchor: n[0] > 0.1 ? "start" : n[0] < -0.1 ? "end" : "middle" });
       }
     });
-    s.push(txt(v0[0] - 10, v0[1] + 34, subs(spec.basis[0]), "end", 14, ink, 600));
-    s.push(txt(v1[0] + 10, v1[1] + 34, subs(spec.basis[1]), "start", 14, ink, 600));
+    // outside the corners, but never past the edge of the drawing (large text on phones and small figures)
+    var c0 = v0[0] - 10, c1 = v1[0] + 10;
+    if (Z === 1) {
+      c0 = Math.max(c0, measureText(subs(spec.basis[0]), 14, 600) + 4);
+      c1 = Math.min(c1, SVG_W - measureText(subs(spec.basis[1]), 14, 600) - 4);
+    }
+    s.push(txt(c0, v0[1] + 34, subs(spec.basis[0]), "end", 14, ink, 600));
+    s.push(txt(c1, v1[1] + 34, subs(spec.basis[1]), "start", 14, ink, 600));
     s.push(txt(v2[0], v2[1] - 14, subs(spec.basis[2]), "middle", 14, ink, 600));
     reserved.push({ x0: 0, y0: v0[1] + 4, x1: SVG_W, y1: v0[1] + 40 });
     reserved.push({ x0: v2[0] - 40, y0: v2[1] - 32, x1: v2[0] + 40, y1: v2[1] - 6 });

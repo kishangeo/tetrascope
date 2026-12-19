@@ -19,10 +19,12 @@ import csv
 import fnmatch
 import io
 import json
+import re
 import sys
 
 from .api import Composition, available_projections, project, report
-from .components import InputError, fe_ratio_from_fo2, unknown_columns
+from .components import (ALIASES, MW, InputError, _normkey,
+                         fe_ratio_from_fo2, unknown_columns)
 from .defs import DEFS
 from .geometry import ProjectionError
 from .spaces import PROJECTION_BY_ID, PROJECTIONS
@@ -57,6 +59,52 @@ def _parse_pairs(text):
     return out
 
 
+def _decode(data):
+    """UTF-16 by its byte-order mark, else UTF-8, else Windows-1252 (what
+    Excel's plain "CSV" writes in Western locales); as in app/csv.js."""
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return data.decode("utf-16", "replace")
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return data.decode("cp1252", "replace")
+
+
+def _delimiter(header_line):
+    """Comma, semicolon or tab: the most frequent outside quotes."""
+    bare = re.sub(r'"[^"]*"', "", header_line)
+    return max(",;\t", key=bare.count)
+
+
+def _decimal_comma(value):
+    """'49,16' -> '49.16' (semicolon or tab files from European spreadsheets)."""
+    v = value.strip()
+    return v.replace(",", ".") if re.match(r"^\d*,\d+$", v) else value
+
+
+def _unit_hint(col):
+    """'SiO2 (wt%)' -> 'SiO2', or None."""
+    bare = re.sub(r"\s+|\[.*?\]|\((wt\.?%?|mass%|m%|%|pct)\)", "", col, flags=re.I)
+    bare = re.sub(r"[_\-.]?(wt\.?%?|mass%|pct|percent|%)$", "", bare, flags=re.I)
+    return bare if bare and bare != col and not unknown_columns([bare]) else None
+
+
+def _check_wt_percent(oxides):
+    """An oxide over 100 wt% is a typing error (4916 for 49.16), not something
+    to normalise away; the web application refuses it too."""
+    for k, v in oxides.items():
+        key = ALIASES.get(_normkey(k), str(k).strip())
+        if key not in MW and key not in ("FeO*", "Fe2O3*"):
+            continue                        # not read by the model (a ppm column, say)
+        try:
+            too_big = float(v) > 100
+        except (TypeError, ValueError):
+            continue
+        if too_big:
+            raise InputError("%s is %s wt%%; an oxide content cannot exceed "
+                             "100 wt%%" % (k, str(v).strip()))
+
+
 def _is_ignored(col, patterns):
     c = col.strip().lower()
     return c in METADATA or any(fnmatch.fnmatch(c, p.lower()) for p in patterns)
@@ -83,8 +131,8 @@ def read_csv(path, patterns, lenient):
     """Yield (line_no, label, oxides, row_options). Raises UsageError for
     file/header problems. Leading lines starting with '#' are comments."""
     try:
-        with open(path, newline="", encoding="utf-8-sig") as fh:
-            text = fh.read()
+        with open(path, "rb") as fh:
+            text = _decode(fh.read())
     except OSError as exc:
         raise UsageError("cannot read %s: %s" % (path, exc.strerror or exc))
     lines = text.splitlines(True)
@@ -92,7 +140,8 @@ def read_csv(path, patterns, lenient):
     while skip < len(lines) and lines[skip].lstrip().startswith("#"):
         skip += 1
     with io.StringIO("".join(lines[skip:])) as fh:
-        reader = csv.reader(fh)
+        delimiter = _delimiter(lines[skip]) if skip < len(lines) else ","
+        reader = csv.reader(fh, delimiter=delimiter)
         try:
             header = next(reader)
         except StopIteration:
@@ -110,7 +159,8 @@ def read_csv(path, patterns, lenient):
                     if h in ROW_OPTIONS]
         label_col = next((lower.index(c) for c in LABEL_COLUMNS if c in lower),
                          None)
-        use = [i for i, h in enumerate(header) if not _is_ignored(h, patterns)]
+        use = [i for i, h in enumerate(header)
+               if h and not _is_ignored(h, patterns)]
         bad = unknown_columns([header[i] for i in use])
         if bad and not lenient:
             # checked once on the header, so a typo is one clear message
@@ -120,19 +170,28 @@ def read_csv(path, patterns, lenient):
                 "--ignore-columns, or use --lenient." % (
                     path, "s" if len(bad) > 1 else "",
                     ", ".join("'%s'%s" % (c, " (did you mean %s?)" % h if h
-                                          else "") for c, h in bad)))
+                                          else "")
+                              for c, h in ((c, _unit_hint(c) or h)
+                                           for c, h in bad))))
+        rows = 0
         try:
             for row in reader:
                 line = reader.line_num + skip
                 if not any(c.strip() for c in row):
                     continue
+                rows += 1
                 if len(row) > len(header):
                     yield line, None, InputError(
                         "%d fields but the header has %d (unquoted comma?)"
                         % (len(row), len(header))), {}
                     continue
+                if any(not h and v.strip() for h, v in zip(header, row)):
+                    yield line, None, InputError(
+                        "a value under a column without a name"), {}
+                    continue
                 label = (row[label_col].strip() if label_col is not None
                          and label_col < len(row) else "") or "line %d" % line
+                row = [_decimal_comma(v) for v in row]
                 ox = {header[i]: row[i] for i in use if i < len(row)}
                 try:
                     opts = _row_options(row, opt_cols, "line %d" % line)
@@ -143,6 +202,8 @@ def read_csv(path, patterns, lenient):
         except csv.Error as exc:
             raise UsageError("%s line %d: %s" % (path, reader.line_num + skip,
                                                  exc))
+        if not rows:
+            raise UsageError("%s has a header but no analyses" % path)
 
 
 def _print_report(rep):
@@ -225,6 +286,9 @@ def main(argv=None):
     ap.add_argument("--json", action="store_true", help="machine-readable output")
     ap.add_argument("--list", action="store_true", help="list projections")
     args = ap.parse_args(argv)
+    for stream in (sys.stdout, sys.stderr):     # a sample name the console cannot show is not an error
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="backslashreplace")
 
     if args.list:
         for p in PROJECTIONS:
@@ -258,6 +322,7 @@ def main(argv=None):
         try:
             if isinstance(ox, InputError):
                 raise ox
+            _check_wt_percent(ox)
             settings = dict(fe_ratio=args.fe_ratio, plag_mode=args.plag_mode,
                             vertex_weights=args.vertex_weights)
             redox = None

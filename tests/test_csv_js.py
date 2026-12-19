@@ -7,6 +7,7 @@ import csv
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -66,6 +67,26 @@ def run():
 
 def test_csv_parser():
     assert run() == 0
+
+
+def test_decode_and_empty_columns():
+    """File bytes in UTF-8, Windows-1252 or UTF-16; nameless empty columns dropped."""
+    script = r"""
+const C = require(process.argv[1]), assert = require('assert');
+const bytes = b => new Uint8Array(b).buffer, t = 'label,SiO2\nB\u00e9,50\n';
+assert.strictEqual(C.decode(bytes(Buffer.from(t, 'utf8'))), t);
+assert.strictEqual(C.decode(bytes(Buffer.from(t, 'latin1'))), t);
+assert.strictEqual(C.decode(bytes(Buffer.from('\ufeff' + t, 'utf16le'))), t);
+let p = C.parseObjects('label,SiO2,,\na,50,,\nb,51,,\n');
+assert.deepStrictEqual(p.header, ['label', 'SiO2']);
+assert.strictEqual(p.records[1].SiO2, '51'); assert(!p.records[0].__extra);
+p = C.parseObjects('label,,SiO2\na,7,50\n');            // a value there: kept, so it is asked about
+assert.deepStrictEqual(p.header, ['label', '', 'SiO2']);
+assert.strictEqual(C.parseObjects('label,SiO2\na,50,9\n').records[0].__extra, 1);
+"""
+    if not shutil.which("node"):
+        return
+    subprocess.run(["node", "-e", script, os.path.join(ROOT, "app", "csv.js")], check=True)
 
 
 if __name__ == "__main__":

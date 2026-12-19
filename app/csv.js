@@ -12,6 +12,16 @@
 }(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
+  /* bytes of a file -> text: UTF-16 by its byte-order mark, else UTF-8, else Windows-1252
+     (what Excel's plain "CSV" writes in Western locales) */
+  function decode(buffer) {
+    var b = new Uint8Array(buffer);
+    if (b[0] === 0xFF && b[1] === 0xFE) return new TextDecoder("utf-16le").decode(b);
+    if (b[0] === 0xFE && b[1] === 0xFF) return new TextDecoder("utf-16be").decode(b);
+    try { return new TextDecoder("utf-8", { fatal: true }).decode(b); }
+    catch (e) { return new TextDecoder("windows-1252").decode(b); }
+  }
+
   function detectDelimiter(text) {
     var counts = { ",": 0, ";": 0, "\t": 0 }, inQ = false;
     for (var i = 0; i < text.length; i++) {
@@ -73,6 +83,10 @@
     var sc = stripComments(text), offset = sc[1];
     var rows = parse(sc[0], delimiter);
     if (!rows.length) return { header: [], records: [] };
+    // spreadsheets often export empty columns (no name, no values): leave them out
+    var keep = rows[0].map(function (h, j) {
+      return h.trim() !== "" || rows.some(function (r) { return r[j] !== undefined && r[j].trim() !== ""; }); });
+    if (keep.indexOf(false) >= 0) rows = rows.map(function (r) { return r.filter(function (_, j) { return j >= keep.length || keep[j]; }); });
     var header = rows[0].map(function (h) { return h.trim(); });
     var seen = {}, dup = [];
     header.forEach(function (h) {
@@ -91,5 +105,5 @@
     return { header: header, records: records };
   }
 
-  return { parse: parse, parseObjects: parseObjects, detectDelimiter: detectDelimiter };
+  return { decode: decode, parse: parse, parseObjects: parseObjects, detectDelimiter: detectDelimiter };
 }));

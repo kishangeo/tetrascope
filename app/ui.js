@@ -1216,8 +1216,12 @@ function importFile(f) {
   if (/\.(xlsx?|ods|numbers)$/i.test(f.name)) { toast("Save the spreadsheet as CSV (comma or tab separated) and use that file"); return; }
   setMode("dataset");
   var reader = new FileReader();
-  reader.onload = function () { importText(String(reader.result), f.name); };
-  reader.readAsText(f);
+  reader.onload = function () {
+    var text = CSV.decode(reader.result);
+    if (text.indexOf("\u0000") >= 0) { toast(f.name + " is not a text file; save the table as CSV first"); return; }
+    importText(text, f.name);
+  };
+  reader.readAsArrayBuffer(f);
 }
 $("loadcsv").addEventListener("click", function () {
   var text = $("csv").value;

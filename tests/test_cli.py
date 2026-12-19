@@ -135,3 +135,54 @@ def test_python_m_ohara():
                         "--projection", "cmas_ol_CS_MS_A", "--json"], cwd=ROOT, capture_output=True, text=True)
     assert p.returncode == 0, p.stderr
     assert json.loads(p.stdout)["projections"][0]["components"]
+
+
+def _bytes(data):
+    fd, path = tempfile.mkstemp(suffix=".csv")
+    with os.fdopen(fd, "wb") as fh:
+        fh.write(data)
+    return path
+
+
+def _components(path, *args):
+    rc, out, err = cli("--csv", path, "--projection", "cmas_ol_CS_MS_A", "--json", *args)
+    assert rc == 0, err
+    return json.loads(out)[0]
+
+
+def test_csv_encodings_and_separators():
+    """UTF-8, Windows-1252 and UTF-16 files; comma, semicolon and tab; decimal commas."""
+    text = u"label,SiO2,Al2O3,MgO,CaO\nB\u00e9,49.5,13.5,11,10.5\n"
+    ref = _components(_bytes(text.encode("utf-8")))
+    semi = text.replace(",", ";").replace(".", ",")
+    for data in (text.encode("utf-8-sig"), text.encode("cp1252"), semi.encode("cp1252"),
+                 text.replace(",", "\t").encode("utf-16"), semi.replace(";", "\t").encode("utf-8")):
+        got = _components(_bytes(data))
+        assert got["label"] == u"B\u00e9"
+        assert got["projections"][0]["components"] == ref["projections"][0]["components"]
+
+
+def test_label_outside_console_encoding():
+    path = _bytes(u"label,SiO2,MgO\n\u092c\u0947,50,50\n".encode("utf-8"))
+    env = dict(os.environ, PYTHONIOENCODING="cp1252")
+    p = subprocess.run([sys.executable, "-m", "ohara", "--csv", path], cwd=ROOT, env=env, capture_output=True)
+    assert p.returncode in (0, 1) and b"Traceback" not in p.stderr, p.stderr
+
+
+def test_csv_without_analyses_and_over_100():
+    rc, _, err = cli("--csv", _csv("label,SiO2,MgO\n"))
+    assert rc == 2 and "no analyses" in err
+    rc, out, err = cli("--csv", _csv("label,SiO2,MgO,SrO,Total\ntypo,4950,50,1,100.2\nok,50,50,400,100.2\n"), "--json")
+    assert rc == 1 and "line 2: SiO2 is 4950 wt%" in err
+    assert [r["label"] for r in json.loads(out)] == ["ok"]
+
+
+def test_unit_suffix_hint():
+    rc, _, err = cli("--csv", _csv("label,SiO2 (wt%),MgO_wt\na,50,50\n"))
+    assert rc == 2 and "did you mean SiO2?" in err and "did you mean MgO?" in err
+
+
+def test_empty_spreadsheet_columns():
+    assert _components(_csv("label,SiO2,Al2O3,MgO,CaO,,\na,49.5,13.5,11,10.5,,\n"))["label"] == "a"
+    rc, _, err = cli("--csv", _csv("label,SiO2,MgO,\na,50,50,7\n"))
+    assert rc == 1 and "without a name" in err

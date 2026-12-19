@@ -235,6 +235,25 @@ async function projected(page) {
     assert(!(await page.evaluate(() => document.getElementById("dlgMap").open)), "lenient import still asked");
   });
 
+  await test("phone: corner labels stay inside the diagram; Excel's plain CSV (Windows-1252, empty columns) imports directly", async (page) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await ready(page);
+    await page.click('[data-tab="t2d"]');
+    for (const id of ["cmas_ol_CMS2_CAS2_S", "cmas_an_M2S_CMS2_S"]) {
+      await page.selectOption("#proj", id);
+      const out = await page.$$eval("#svgwrap svg text", (ts) => ts.filter((t) => {
+        const b = t.getBBox(), vb = t.ownerSVGElement.viewBox.baseVal;
+        return b.x < -0.5 || b.x + b.width > vb.width + 0.5;
+      }).map((t) => t.textContent));
+      assert(!out.length, id + ": cut off: " + out.join(", "));
+    }
+    await page.click('[data-mode="dataset"]');
+    await page.setInputFiles('input[type=file]', { name: "excel.csv", mimeType: "text/csv",
+      buffer: Buffer.from("label;SiO2;Al2O3;MgO;CaO;;\nB\xe9;49,5;13,5;11;10,5;;\n", "latin1") });
+    await page.waitForFunction(() => /1 plotted/.test(document.getElementById("csvReport").textContent));
+    assert((await page.content()).includes("B\u00e9"), "Windows-1252 label not decoded");
+  });
+
   await test("a file dropped anywhere is imported; unit-suffixed headers are mapped in the preview", async (page) => {
     await ready(page);
     const csv = "Sample ID,SiO2 (wt%),Al2O3 wt.%,FeOT,MgO_wt,CaO [%],Na2O %,Suite,Mystery\n" +

@@ -281,3 +281,9 @@ td.bad::before{content:"\2715\00a0" / "";}
   #tabout .xy{display:none}
   #tabout td:not(.n),#tabout th:not(.n){white-space:normal;min-width:84px}
 }
+
+/* fingers: every control is at least 30px tall on touch screens */
+@media (pointer:coarse){
+  .pane button:not(.help),.pane input[type=number],#z2out,#z2in,#z2reset,footer button{min-height:30px}
+  #z2out,#z2in{min-width:34px}
+}
