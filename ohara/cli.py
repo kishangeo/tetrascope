@@ -206,7 +206,13 @@ def read_csv(path, patterns, lenient):
             raise UsageError("%s has a header but no analyses" % path)
 
 
-def _print_report(rep):
+STEP_HEADINGS = {"input": "reading the analysis",
+                 "cmas": "CMAS projection (O'Hara 1968)",
+                 "norm": "CIPW norm",
+                 "tetra": "basalt tetrahedron (Yoder & Tilley 1962)"}
+
+
+def _print_report(rep, steps):
     print("sample: %s" % rep["label"])
     print("\nCMAS components (weight units, O'Hara 1968):")
     for k in ("C", "M", "A", "S"):
@@ -224,8 +230,11 @@ def _print_report(rep):
     for t in rep["cmas_planes"]:
         print("   %-52s %s" % (t["plane"], t["side"]))
     print("\nassumptions and normalisations applied:")
-    for a in rep["assumptions"]:
-        print("   - %s" % a)
+    for step, notes in steps:
+        if notes:
+            print("   %s:" % STEP_HEADINGS[step])
+        for a in notes:
+            print("      - %s" % a)
 
 
 def _print_projection(res):
@@ -316,7 +325,7 @@ def main(argv=None):
         _err(exc)
         return 2
 
-    out, failures = [], 0
+    out, steps, failures = [], [], 0
     for line, label, ox, row_opts in samples:
         where = ("%s line %d" % (args.csv, line)) if line else "--oxides"
         try:
@@ -339,6 +348,7 @@ def main(argv=None):
                                **settings)
             if redox:
                 comp.assumptions.insert(0, redox)
+                comp.assumption_steps[0][1].insert(0, redox)
         except InputError as exc:
             _err("%s: %s" % (where, exc))
             if not line:            # the single --oxides sample is unusable
@@ -362,15 +372,16 @@ def main(argv=None):
         if line:
             rep["csv_line"] = line
         out.append(rep)
+        steps.append(comp.assumption_steps)
 
     if args.json:
         json.dump(out if (args.csv or len(out) > 1) else out[0], sys.stdout,
                   indent=2)
         print()
     else:
-        for rep in out:
+        for rep, st in zip(out, steps):
             print("=" * 72)
-            _print_report(rep)
+            _print_report(rep, st)
             for res in rep["projections"]:
                 _print_projection(res)
             print()

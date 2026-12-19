@@ -48,7 +48,7 @@ header.top{height:52px;background:var(--glass);-webkit-backdrop-filter:saturate(
 .brand h1{font-size:15px;font-weight:600;letter-spacing:-.01em}
 .iconbtn{border:0;border-radius:8px;height:30px;color:var(--ink)}
 .iconbtn:hover{background:var(--fill);border-color:transparent}
-.verbadge{border:0;background:var(--fill);color:var(--muted)}
+.verbadge{border:0;background:var(--fill);color:var(--ink)}
 
 /* ------------------------------------------------------------ window: sidebar | content | inspector */
 main.wrap{background:var(--panel)}
@@ -219,8 +219,8 @@ details.paste>summary::before,.fxcomp>summary::before,details.assume>summary::be
 details[open].paste>summary::before,details[open].fxcomp>summary::before,details[open].assume>summary::before{transform:rotate(45deg)}
 details.paste>summary:hover,.fxcomp>summary:hover,details.assume>summary:hover{color:var(--ink)}
 /* the copy-as-TSV button as a small filled capsule */
-.copytsv{border:none;background:var(--fill);color:var(--accent);border-radius:999px;padding:3px 8px}
-.copytsv:hover{background:var(--fill2);color:var(--accent)}
+.copytsv{border:none;background:var(--fill);color:var(--ink);border-radius:999px;padding:3px 8px}
+.copytsv:hover{background:var(--fill2)}
 @media (prefers-reduced-motion:reduce){ details>summary::before{transition:none} }
 
 /* ---- round 5: status glyphs in the validation tables ---- */
@@ -286,4 +286,20 @@ td.bad::before{content:"\2715\00a0" / "";}
 @media (pointer:coarse){
   .pane button:not(.help),.pane input[type=number],#z2out,#z2in,#z2reset,footer button{min-height:30px}
   #z2out,#z2in{min-width:34px}
+}
+
+/* printing: the diagram or table on view, the results, the assumptions and the analysis; no controls */
+@media print{
+  .actions,.seg,.viewbar,.hud,.tip,.toast,footer,button:not(.badge),#modeDataset,#modeCollection,#modeSample > *{display:none !important}
+  .pane{border:0 !important;padding:0;overflow:visible !important;height:auto !important}
+  main.wrap{display:flex !important;flex-direction:column;height:auto !important}
+  .pane[aria-label="Input"]{order:3}
+  #modeSample,#modeSample > h2:first-child{display:block !important}
+  #oxgrid{display:grid !important}
+  #totalbar{display:flex !important}
+  #svgwrap svg{max-height:150mm}
+  .tablewrap{max-height:none;overflow:visible}
+  .legend *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  svg,canvas,table,.box{break-inside:avoid}
+  h2,h3,h4{break-after:avoid}
 }

@@ -32,6 +32,7 @@ function store(key, val) {
   try {
     if (val === undefined) return JSON.parse(localStorage.getItem(key) || "null");
     localStorage.setItem(key, JSON.stringify(val));
+    return true;                                    // null: storage is blocked or full
   } catch (e) { return null; }
 }
 function toast(msg, ms) {
@@ -101,6 +102,19 @@ if (window.matchMedia) {
   var onScheme = function () { syncThemeSwitch(); draw3D(); draw2D(); };
   if (mq.addEventListener) mq.addEventListener("change", onScheme); else if (mq.addListener) mq.addListener(onScheme);
 }
+
+// print on white, with the assumptions open, whatever is on the screen
+var printUndo = null;
+window.addEventListener("beforeprint", function () {
+  if (printUndo) return;
+  var root = document.documentElement, was = root.getAttribute("data-theme"), box = $("assumeBox"), open = box.open;
+  root.setAttribute("data-theme", "light"); box.open = true; draw3D(); draw2D();
+  printUndo = function () {
+    if (was === null) root.removeAttribute("data-theme"); else root.setAttribute("data-theme", was);
+    box.open = open; draw3D(); draw2D();
+  };
+});
+window.addEventListener("afterprint", function () { if (printUndo) { printUndo(); printUndo = null; } });
 
 // ------------------------------------------------------------ input modes
 function setMode(mode) {
@@ -1350,11 +1364,12 @@ $("saveSample").addEventListener("click", function () {
   if (CLOUD) CLOUD.ensureIds([item]);
   list.unshift(item);
   if (list.length > MAX_COLLECTION) toast("The collection keeps the newest " + MAX_COLLECTION + " compositions");
-  store(KEY_COLL, list.slice(0, MAX_COLLECTION)); renderCollection();
+  var kept = store(KEY_COLL, list.slice(0, MAX_COLLECTION)), lost = "this browser blocks storage or has run out of it"; renderCollection();
   if (cloudUser()) {
     CLOUD.putSample(item).then(function () { toast("Saved " + o.label + " to your account"); })
-      .catch(function (e) { toast("Saved in this browser; not synced: " + e.message); });
-  } else toast("Saved " + o.label);
+      .catch(function (e) { toast((kept ? "Saved in this browser; not synced: " : "Not saved: " + lost + ", and the account did not answer: ") + e.message, kept ? 0 : 6000); });
+  } else if (kept) toast("Saved " + o.label);
+  else toast("Not saved: " + lost + ". A share link keeps the composition.", 6000);
 });
 $("plotCollection").addEventListener("click", function () {
   loadRecords(collection().map(function (it) { return { label: it.label, oxides: it.oxides, opts: itemSettings(it) }; }), "my collection");
@@ -1620,8 +1635,8 @@ function shareLink() {
   return shareBase() + "#s=" + b64urlEncode(JSON.stringify(stateSnapshot(withData)));
 }
 function summaryText() {
-  if (!state.rep) return "O'Hara projection workbench - basalt tetrahedron and CMAS projections.";
-  var lines = [state.comp.label + ": " + state.rep.ytGroup,
+  if (!state.rep) return "TetraScope: basalt tetrahedron and CMAS projections.";
+  var lines = [state.comp.label + ": " + state.rep.ytGroup.replace(/^\d\.\s*/, ""),
                "CMAS: " + ["C", "M", "A", "S"].map(function (k) { return k + " " + state.rep.cmasPct[k].toFixed(2); }).join(", ")];
   if (state.res) lines.push(state.res.title + ": " + Object.keys(state.res.components).map(function (k) {
     return k + " " + state.res.components[k].toFixed(2); }).join(", ") + " (wt%)");
@@ -1631,7 +1646,7 @@ function refreshShare() {
   var link = shareLink(), text = summaryText();
   $("shareLink").value = link; $("shareText").value = text + "\n" + link;
   var enc = encodeURIComponent;
-  $("shEmail").href = "mailto:?subject=" + enc("O'Hara projection: " + (state.comp ? state.comp.label : "workbench")) + "&body=" + enc(text + "\n\n" + link);
+  $("shEmail").href = "mailto:?subject=" + enc("TetraScope: " + (state.comp ? state.comp.label : "workbench")) + "&body=" + enc(text + "\n\n" + link);
   $("shWhatsApp").href = "https://wa.me/?text=" + enc(text + "\n" + link);
   $("shX").href = "https://twitter.com/intent/tweet?text=" + enc(text.split("\n")[0]) + "&url=" + enc(link);
   $("shLinkedIn").href = "https://www.linkedin.com/sharing/share-offsite/?url=" + enc(link);
@@ -1639,6 +1654,8 @@ function refreshShare() {
   $("shareNote").textContent = local && !CONFIG.appUrl
     ? "This copy is running on your own computer, so the link only opens here. Publish the app folder (or set appUrl in config.js) to share it with others."
     : "Anyone with the link sees the same composition, options and diagram; nothing is stored on a server.";
+  if (state.dataset.length) $("shareNote").textContent += " The " + state.dataset.length
+    + " dataset compositions are not in the link: send their CSV file with it.";
   $("nativeShare").classList.toggle("hidden", !navigator.share);
   $("qr").innerHTML = "";
 }

@@ -186,3 +186,13 @@ def test_empty_spreadsheet_columns():
     assert _components(_csv("label,SiO2,Al2O3,MgO,CaO,,\na,49.5,13.5,11,10.5,,\n"))["label"] == "a"
     rc, _, err = cli("--csv", _csv("label,SiO2,MgO,\na,50,50,7\n"))
     assert rc == 1 and "without a name" in err
+
+
+def test_assumptions_grouped_by_step():
+    """Nothing lost or reordered by the grouping; exported collections read back."""
+    from ohara.api import Composition
+    c = Composition({"SiO2": 48.5, "TiO2": 2, "Al2O3": 13, "FeO*": 9.8, "MgO": 11.5, "CaO": 10.5, "Na2O": 2.1})
+    assert [a for _, notes in c.assumption_steps for a in notes] == c.assumptions
+    rc, out, _ = cli("--oxides", "SiO2=48.5,Al2O3=13,FeO*=9.8,MgO=11.5,CaO=10.5,Na2O=2.1", "--projection", "cmas_ol_CS_MS_A")
+    assert rc == 0 and out.index("reading the analysis:") < out.index("CMAS projection (O'Hara 1968):") < out.index("basalt tetrahedron (Yoder")
+    assert _components(_csv("label,SiO2,Al2O3,MgO,CaO,fe_ratio,saved_at\na,49.5,13.5,11,10.5,0.15,2026-12-19T17:17:14Z\n"))["label"] == "a"

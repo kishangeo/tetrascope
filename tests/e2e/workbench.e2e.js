@@ -254,6 +254,37 @@ async function projected(page) {
     assert((await page.content()).includes("B\u00e9"), "Windows-1252 label not decoded");
   });
 
+  await test("an exported collection imports again without questions; a save that cannot be stored says so", async (page) => {
+    await ready(page);
+    await page.click("#saveSample");
+    await page.click('[data-mode="collection"]');
+    const [d] = await Promise.all([page.waitForEvent("download"), page.click("#exportCollection")]);
+    await page.click('[data-mode="dataset"]');
+    await page.setInputFiles("#csvFile", await d.path());
+    await page.waitForFunction(() => /1 plotted/.test(document.getElementById("csvReport").textContent));
+    assert(!(await page.locator("#dlgMap").isVisible()), "our own export asks about its columns");
+    await page.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException("full", "QuotaExceededError"); }; });
+    await page.click('[data-mode="sample"]');
+    await page.fill("#label", "unstorable");
+    await page.click("#saveSample");
+    await page.waitForFunction(() => [...document.querySelectorAll(".toast")].some((t) => /^Not saved/.test(t.textContent)));
+  });
+
+  await test("printing shows the analysis and results without controls; the share dialog says dataset rows are not in the link", async (page) => {
+    await ready(page);
+    await page.click('[data-mode="dataset"]');
+    await page.click("#loadYT");
+    await page.click("#btnShare");
+    assert(/dataset compositions are not in the link/.test(await page.textContent("#shareNote")), "no note on dataset rows");
+    await page.keyboard.press("Escape");
+    await page.emulateMedia({ media: "print" });
+    await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
+    assert(await page.locator("#oxgrid").isVisible() && await page.locator("#assumeout").isVisible(), "analysis or assumptions missing in print");
+    for (const s of ["#btnShare", "#modeDataset", "#calc", ".viewbar", "footer"]) assert(await page.locator(s).first().isHidden(), s + " printed");
+    await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+    assert(await page.evaluate(() => !document.getElementById("assumeBox").open), "state not restored after printing");
+  });
+
   await test("a file dropped anywhere is imported; unit-suffixed headers are mapped in the preview", async (page) => {
     await ready(page);
     const csv = "Sample ID,SiO2 (wt%),Al2O3 wt.%,FeOT,MgO_wt,CaO [%],Na2O %,Suite,Mystery\n" +

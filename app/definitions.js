@@ -459,7 +459,8 @@
   "class",
   "mg#",
   "mg_number",
-  "phase"
+  "phase",
+  "saved_at"
  ],
  "molar_mass": {
   "Al2O3": 101.9613,

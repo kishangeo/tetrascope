@@ -807,7 +807,8 @@
   "class",
   "mg#",
   "mg_number",
-  "phase"
+  "phase",
+  "saved_at"
  ],
  "_metadata_columns": "CSV columns (case-insensitive) that describe a sample rather than hold an oxide; loaders skip them without complaint. The first of label/sample/sample name/name/id/no is used as the sample label."
 }

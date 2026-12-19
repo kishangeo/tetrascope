@@ -45,6 +45,9 @@ class Composition(object):
          self.basalt_w) = _basalt.tetra_from_norm(
             self.norm, plag_mode=plag_mode, weights=vertex_weights)
         self.assumptions += n4
+        # the same notes by calculation step (as assumptionSteps in app/ohara.js)
+        self.assumption_steps = [("input", list(notes)), ("cmas", list(n2)),
+                                 ("norm", list(n3)), ("tetra", list(n4))]
         self.plag_mode = plag_mode
         self.vertex_weights = vertex_weights
         self.fe_ratio = fe_ratio
