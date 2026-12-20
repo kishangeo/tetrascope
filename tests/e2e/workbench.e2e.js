@@ -285,6 +285,35 @@ async function projected(page) {
     assert(await page.evaluate(() => !document.getElementById("assumeBox").open), "state not restored after printing");
   });
 
+  await test("results table sorts by any column; phone folds unused overlays, a link that uses one opens them", async (page) => {
+    await ready(page);
+    await page.click('[data-mode="dataset"]');
+    await page.click("#loadYT");
+    await page.click('[data-tab="ttab"]');
+    const col = (n) => page.$$eval("#tabout tr[data-i]", (rows, n) => rows.map((r) => Number(r.cells[n].textContent)), n);
+    const before = await col(1), num = (a, b) => a - b;
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    await page.click('#tabout [data-sort="CS"]');
+    assert(same(await col(1), [...before].sort(num)), "not ascending");
+    assert(await page.evaluate(() => document.activeElement.dataset.sort) === "CS", "focus lost");
+    await page.keyboard.press("Enter");
+    assert(same(await col(1), [...before].sort(num).reverse()), "not descending");
+    await page.keyboard.press("Enter");
+    assert(same(await col(1), before), "file order not restored");
+    await page.click('#tabout [data-sort="CS"]');
+    await page.selectOption("#space", "basalt");      // no CS here: file order, no error
+    assert((await page.$$("#tabout tr[data-i]")).length === before.length, "rows lost");
+    await page.click('[data-mode="sample"]');
+    await page.check("#mcOn");
+    await page.click("#calc");
+    await page.setViewportSize({ width: 375, height: 740 });
+    await page.reload(); await page.waitForFunction(() => window.tetrascopeReady);
+    assert(await page.evaluate(() => document.getElementById("ovBox").open), "overlay in use but folded");
+    await page.uncheck("#mcOn"); await page.click("#calc");
+    await page.reload(); await page.waitForFunction(() => window.tetrascopeReady);
+    assert(!(await page.evaluate(() => document.getElementById("ovBox").open)), "unused overlays not folded on a phone");
+  });
+
   await test("a file dropped anywhere is imported; unit-suffixed headers are mapped in the preview", async (page) => {
     await ready(page);
     const csv = "Sample ID,SiO2 (wt%),Al2O3 wt.%,FeOT,MgO_wt,CaO [%],Na2O %,Suite,Mystery\n" +

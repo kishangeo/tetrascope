@@ -217,6 +217,8 @@ details.paste>summary::-webkit-details-marker,.fxcomp>summary::-webkit-details-m
 details.paste>summary::before,.fxcomp>summary::before,details.assume>summary::before{
   content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);transition:transform .2s ease;flex:none;margin:0 2px}
 details[open].paste>summary::before,details[open].fxcomp>summary::before,details[open].assume>summary::before{transform:rotate(45deg)}
+#ovBox{margin-top:20px}
+#ovBox h2{flex:1;margin:0}
 details.paste>summary:hover,.fxcomp>summary:hover,details.assume>summary:hover{color:var(--ink)}
 /* the copy-as-TSV button as a small filled capsule */
 .copytsv{border:none;background:var(--fill);color:var(--ink);border-radius:999px;padding:3px 8px}
@@ -250,6 +252,11 @@ td.bad::before{content:"\2715\00a0" / "";}
 @media (min-width:640px) and (max-width:1099px){ .ledger{grid-template-columns:repeat(4,1fr)} }
 /* one line per sample in the results table; it scrolls sideways instead of wrapping */
 #tabout td,#tabout th{white-space:nowrap}
+.sortb{all:unset;cursor:pointer;font:inherit;color:inherit}
+.sortb:hover{color:var(--ink)}
+.sortb:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:3px}
+th[aria-sort=ascending] .sortb::after{content:" \2191"}
+th[aria-sort=descending] .sortb::after{content:" \2193"}
 
 /* ---- round 11: states ---- */
 /* an empty oxide box must not read as a typed 0 */
@@ -290,7 +297,7 @@ td.bad::before{content:"\2715\00a0" / "";}
 
 /* printing: the diagram or table on view, the results, the assumptions and the analysis; no controls */
 @media print{
-  .actions,.seg,.viewbar,.hud,.tip,.toast,footer,button:not(.badge),#modeDataset,#modeCollection,#modeSample > *{display:none !important}
+  .actions,.seg,.viewbar,.hud,.tip,.toast,footer,button:not(.sortb),#modeDataset,#modeCollection,#modeSample > *{display:none !important}
   .pane{border:0 !important;padding:0;overflow:visible !important;height:auto !important}
   main.wrap{display:flex !important;flex-direction:column;height:auto !important}
   .pane[aria-label="Input"]{order:3}
@@ -303,3 +310,4 @@ td.bad::before{content:"\2715\00a0" / "";}
   svg,canvas,table,.box{break-inside:avoid}
   h2,h3,h4{break-after:avoid}
 }
+#tabout td:last-child{white-space:normal;min-width:150px}

@@ -113,7 +113,10 @@ def subspace(comp, space):
 
 
 def project(comp, projection_id, basis="weight"):
-    spec = spaces.PROJECTION_BY_ID[projection_id]
+    spec = spaces.PROJECTION_BY_ID.get(projection_id)
+    if spec is None:
+        raise InputError("unknown projection '%s'; available_projections(comp) "
+                         "lists the ids" % projection_id)
     return project_spec(comp, spec, basis=basis)
 
 

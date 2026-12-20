@@ -391,7 +391,7 @@
       </select>
       <div class="hint" data-hint-for="vweights"></div>
 
-      <h2 class="sec">Overlays <small>diagram only</small></h2>
+      <details class="paste" id="ovBox" open><summary><h2 class="sec">Overlays <small>diagram only</small></h2></summary>
       <label class="check"><input type="checkbox" id="mcOn"> Analytical uncertainty (Monte Carlo)</label>
       <div class="trio" id="mcOpts">
         <label>1&sigma;, % of value<input id="mcSig" type="number" value="2" min="0.1" max="50" step="0.5"></label>
@@ -428,6 +428,7 @@
         <button type="button" data-liq="ohara1968" aria-pressed="false" title="Phase boundaries digitised from O'Hara (1968) Figs 4, 5, 9 and 10 (1 atm to 30 kb); shown only in his projections from olivine into CS&ndash;MS&ndash;A and from orthopyroxene into M&#8322;S&ndash;C&#8322;S&#8323;&ndash;A&#8322;S&#8323;">O'Hara 1968 boundaries</button>
       </div>
       <div class="chips hidden" id="pressChips" role="group" aria-label="Pressures of the O'Hara 1968 boundaries shown" style="margin-top:4px"></div>
+      </details>
 
       <div class="row" style="margin-top:12px">
         <!-- inside the action bar, so the reason a Calculate failed is in view next to the button -->

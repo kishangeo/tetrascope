@@ -118,6 +118,13 @@ ohara --oxides "SiO2=48.5,TiO2=2.2,Al2O3=13,Fe2O3=1.4,FeO=9.8,MgO=11.5,CaO=10.5,
 ohara --csv data/yoder_tilley_1962_table2.csv --ignore-columns "n_*" --projection cmas_ol_CS_MS_A --json
 ```
 
+```bash
+ohara --csv data/example_suite.csv --projection cmas_ol_CS_MS_A --table
+```
+
+(`--table` writes the coordinates as CSV, one row per sample, with the same
+columns as the workbench's CSV button.)
+
 CSV files are read as in the workbench: comma, semicolon or tab separated,
 decimal commas, UTF-8, UTF-16 or Windows-1252 (Excel's plain "CSV"). A row with
 an oxide over 100 wt% is refused as a typing error.
@@ -125,6 +132,23 @@ an oxide over 100 wt% is refused as a typing error.
 Errors are one-line messages on stderr (never tracebacks), with the CSV line
 number for row problems. Exit status 0 = success, 1 = some rows or projections
 failed (the rest are still reported), 2 = unusable input or options.
+
+From Python:
+
+```python
+from ohara import Composition, available_projections, project, report
+
+rock = Composition({"SiO2": 48.5, "TiO2": 2.2, "Al2O3": 13, "FeOT": 11, "MgO": 11.5,
+                    "CaO": 10.5, "Na2O": 2.1, "K2O": 0.4}, label="my basalt", fe_ratio=0.15)
+print(report(rock)["yoder_tilley_group"])
+p = project(rock, "cmas_ol_CS_MS_A")
+print(p["components"], p["xy"], p["warnings"])
+print([q["id"] for q in available_projections(rock) if q["valid"]])
+```
+
+Unusable input raises `InputError`; a projection that is undefined for the
+composition raises `ProjectionError`. A custom projection is
+`project_spec(rock, {"space": "cmas", "points": ["CMS2"], "basis": ["M2S", "CAS2", "S"]})`.
 
 Packaging check (build, install into a clean venv, run the installed CLI):
 
@@ -369,7 +393,7 @@ presets have condition numbers below 20.
 | `test_redox` | Fe<sup>3+</sup>/ΣFe from fO<sub>2</sub> (Kress & Carmichael 1991): reference values, monotonic in fO<sub>2</sub>, identical in both engines, CLI option |
 | `test_liquids` | experimental CMAS liquids: complete rows, the printed norms of Presnall et al. (1979) reproduced, Milholland & Presnall (1998) Table 7 recalculated, the change from quartz- to olivine-normative melts with pressure |
 | `test_curves` | O'Hara's digitised boundaries: each figure tied to its projection, curves meet at his invariant points, Fig. 9 end points on the triangle edges, Fig. 10 olivine apex, tie triangles closed |
-| `test_e2e` | Chromium end-to-end (36 workflows): first load, manual links, CSV upload (quoted comma), strict headers, groups and per-row settings, share-link round trips (with overlays, multi-stage path and zoom, and malformed links), SVG/CSV export, fractionation, FC/AFC paths and their CSV, mixing, 2-D and 3-D zoom with mouse, keys and touch, collection across reloads, theme, sign-in loading under the Content-Security-Policy, offline reload with QR (runs when `npm install` has been done) |
+| `test_e2e` | Chromium end-to-end (37 workflows): first load, manual links, CSV upload (quoted comma), strict headers, groups and per-row settings, share-link round trips (with overlays, multi-stage path and zoom, and malformed links), SVG/CSV export, fractionation, FC/AFC paths and their CSV, mixing, 2-D and 3-D zoom with mouse, keys and touch, collection across reloads, theme, sign-in loading under the Content-Security-Policy, offline reload with QR (runs when `npm install` has been done) |
 | `test_ui_modules_js` | colour scales, PNG resolution chunk, and the fractionation, mixing and FC/AFC mass balance (`petro.js`), in Node |
 | `test_zenodo_metadata` | `.zenodo.json` agrees with `CITATION.cff` (title, description, keywords, licence, ORCID, reference DOIs) |
 

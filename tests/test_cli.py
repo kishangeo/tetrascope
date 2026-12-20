@@ -196,3 +196,26 @@ def test_assumptions_grouped_by_step():
     rc, out, _ = cli("--oxides", "SiO2=48.5,Al2O3=13,FeO*=9.8,MgO=11.5,CaO=10.5,Na2O=2.1", "--projection", "cmas_ol_CS_MS_A")
     assert rc == 0 and out.index("reading the analysis:") < out.index("CMAS projection (O'Hara 1968):") < out.index("basalt tetrahedron (Yoder")
     assert _components(_csv("label,SiO2,Al2O3,MgO,CaO,fe_ratio,saved_at\na,49.5,13.5,11,10.5,0.15,2026-12-19T17:17:14Z\n"))["label"] == "a"
+
+
+def test_table_output():
+    import csv as _c
+    path = _csv("label,SiO2,Al2O3,MgO,CaO\n=a,49.5,13.5,11,10.5\nb,50,14,9,11\n")
+    rc, out, err = cli("--csv", path, "--projection", "cmas_ol_CS_MS_A", "--table")
+    rows = list(_c.reader(out.splitlines()))
+    assert rc == 0 and [r[0] for r in rows] == ["label", "'=a", "b"], err
+    assert rows[0][1:6] == ["CS", "MS", "A", "x", "y"]
+    assert abs(sum(map(float, rows[1][1:4])) - 100) < 1e-3
+    assert cli("--csv", path, "--table")[0] == 2
+
+
+def test_readme_python_example():
+    import re
+    with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as fh:
+        code = re.findall(r"```python\n(.*?)```", fh.read(), re.S)
+    assert code
+    code = "\n".join(code) + "\nfrom ohara import project_spec, InputError\n" \
+        "project_spec(rock, {'space': 'cmas', 'points': ['CMS2'], 'basis': ['M2S', 'CAS2', 'S']})\n" \
+        "try:\n    project(rock, 'nope')\n    raise SystemExit(3)\nexcept InputError:\n    pass\n"
+    p = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True)
+    assert p.returncode == 0, p.stderr

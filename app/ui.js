@@ -747,7 +747,7 @@ function renderClass() {
         + esc(exampleLeft().map(function (i) { return oxName(i.dataset.ox) + " " + i.value.trim(); }).join(", ")) + '.</div>' : "")
     + '<table class="planes" style="margin-top:8px"><tr><th>Dividing plane</th><th class="n">side</th><th>meaning</th></tr>';
   (state.space === "cmas" ? r.cmasPlanes : r.basaltPlanes).forEach(function (p) {
-    h += '<tr><td>' + esc(p.plane) + '</td><td class="n">' + esc(p.sign) + '</td><td>' + esc(p.side) + '</td></tr>';
+    h += '<tr><td>' + esc(p.plane) + '</td><td class="n">' + esc(p.sign).replace("-", "\u2212") + '</td><td>' + esc(p.side) + '</td></tr>';
   });
   el.innerHTML = h + '</table>';
 }
@@ -853,15 +853,43 @@ function resultRows() {
   state.dataRes.forEach(function (d, i) { if (d.res) rows.push({ i: i, label: d.label, rep: d.rep, res: d.res, group: dataTag(d), color: dataColor(d) }); });
   return rows;
 }
+/* results table order: a click on a heading sorts up, the next down, the next back to the order of the file */
+var tableSort = null;         // { c: column, d: 1 or -1 }
+function sortValue(r, c) {
+  return c === "label" ? r.label : c === "group" ? (r.i < 0 ? "" : colorValue(state.dataRes[r.i])) : c === "yt" ? r.rep.ytGroup
+    : c === "x" ? r.res.xy[0] : c === "y" ? r.res.xy[1] : r.res.components[c];
+}
+function sortRows(rows) {
+  var s = tableSort;
+  if (!s || sortValue(rows[0], s.c) === undefined) return rows;      // e.g. a component of another projection
+  return rows.map(function (r) { return { r: r, v: sortValue(r, s.c) }; }).sort(function (a, b) {
+    var ea = a.v === "" || a.v === undefined, eb = b.v === "" || b.v === undefined;
+    if (ea || eb) return ea - eb;                                    // blanks last, either way
+    return s.d * (typeof a.v === "number" && typeof b.v === "number" ? a.v - b.v
+      : String(a.v).localeCompare(String(b.v), undefined, { numeric: true }));
+  }).map(function (o) { return o.r; });
+}
+function sortHead(c, html, cls) {
+  var on = tableSort && tableSort.c === c;
+  return '<th' + (cls ? ' class="' + cls + '"' : "") + ' aria-sort="' + (on ? (tableSort.d > 0 ? "ascending" : "descending") : "none")
+    + '"><button type="button" class="sortb" data-sort="' + esc(c) + '" title="Sort by this column">' + html + '</button></th>';
+}
+$("tabout").addEventListener("click", function (e) {
+  var b = e.target.closest("[data-sort]"); if (!b) return;
+  var c = b.dataset.sort, s = tableSort;
+  tableSort = !s || s.c !== c ? { c: c, d: 1 } : s.d > 0 ? { c: c, d: -1 } : null;
+  renderTable();
+  [].forEach.call(this.querySelectorAll("[data-sort]"), function (x) { if (x.dataset.sort === c) x.focus(); });
+});
 function renderTable() {
   var el = $("tabout"), rows = resultRows(), skipped = state.dataRes.filter(function (d) { return d.err; });
   var note = skipped.length ? '<div class="callout">' + skipped.length
     + ' dataset composition(s) cannot be shown in this projection: ' + esc(skipped[0].err) + '</div>' : "";
   if (!rows.length) { el.innerHTML = '<div class="muted">Nothing calculated yet.</div>' + note; return; }
   var keys = Object.keys(rows[0].res.components), groups = rows.some(function (r) { return r.group; });
-  var h = '<table><tr><th>Sample</th>' + (groups ? '<th>' + esc(colorLabel()) + '</th>' : "") + keys.map(function (k) { return '<th class="n">' + chemHTML(k) + '</th>'; }).join("")
-    + '<th class="n xy">x</th><th class="n xy">y</th><th>Yoder &amp; Tilley group</th></tr>';
-  rows.forEach(function (r) {
+  var h = '<table><tr>' + sortHead("label", "Sample") + (groups ? sortHead("group", esc(colorLabel())) : "") + keys.map(function (k) { return sortHead(k, chemHTML(k), "n"); }).join("")
+    + sortHead("x", "x", "n xy") + sortHead("y", "y", "n xy") + sortHead("yt", "Yoder &amp; Tilley group") + '</tr>';
+  sortRows(rows).forEach(function (r) {
     h += '<tr data-i="' + r.i + '" tabindex="0"><td>' + esc(r.label) + '</td>'
       + (groups ? '<td>' + (r.i >= 0 ? '<span class="sw" style="background:' + esc(r.color) + '"></span>' : "") + esc(r.group) + '</td>' : "")
       + keys.map(function (k) { return '<td class="n">' + fmt(r.res.components[k], 2) + '</td>'; }).join("")
@@ -1960,7 +1988,7 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
 $("calc").addEventListener("click", function () {
   // results update as you type; on a phone (stacked panes) the button's visible effect is to bring the diagram up
   var d = document.querySelector('section[aria-label="Diagram"]');
-  if (calculate() && d && d.getBoundingClientRect().top > innerHeight)
+  if (calculate() && d && d.getBoundingClientRect().top > innerHeight / 2)
     d.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 });
 $("clear").addEventListener("click", function () {
@@ -2070,6 +2098,9 @@ if (restored !== true) {
   editingExample = $("label").value;
 }
 updateTotal();
+// stacked panes: unused overlay controls stay folded, so the diagram is not a long scroll away
+if (matchMedia("(max-width:1099px)").matches && !document.querySelector("#ovBox input:checked, #ovBox [aria-pressed=true]:not(#pressChips *)"))
+  $("ovBox").open = false;
 resize();
 calculate(true);
 window.tetrascopeReady = true;           // boot.js: start-up finished

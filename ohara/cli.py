@@ -6,6 +6,7 @@ Examples
   ohara --oxides "..." --projection cmas_ol_CS_MS_A --json
   ohara --csv data/example_suite.csv --projection basalt_ab_Di_Ol_Qz
   ohara --csv data/yoder_tilley_1962_table2.csv --ignore-columns "n_*"
+  ohara --csv rocks.csv --projection cmas_ol_CS_MS_A --table > coordinates.csv
   ohara --list
 
 Exit status: 0 success; 1 some CSV rows or projections could not be
@@ -237,6 +238,30 @@ def _print_report(rep, steps):
             print("      - %s" % a)
 
 
+def _csv_text(s):
+    """Text a spreadsheet would run as a formula gets a leading quote."""
+    s = str(s)
+    return "'" + s if s[:1] in ("=", "+", "-", "@") else s
+
+
+def _print_table(reports):
+    """One row per sample, the columns of the workbench's CSV button."""
+    rows = [(r, p) for r in reports for p in r["projections"]
+            if not p.get("error")]
+    if not rows:
+        return
+    keys = list(rows[0][1]["components"])
+    w = csv.writer(sys.stdout, lineterminator="\n")
+    w.writerow(["label"] + keys + ["x", "y", "condition_number",
+                                   "yoder_tilley_group", "projection"])
+    for r, p in rows:
+        w.writerow([_csv_text(r["label"])]
+                   + ["%.4f" % (p["components"][k] + 0.0) for k in keys]
+                   + ["%.5f" % (v + 0.0) for v in p["xy"]]
+                   + ["%.2f" % p["condition_number"], r["yoder_tilley_group"],
+                      p["title"]])
+
+
 def _print_projection(res):
     print("\nprojection: %s" % res["title"])
     if res.get("error"):
@@ -293,6 +318,9 @@ def main(argv=None):
                     help="ignore (and report) unrecognised oxide columns "
                          "instead of stopping")
     ap.add_argument("--json", action="store_true", help="machine-readable output")
+    ap.add_argument("--table", action="store_true",
+                    help="coordinates as CSV, one row per sample (needs "
+                         "exactly one --projection)")
     ap.add_argument("--list", action="store_true", help="list projections")
     args = ap.parse_args(argv)
     for stream in (sys.stdout, sys.stderr):     # a sample name the console cannot show is not an error
@@ -311,6 +339,9 @@ def main(argv=None):
                              % ", ".join(unknown))
         if (args.dqfm is None) != (args.temperature is None):
             raise UsageError("--dqfm and --temperature go together")
+        if args.table and (args.json or len(args.projection) != 1):
+            raise UsageError("--table needs exactly one --projection and "
+                             "excludes --json")
         if not args.oxides and not args.csv:
             raise UsageError("give --oxides or --csv")
         samples = []
@@ -374,7 +405,9 @@ def main(argv=None):
         out.append(rep)
         steps.append(comp.assumption_steps)
 
-    if args.json:
+    if args.table:
+        _print_table(out)
+    elif args.json:
         json.dump(out if (args.csv or len(out) > 1) else out[0], sys.stdout,
                   indent=2)
         print()
