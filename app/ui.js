@@ -1097,6 +1097,7 @@ function loadRecords(records, name) {
   var cols = records.columns || records.reduce(function (acc, r) {
     Object.keys(r.oxides || {}).forEach(function (k) { if (acc.indexOf(k) < 0) acc.push(k); }); return acc; }, []);
   fillColorBy(cols, !!records.hasColor, records.groupKey || "");
+  keepDataset({ name: name, records: records, columns: cols, hasColor: !!records.hasColor, groupKey: records.groupKey || "" });
   $("csvReport").innerHTML = esc(name) + ": " + state.dataset.length + " plotted"
     + (skipped.length ? ', <span class="warn">' + skipped.length + " skipped</span><ul>"
       + skipped.slice(0, 8).map(function (s) { return "<li>" + esc(s) + "</li>"; }).join("")
@@ -1180,6 +1181,28 @@ function recordsFromCSV(text, map) {
                                   "locality", "location", "region", "province", "volcano", "site"]) || "";
   return out;
 }
+/* a reload (F5, or a phone dropping the page) brings the dataset and the open tab back; sessionStorage, so
+   nothing is left on the device once the tab is closed. Too large to keep: simply not brought back. */
+var KEY_DATA = "tetrascope.dataset", KEY_TAB = "tetrascope.tab";
+function keepDataset(d) {
+  try { sessionStorage.removeItem(KEY_DATA); if (d) sessionStorage.setItem(KEY_DATA, JSON.stringify(d)); } catch (e) {}
+}
+function restoreAfterReload() {
+  var nav = performance.getEntriesByType && performance.getEntriesByType("navigation")[0], d, tab, by;
+  if (!nav || (nav.type !== "reload" && nav.type !== "back_forward")) return;
+  try { d = JSON.parse(sessionStorage.getItem(KEY_DATA)); tab = sessionStorage.getItem(KEY_TAB); } catch (e) {}
+  if (d && Array.isArray(d.records)) {
+    var r = d.records; r.columns = d.columns; r.hasColor = d.hasColor; r.groupKey = d.groupKey; by = d.colorBy;
+    loadRecords(r, d.name);
+    if (by !== undefined) { $("colorBy").value = by; $("colorBy").dispatchEvent(new Event("change")); }
+  }
+  var b = tab && [].filter.call(document.querySelectorAll("[data-tab]"), function (x) { return x.dataset.tab === tab; })[0];
+  if (b) b.click();
+}
+document.addEventListener("click", function (e) {
+  var b = e.target.closest && e.target.closest("[data-tab]");
+  if (b) try { sessionStorage.setItem(KEY_TAB, b.dataset.tab); } catch (err) {}
+});
 function importText(text, name) {
   try { loadRecords(recordsFromCSV(text), name); }
   catch (e) {
@@ -1301,10 +1324,16 @@ $("csvFile").addEventListener("change", function () { importFile(this.files && t
   });
 })();
 $("dropcsv").addEventListener("click", function () {
-  state.dataset = []; state.pin = null; state.hover = null; $("csvReport").textContent = "";
+  state.dataset = []; state.pin = null; state.hover = null; $("csvReport").textContent = ""; keepDataset(null);
   $("colorByRow").classList.add("hidden"); runProjection(); renderInspector();
 });
-$("colorBy").addEventListener("change", function () { state.colorBy = this.value; renderAll(); });
+$("colorBy").addEventListener("change", function () {
+  state.colorBy = this.value; renderAll();
+  try {
+    var d = JSON.parse(sessionStorage.getItem(KEY_DATA));
+    if (d) { d.colorBy = this.value; keepDataset(d); }
+  } catch (e) {}
+});
 $("loadYT").addEventListener("click", function () {
   loadRecords(DATA.yoder_tilley_1962.rows.map(function (r) { return { label: r.label, oxides: r.oxides }; }),
               "Yoder & Tilley (1962) Table 2");
@@ -2103,5 +2132,6 @@ if (matchMedia("(max-width:1099px)").matches && !document.querySelector("#ovBox 
   $("ovBox").open = false;
 resize();
 calculate(true);
+restoreAfterReload();
 window.tetrascopeReady = true;           // boot.js: start-up finished
 })();

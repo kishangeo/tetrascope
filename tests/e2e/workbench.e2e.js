@@ -314,6 +314,26 @@ async function projected(page) {
     assert(!(await page.evaluate(() => document.getElementById("ovBox").open)), "unused overlays not folded on a phone");
   });
 
+  await test("a reload keeps the dataset, its colouring and the tab; a removed dataset stays removed", async (page) => {
+    await ready(page);
+    const again = async () => { await page.reload(); await page.waitForFunction(() => window.tetrascopeReady); };
+    await page.click('[data-mode="dataset"]');
+    await page.setInputFiles("#csvFile", { name: "two.csv", mimeType: "text/csv", buffer: Buffer.from(
+      "label,suite,SiO2,Al2O3,FeO,MgO,CaO,Na2O\nA1,Kilauea,49.5,13.5,11,9,10.5,2.3\nB1,Etna,47.8,16.5,9.7,6,10.4,3.6\nbad,x,4950,1,1,1,1,1\n") });
+    await page.selectOption("#colorBy", "suite");
+    await page.click('[data-tab="ttab"]');
+    const before = await page.textContent("#tabout"), report = await page.textContent("#csvReport");
+    await again();
+    assert(await page.textContent("#tabout") === before, "table differs after a reload");
+    assert(await page.textContent("#csvReport") === report && /1 skipped/.test(report), "report differs: " + report);
+    assert(await page.inputValue("#colorBy") === "suite", "colouring lost");
+    assert(await page.locator("#tabout").isVisible(), "tab lost");
+    await page.click('[data-mode="dataset"]');
+    await page.click("#dropcsv");
+    await again();
+    assert((await page.$$("#tabout tr[data-i]")).length === 1, "a removed dataset came back");
+  });
+
   await test("a file dropped anywhere is imported; unit-suffixed headers are mapped in the preview", async (page) => {
     await ready(page);
     const csv = "Sample ID,SiO2 (wt%),Al2O3 wt.%,FeOT,MgO_wt,CaO [%],Na2O %,Suite,Mystery\n" +
