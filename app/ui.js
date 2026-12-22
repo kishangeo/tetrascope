@@ -38,9 +38,16 @@ function store(key, val) {
     return true;                                    // null: storage is blocked or full
   } catch (e) { return null; }
 }
-function toast(msg, ms) {
+function toast(msg, ms, action, run) {       // action, run: a button in the message and what it does
   var t = document.createElement("div");
   t.className = "toast"; t.textContent = msg; t.setAttribute("role", "status");
+  if (action) {
+    document.querySelectorAll(".toast").forEach(function (x) { x.remove(); });    // the button must not lie under another message
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "btn ghost sm"; b.textContent = action; b.style.marginLeft = "10px"; b.style.pointerEvents = "auto";
+    b.addEventListener("click", function () { t.remove(); run(); });
+    t.appendChild(b);
+  }
   document.body.appendChild(t);
   setTimeout(function () { t.remove(); }, ms || 2400);
 }
@@ -217,6 +224,41 @@ grid.addEventListener("input", function (e) {
   if (/^\d*,\d*$/.test(e.target.value.trim())) e.target.value = e.target.value.trim().replace(",", ".");
   e.target.setAttribute("aria-invalid", badValue(e.target.value.trim()) ? "true" : "false");
   updateTotal(); scheduleCalc();
+});
+/* cells copied from a spreadsheet: a header row with values below it, or names beside values, replace the
+   analysis; values alone fill the fields in their order, from the one pasted into */
+grid.addEventListener("paste", function (e) {
+  var text = e.clipboardData && e.clipboardData.getData("text");
+  if (!text || !/[\t\n]/.test(text.trim())) return;                   // one value: an ordinary paste
+  var rows = text.replace(/\r\n?/g, "\n").split("\n").filter(function (l) { return l.trim() !== ""; })
+    .map(function (l) { return l.split("\t").map(function (c) { return c.trim().replace(/^(\d*),(\d+)$/, "$1.$2"); }); });
+  var names = function (c) { return OXIDE_FIELDS.indexOf(guessColumn(c)) >= 0 || guessColumn(c) === "Fe2O3*"; };
+  e.preventDefault();
+  if (rows.length > 1 && rows[0].length > 1 && rows.every(function (r) { return r.length === 2; }) && rows.filter(function (r) { return names(r[0]); }).length > 1)
+    rows = [0, 1].map(function (j) { return rows.map(function (r) { return r[j]; }); });
+  var said;
+  if (rows.length > 1 && rows[0].filter(names).length > 1) {
+    var ox = {}, label = "", left = [];
+    rows[0].forEach(function (h, j) {
+      var k = guessColumn(h), v = rows[1][j] || "";
+      if (k === "__label") label = label || v;
+      else if (!v) return;
+      else if (k === "Fe2O3*" && NUMBER_RE.test(v)) ox["FeO*"] = (Number(v) * 2 * O.MW.FeO / O.MW.Fe2O3).toFixed(3);
+      else if (OXIDE_FIELDS.indexOf(k) >= 0) ox[k] = v;
+      else left.push(h);
+    });
+    writeOxides(ox); $("label").value = label || "pasted sample";
+    said = "Pasted " + Object.keys(ox).length + " oxides" + (left.length ? "; not used: " + left.slice(0, 5).join(", ") + (left.length > 5 ? "…" : "") : "")
+      + (rows.length > 2 ? ". Only the first of " + (rows.length - 1) + " analyses: use Batch CSV for all" : "");
+  } else {
+    var cells = [].concat.apply([], rows), ins = [].slice.call(grid.querySelectorAll("input")), at = ins.indexOf(e.target);
+    ins = ins.slice(at, at + cells.length);
+    ins.forEach(function (i, j) { i.value = cells[j]; touched[i.dataset.ox] = true; });
+    said = "Pasted into " + oxName(ins[0].dataset.ox) + " to " + oxName(ins[ins.length - 1].dataset.ox) + ": check that your columns are in this order";
+  }
+  $("examples").value = ""; edited = true; updateExNote();
+  grid.querySelectorAll("input").forEach(function (i) { i.setAttribute("aria-invalid", badValue(i.value.trim()) ? "true" : "false"); });
+  updateTotal(); calculate(); toast(said, 6000);
 });
 $("label").addEventListener("input", function () { edited = true; scheduleCalc(); });
 /* short option text in the selects; the full definition is the option's
@@ -1404,11 +1446,17 @@ $("collection").addEventListener("click", function (e) {
   if (t.dataset.load !== undefined) {
     applySaved(list[+t.dataset.load]); calculate();
   } else if (t.dataset.del !== undefined) {
-    var gone = list.splice(+t.dataset.del, 1)[0]; store(KEY_COLL, list); renderCollection();
-    toast("Removed " + gone.label);
+    var at = +t.dataset.del, gone = list.splice(at, 1)[0], sent = Promise.resolve(); store(KEY_COLL, list); renderCollection();
+    toast("Removed " + gone.label, 6000, "Undo", function () {
+      var now = collection(); now.splice(at, 0, gone);
+      if (!store(KEY_COLL, now)) { toast("Could not put it back: this browser blocks storage or has run out of it"); return; }
+      store(KEY_TOMB, tombstones().filter(function (id) { return id !== gone.id; })); renderCollection();
+      // after the deletion has reached the account, so the two cannot cross
+      if (cloudUser()) sent.then(function () { return CLOUD.putSample(gone); }).catch(function (err) { toast("Put back in this browser; not synced: " + err.message); });
+    });
     // remember the deletion so a later sync does not bring the item back
     var tomb = tombstones(); if (gone.id && tomb.indexOf(gone.id) < 0) { tomb.push(gone.id); store(KEY_TOMB, tomb.slice(-MAX_COLLECTION)); }
-    if (cloudUser()) CLOUD.deleteSample(gone.id).then(function () {
+    if (cloudUser()) sent = CLOUD.deleteSample(gone.id).then(function () {
       store(KEY_TOMB, tombstones().filter(function (id) { return id !== gone.id; }));
     }).catch(function (err) { toast("Removed here; it will be removed from your account at the next sync (" + err.message + ")"); });
   }

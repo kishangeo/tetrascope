@@ -177,6 +177,35 @@ async function projected(page) {
     assert(await page.getAttribute("html", "data-theme") === theme && await view() === was, "the view on screen changed");
   });
 
+  await test("cells pasted from a spreadsheet fill the form: with names, transposed, or values alone", async (page) => {
+    await ready(page);
+    const paste = (t, id) => page.$eval(id || "#ox_SiO2", (e, x) => {
+      const d = new DataTransfer(); d.setData("text", x);
+      return e.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true }));
+    }, t);
+    const v = (k) => page.inputValue("#ox_" + k);
+    await paste("Sample\tSiO2 (wt%)\tMgO\tFe2O3T\tNi (ppm)\tCaO\tAl2O3\r\nD-1\t49,5\t9.1\t10\t120\t11\t15\r\n");
+    assert(await v("SiO2") === "49.5" && await v("MgO") === "9.1" && await v("FeOT") === "8.998" && await v("Na2O") === "", "header paste: " + [await v("SiO2"), await v("MgO"), await v("FeOT"), await v("Na2O")]);
+    assert(await page.inputValue("#label") === "D-1" && /D-1/.test(await page.textContent("#classFor")), "label not taken or not calculated");
+    await paste("SiO2\t51\nAl2O3\t14\nMgO\t8\nCaO\t10");
+    assert(await v("SiO2") === "51" && await v("CaO") === "10" && await v("FeOT") === "", "transposed paste");
+    await paste("1.5\t16", "#ox_TiO2");
+    assert(await v("SiO2") === "51" && await v("TiO2") === "1.5" && await v("Al2O3") === "16" && await v("MgO") === "8", "values alone");
+    assert(await paste("50") === true, "a single value must paste as usual");
+  });
+
+  await test("a composition deleted from the collection comes back in its place with Undo", async (page) => {
+    await ready(page);
+    for (const n of ["one", "two", "three"]) { await page.fill("#label", n); await page.click("#saveSample"); }
+    await page.click('[data-mode="collection"]');
+    const names = () => page.$$eval("#collection li > span:first-child", (s) => s.map((x) => x.title).join());
+    const was = await names();
+    await page.click('[aria-label="Delete two"]');
+    assert(await names() === "three,one", "not deleted: " + await names());
+    await page.click(".toast button");
+    assert(await names() === was && await page.evaluate(() => localStorage.getItem("ohara_collection_deleted_v1")) === "[]", "not restored: " + await names());
+  });
+
   await test("a link naming an unknown diagram opens the first preset instead of failing", async (page) => {
     for (const d of [{ pr: "gone" }, { cu: { p: ["Q"], b: ["X"] } }]) {
       await page.goto("about:blank");
