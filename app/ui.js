@@ -1425,6 +1425,20 @@ function collection() {
   return list;
 }
 function tombstones() { return store(KEY_TOMB) || []; }
+/* ids this browser has seen in the account, by user: one that is gone from the account later was deleted on
+   another device, one never seen there still has to be uploaded */
+var KEY_SYNCED = "ohara_collection_synced_v1";
+function syncedIds(uid, ids) {
+  var all = store(KEY_SYNCED); if (!all || typeof all !== "object") all = {};
+  if (ids) { all[uid] = ids; store(KEY_SYNCED, all); }
+  return Array.isArray(all[uid]) ? all[uid] : [];
+}
+/* save one item to the account; until that has succeeded it does not count as seen there */
+function putInAccount(item) {
+  var uid = cloudUser().uid, others = syncedIds(uid).filter(function (id) { return id !== item.id; });
+  syncedIds(uid, others);
+  return CLOUD.putSample(item).then(function () { syncedIds(uid, syncedIds(uid).concat(item.id)); });
+}
 function cloudUser() { return cloudOn ? CLOUD.currentUser() : null; }
 /* the Fe3+/total Fe setting only matters when the analysis gives total iron */
 function hasTotalIron(ox) {
@@ -1462,7 +1476,7 @@ $("collection").addEventListener("click", function (e) {
       if (!store(KEY_COLL, now)) { toast("Could not put it back: this browser blocks storage or has run out of it"); return; }
       store(KEY_TOMB, tombstones().filter(function (id) { return id !== gone.id; })); renderCollection();
       // after the deletion has reached the account, so the two cannot cross
-      if (cloudUser()) sent.then(function () { return CLOUD.putSample(gone); }).catch(function (err) { toast("Put back in this browser; not synced: " + err.message); });
+      if (cloudUser()) sent.then(function () { return putInAccount(gone); }).catch(function (err) { toast("Put back in this browser; not synced: " + err.message); });
     });
     // remember the deletion so a later sync does not bring the item back
     var tomb = tombstones(); if (gone.id && tomb.indexOf(gone.id) < 0) { tomb.push(gone.id); store(KEY_TOMB, tomb.slice(-MAX_COLLECTION)); }
@@ -1501,7 +1515,7 @@ $("saveSample").addEventListener("click", function () {
   if (list.length > MAX_COLLECTION) toast("The collection keeps the newest " + MAX_COLLECTION + " compositions");
   var kept = store(KEY_COLL, list.slice(0, MAX_COLLECTION)), lost = "this browser blocks storage or has run out of it"; renderCollection();
   if (cloudUser()) {
-    CLOUD.putSample(item).then(function () { toast("Saved " + o.label + " to your account"); })
+    putInAccount(item).then(function () { toast("Saved " + o.label + " to your account"); })
       .catch(function (e) { toast((kept ? "Saved in this browser; not synced: " : "Not saved: " + lost + ", and the account did not answer: ") + e.message, kept ? 0 : 6000); });
   } else if (kept) toast("Saved " + o.label);
   else toast("Not saved: " + lost + ". A share link keeps the composition.", 6000);
@@ -1848,7 +1862,7 @@ function showDoc(name) {
 document.querySelectorAll("[data-doc]").forEach(function (b) { b.addEventListener("click", function () { showDoc(b.dataset.doc); }); });
 // keep TOOL_VERSION equal to pyproject.toml (tools/build_definitions.py checks it);
 // TOOL_DOI is the Zenodo concept DOI, which resolves to the latest version
-var TOOL_VERSION = "0.19.1", TOOL_DOI = "10.5281/zenodo.24820778";
+var TOOL_VERSION = "0.20.0", TOOL_DOI = "10.5281/zenodo.24820778";
 var TOOL_CITE = "Tiwari, K. (2026). TetraScope: O'Hara projection workbench (version " + TOOL_VERSION + ") [Software]. Zenodo. https://doi.org/" + TOOL_DOI;
 /* Version badge and What's new (release notes bundled by tools/build_definitions.py) */
 (function () {
@@ -2037,15 +2051,26 @@ var GOOGLE_G = $("accountIcon").innerHTML;
 function syncCollection(quiet) {
   if (!cloudUser()) return Promise.resolve();
   $("accStatus").textContent = "Syncing\u2026";
-  return CLOUD.sync(collection(), tombstones()).then(function (r) {
+  var uid = cloudUser().uid, before = collection(), known = syncedIds(uid);
+  var has = function (list, id) { return list.some(function (x) { return x.id === id; }); };
+  return CLOUD.sync(before, tombstones(), known).then(function (r) {
+    // compositions saved or deleted here while the account was answering
+    var now = collection(), added = now.filter(function (x) { return !has(before, x.id) && !has(r.merged, x.id); });
+    r.merged = added.concat(r.merged.filter(function (x) { return !has(before, x.id) || has(now, x.id); }));
     store(KEY_COLL, r.merged.slice(0, MAX_COLLECTION));
+    syncedIds(uid, r.known.concat(syncedIds(uid).filter(function (id) { return known.indexOf(id) < 0 && r.known.indexOf(id) < 0; })));
     if (r.removed.length) store(KEY_TOMB, tombstones().filter(function (id) { return r.removed.indexOf(id) < 0; }));
     renderCollection();
     var msg = "Collection synced: " + r.merged.length + " composition(s)"
-      + (r.uploaded ? ", " + r.uploaded + " uploaded" : "") + (r.downloaded ? ", " + r.downloaded + " added from your account" : "") + "."
+      + (r.uploaded ? ", " + r.uploaded + " uploaded" : "") + (r.downloaded ? ", " + r.downloaded + " added from your account" : "")
+      + (r.dropped.length ? ", " + r.dropped.length + " removed (deleted on another device)" : "") + "."
       + (r.failed ? " " + r.failed + " change(s) could not be sent and will be retried at the next sync." : "");
     $("accStatus").textContent = msg;
-    if (!quiet || r.uploaded || r.downloaded || r.failed) toast(msg);
+    if (r.dropped.length) toast(msg, 15000, "Undo", function () {
+      if (!store(KEY_COLL, r.dropped.concat(collection()))) { toast("Could not put it back: this browser blocks storage or has run out of it"); return; }
+      renderCollection(); syncCollection(false);          // uploads them again
+    });
+    else if (!quiet || r.uploaded || r.downloaded || r.failed) toast(msg);
   }).catch(function (e) {
     $("accStatus").innerHTML = '<span class="bad">' + esc(e.message) + '</span>';
     toast("Could not sync: " + e.message);

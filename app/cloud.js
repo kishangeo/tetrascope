@@ -133,13 +133,16 @@
       (!("databaseRefs" in d) || (d.databaseRefs && typeof d.databaseRefs === "object" && Object.keys(d.databaseRefs).length <= 20)) &&
       typeof d.createdAt === "string" && d.createdAt.length <= 40;
   }
-  /* Union by id. Returns {merged, upload, remove}: items only held locally
-   * must be uploaded; items in the cloud but not here are added locally,
+  /* Union by id. Returns {merged, upload, remove, dropped}: items only held
+   * locally must be uploaded, unless their id is in `known` (this browser has
+   * seen them in the account before): those were deleted on another device and
+   * are left out here too (`dropped`); items in the cloud but not here are added locally,
    * unless their id is in `deleted` (removed here while offline or signed
    * out) - those are listed in `remove` so the caller deletes them from the
    * account instead of bringing them back. */
-  function mergeCollections(local, cloud, deleted) {
-    var byId = {}, merged = [], upload = [], remove = [], gone = {};
+  function mergeCollections(local, cloud, deleted, known) {
+    var byId = {}, merged = [], upload = [], remove = [], dropped = [], gone = {}, seen = {};
+    (known || []).forEach(function (id) { seen[id] = true; });
     (deleted || []).forEach(function (id) { gone[id] = true; });
     cloud.forEach(function (c) {
       if (gone[c.id]) remove.push(c.id); else byId[c.id] = c;
@@ -147,13 +150,14 @@
     // same id on both sides: keep the account's copy. TetraScope never edits a
     // saved item, but RockMin ID can (e.g. a rename), and the cloud has it.
     local.forEach(function (l) {
+      if (!byId[l.id] && seen[l.id]) { dropped.push(l); return; }
       if (!byId[l.id]) upload.push(l);
       merged.push(byId[l.id] || l);
       delete byId[l.id];
     });
     Object.keys(byId).forEach(function (id) { merged.push(byId[id]); });
     merged.sort(function (a, b) { return String(b.savedAt).localeCompare(String(a.savedAt)); });
-    return { merged: merged, upload: upload, remove: remove };
+    return { merged: merged, upload: upload, remove: remove, dropped: dropped };
   }
 
   // ------------------------------------------------------------- browser
@@ -268,11 +272,12 @@
     return authed("DELETE", samplesPath() + "/" + encodeURIComponent(id));
   }
   /* Merge the local collection with the account's, upload what is only
-   * local, and return the merged list for the caller to store locally. */
-  function sync(local, deleted) {
+   * local, and return the merged list for the caller to store locally, with
+   * `known`, the ids now in the account, to pass in at the next sync. */
+  function sync(local, deleted, known) {
     ensureIds(local);
     return listSamples().then(function (cloud) {
-      var m = mergeCollections(local, cloud, deleted);
+      var m = mergeCollections(local, cloud, deleted, known);
       // allSettled: one failed request must not hide the ones that succeeded.
       // Failed uploads stay local and are retried next sync; only deletions
       // that went through are reported, so the rest keep their tombstones.
@@ -282,7 +287,10 @@
         var nUp = m.upload.length, failed = ok.filter(function (x) { return !x; }).length;
         return { merged: m.merged, uploaded: ok.slice(0, nUp).filter(Boolean).length,
                  removed: m.remove.filter(function (id, i) { return ok[nUp + i]; }),
-                 failed: failed, downloaded: m.merged.length - local.length };
+                 failed: failed, dropped: m.dropped,
+                 known: cloud.map(function (c) { return c.id; }).filter(function (id) { return m.remove.indexOf(id) < 0; })
+                   .concat(m.upload.filter(function (l, i) { return ok[i]; }).map(function (l) { return l.id; })),
+                 downloaded: m.merged.length + m.dropped.length - local.length };
       });
     });
   }

@@ -717,6 +717,66 @@ async function projected(page) {
     assert(sent[1].auth === "Bearer tok" && sent[1].userId === "u123", "signed in: " + JSON.stringify(sent[1]));
   });
 
+  await test("signed in on two devices: a deletion reaches the other device, with Undo; unsynced items are kept", async (page, context, errors) => {
+    const docs = new Map(), other = await browser.newContext();
+    const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, content-type",
+                   "access-control-allow-methods": "GET, PATCH, DELETE" };
+    let slow = 0;
+    const device = async (ctx, p) => {
+      await ctx.route("**/config.js", (r) => r.fulfill({ contentType: "text/javascript",
+        body: 'window.OHARA_CONFIG = {appUrl: null, firebase: {apiKey: "k", authDomain: "d.firebaseapp.com", projectId: "p", appId: "1:1:web:1"}};' }));
+      await ctx.route("**/fake-*.js", (r) => r.fulfill({ contentType: "text/javascript", body:
+        `(function () { var cb, u = {uid: "u1", email: "u@example.org", displayName: "U", getIdToken: function () { return Promise.resolve("t"); }};
+          var auth = {onAuthStateChanged: function (f) { cb = f; }, signInWithPopup: function () { cb(u); return Promise.resolve(); }};
+          var app = {auth: function () { return auth; }};
+          window.firebase = {apps: [app], app: function () { return app; }, auth: {GoogleAuthProvider: function () { this.setCustomParameters = function () {}; }}}; })();` }));
+      await ctx.route(/documents\/users\/u1\/savedSamples/, async (r) => {
+        const q = r.request(), id = new URL(q.url()).pathname.split("/savedSamples/")[1];
+        if (q.method() === "PATCH") docs.set(id, JSON.parse(q.postData()));
+        if (q.method() === "DELETE") docs.delete(id);
+        const body = JSON.stringify(id ? {} : { documents: [...docs.values()] });
+        if (q.method() === "GET" && slow) await new Promise((k) => setTimeout(k, slow));
+        r.fulfill({ status: q.method() === "OPTIONS" ? 204 : 200, headers: cors, contentType: "application/json", body });
+      });
+      await ready(p);
+      await p.evaluate(() => { OharaCloud.SDK.forEach((s, i) => { s.src = "fake-" + i + ".js"; s.sri = ""; }); });
+      await p.click("#btnAccount");
+      await synced(p);
+    };
+    const synced = (p) => p.waitForFunction(() => /^Collection synced/.test(document.getElementById("accStatus").textContent));
+    const sync = async (p) => { await p.evaluate(() => { document.getElementById("accSync").click(); }); await synced(p); };
+    const save = (p, name) => p.evaluate((n) => { document.getElementById("label").value = n; document.getElementById("saveSample").click(); }, name);
+    const names = (p) => p.evaluate(() => JSON.parse(localStorage.getItem("ohara_collection_v1") || "[]").map((x) => x.label).sort().join());
+    const size = async (n) => { for (let i = 0; i < 50 && docs.size !== n; i++) await new Promise((k) => setTimeout(k, 50)); assert(docs.size === n, "account holds " + docs.size + ", expected " + n); };
+    const del = (p, name) => p.evaluate((n) => { document.querySelector('#collection button[aria-label="Delete ' + n + '"]').click(); }, name);
+    try {
+      const b = await other.newPage();
+      b.on("pageerror", (e) => errors.push(String(e)));
+      await device(context, page);
+      await save(page, "one"); await save(page, "two"); await size(2);
+      await device(other, b);
+      assert(await names(b) === "one,two", "second device: " + await names(b));
+      await del(page, "one"); await size(1);
+      await b.evaluate(() => {          // an item that never reached the account
+        const k = "ohara_collection_v1", l = JSON.parse(localStorage.getItem(k)); l.unshift({ label: "offline", oxides: { SiO2: "50", MgO: "50" }, savedAt: "2026-01-01" });
+        localStorage.setItem(k, JSON.stringify(l)); });
+      await sync(b);
+      assert(await names(b) === "offline,two", "after the deletion: " + await names(b));
+      await size(2);
+      assert(/1 removed \(deleted on another device\)/.test(await b.textContent("#accStatus")), await b.textContent("#accStatus"));
+      await b.click(".toast button"); await size(3); await synced(b);
+      assert(await names(b) === "offline,one,two", "after Undo: " + await names(b));
+      await sync(page);
+      assert(await names(page) === "offline,one,two", "first device after Undo: " + await names(page));
+      slow = 600;                       // saved and deleted while the account is answering
+      await page.evaluate(() => { document.getElementById("accSync").click(); });
+      await save(page, "during"); await del(page, "two"); await synced(page); slow = 0; await size(3);
+      assert(await names(page) === "during,offline,one", "changes during a sync: " + await names(page));
+      await sync(page); await sync(b);
+      assert(await names(page) === "during,offline,one" && await names(b) === "during,offline,one", "in the end: " + await names(page) + " / " + await names(b));
+    } finally { await other.close(); }
+  });
+
   await test("small phone: header fits, figure options stay on screen, dialogs close popovers, keyboard tabs", async (page) => {
     await page.setViewportSize({ width: 340, height: 700 });
     await ready(page);
