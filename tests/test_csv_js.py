@@ -84,6 +84,19 @@ p = C.parseObjects('label,,SiO2\na,7,50\n');            // a value there: kept, 
 assert.deepStrictEqual(p.header, ['label', '', 'SiO2']);
 assert.strictEqual(C.parseObjects('label,SiO2\na,50,9\n').records[0].__extra, 1);
 // empty rows of a spreadsheet are no analyses; line numbers are those of the file
+// tables as published: samples in columns, titles, units, repeated error columns
+const isOx = h => /^(SiO2|Al2O3|MgO|NiO)( ?\\(wt%\\))?$/i.test(h), isLab = h => /^sample$/i.test(h);
+const T = t => C.parseObjects(t, null, isOx, isLab);
+p = T('Table 1; data\nSample\tB1\t1s\tS\nRock\tx\t\ty\nMajors\nSiO₂\t50\t0.1\t51\nAl2O3\t14\t0.2\t15\nMgO\t9\t0.1\t8\nTotal\t99\t\t98\n');
+assert.deepStrictEqual(p.header, ['label', 'Rock', 'SiO2', 'Al2O3', 'MgO', 'Total']);
+assert.deepStrictEqual(p.records.map(r => [r.label, r.SiO2, r.MgO, r.__line]), [['B1', '50', '9', 2], ['S', '51', '8', 4]]);
+assert(p.turned && p.errors === 1);
+p = T('Oxide,B1,B2\nSiO2,50,51\nAl2O3,14,15\nMgO,9,8\n');          // names row without a known name
+assert.deepStrictEqual(p.records.map(r => r.label), ['B1', 'B2']);
+p = T('Table 1\n\nSample,SiO2,1s,MgO,1s,NiO\n,wt%,,(wt.%),,ppm\na,50,0.1,9,0.2,300\n');
+assert.deepStrictEqual(p.header, ['Sample', 'SiO2', '1s (SiO2)', 'MgO', '1s (MgO)', 'NiO (ppm)']);
+assert.deepStrictEqual(p.records.map(r => [r.Sample, r['1s (MgO)'], r.__line]), [['a', '0.2', 5]]);
+assert.throws(() => T('Sample,SiO2,SiO2,MgO\na,1,2,3\n'), /more than once/);
 p = C.parseObjects('# note\nlabel,SiO2\n\n"a\nb",50\n,\nc,51\n,\n');
 assert.deepStrictEqual(p.records.map(r => [r.label, r.__line]), [['a\nb', 5], ['c', 7]]);
 """

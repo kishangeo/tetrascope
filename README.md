@@ -286,8 +286,9 @@ give a wrong result. Descriptive CSV columns (label, rock, locality, total,
 ...) are skipped automatically; others can be skipped with `--ignore-columns`
 (globs allowed) or, deliberately, with `--lenient` / the "lenient import"
 checkbox, which ignores unknown columns and lists them in the assumptions. In
-the workbench, a file with unknown columns (dropped anywhere on the page or
-chosen) opens a column check instead: every column with its first values and
+the workbench, a file (dropped anywhere on the page or
+chosen) may also be a table as published (samples in columns, titles, a row of
+units, uncertainty columns), and one with unknown columns opens a column check: every column with its first values and
 how it will be read, and a guess for each unknown one (units such as `(wt%)`,
 `_wt` or `%` are ignored, `Si02` becomes SiO2), which can be changed to another
 oxide, the sample label, or descriptive.

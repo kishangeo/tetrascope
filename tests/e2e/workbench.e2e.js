@@ -228,6 +228,25 @@ async function projected(page) {
     assert(/B-1[^]*B-2/.test(await page.textContent("#tabout")), "sample names lost");
   });
 
+  await test("a published table: samples in columns, title, units, uncertainties; the same pasted into the form", async (page) => {
+    const text = "Table 2. Analyses\nSample\tB-1\t1s\tB-2\t\nRock\tbasalt\t\tdolerite\tnote\nMajor elements\n\twt%\twt%\twt%\nSiO2\t49,2\t0.1\t50.1\nAl2O3\t13.3\t0.1\t14.1\n"
+      + "FeOT\t11\t0.1\t10.5\nMgO\t10.4\t0.1\t8.1\nCaO\t10.9\t0.1\t11\nNa2O\t2.1\t0.1\tn.d.\n";
+    await ready(page);
+    await page.setInputFiles("#csvFile", { name: "t2.txt", mimeType: "text/plain", buffer: Buffer.from(text) });
+    await page.waitForFunction(() => /plotted/.test(document.getElementById("csvReport").textContent));
+    const t = await page.textContent("#csvReport");
+    assert(/2 plotted \(one sample per column; 1 column\(s\) of uncertainties left out/.test(t), t);
+    await page.click('[data-tab="ttab"]');
+    assert(/B-1[^]*B-2/.test(await page.textContent("#tabout")), "names lost");
+    await page.evaluate((s) => {
+      document.querySelector('[data-mode="single"]') && document.querySelector('[data-mode="single"]').click();
+      const d = new DataTransfer(); d.setData("text", s);
+      document.querySelector('input[data-ox="SiO2"]').dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true }));
+    }, text);
+    const got = await page.evaluate(() => [document.getElementById("label").value, document.querySelector('input[data-ox="SiO2"]').value, document.querySelector('input[data-ox="Na2O"]').value]);
+    assert(got.join() === "B-1,49.2,2.1", "pasted: " + got);
+  });
+
   await test("a link naming an unknown diagram opens the first preset instead of failing", async (page) => {
     for (const d of [{ pr: "gone" }, { cu: { p: ["Q"], b: ["X"] } }]) {
       await page.goto("about:blank");

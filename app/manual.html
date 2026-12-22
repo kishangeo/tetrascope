@@ -465,7 +465,9 @@ collection, offline use) are tested in Chromium.</p>
       and available under <i>Colour points by</i>). The guesses ignore units and fix 0/O mix-ups. With <i>lenient import</i>
       ticked, unrecognised columns are ignored without asking. <b>Excel files</b> (.xlsx, .xlsm) are read directly, on your
       computer like everything else: the first visible sheet with a row of oxide names is used, titles above that row are skipped, and formulas
-      give their stored results. Older .xls and .ods files need saving as .xlsx or CSV first.</li>
+      give their stored results. <b>Tables as published</b> are read too, from Excel and text files alike: samples in columns instead of rows, titles above the
+      header, a row of units, section headings, and columns of uncertainties. What was left out is stated with the number of points plotted; an oxide
+      whose unit is ppm is not read as wt%. The command line needs one analysis per row and the names in the first row. Older .xls and .ods files need saving as .xlsx or CSV first.</li>
   <li><b>Colour points by</b> (Batch CSV) picks the column that colours the dataset points in the 3-D view, the projected
       diagram, the results table and exported figures. Text columns such as <code>group</code>, <code>suite</code>,
       <code>series</code>, <code>formation</code> or <code>locality</code> get one colour per value (up to 12; the rest share a

@@ -1,10 +1,9 @@
 /* TetraScope - reads the cells of an Excel workbook (.xlsx, .xlsm) as CSV text.
  * Author: Kishan Tiwari
  *
- * toCSV(arrayBuffer, isHeader) -> Promise of {text, sheet, sheets}: the first
- *   sheet with a header row, that is a row for which isHeader(cells) holds;
- *   without one, the first sheet with cells. Rows above the header are written
- *   as comment lines and empty rows as empty lines, so line numbers in messages
+ * toCSV(arrayBuffer, isTable) -> Promise of {text, sheet, sheets}: the first
+ *   sheet for which isTable(rows) holds; without one, the first sheet with
+ *   cells. Empty rows are written as empty lines, so line numbers in messages
  *   are the row numbers of the sheet. Formulas give their stored results.
  * An .xlsx file is a zip archive of XML files; the browser inflates them
  * (DecompressionStream), so no library is needed. */
@@ -66,15 +65,14 @@
     for (var i = 0; i < rows.length; i++) if (!rows[i]) rows[i] = [];
     return rows;
   }
-  function quote(s) { return /[",]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
-  function csv(rows, head) {
-    return rows.map(function (r, i) {
-      if (i < head) return "# " + r.join(" ");
+  function quote(s) { return /[",;\t]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+  function csv(rows) {
+    return rows.map(function (r) {
       return r.some(Boolean) ? r.map(quote).join(",") : "";
     }).join("\n");
   }
 
-  function toCSV(buf, isHeader) {
+  function toCSV(buf, isTable) {
     var zip, strings = [];
     try { zip = unzip(buf); } catch (e) { return Promise.reject(e instanceof RangeError ? new Error("the workbook is damaged") : e); }
     if (!zip["xl/workbook.xml"]) return Promise.reject(new Error("not an Excel workbook"));
@@ -98,11 +96,9 @@
           return first;
         }
         return read(sheets[i].file).then(function (doc) {
-          var rows = rowsOf(doc, strings), head = -1;
-          for (var k = 0; k < rows.length && head < 0; k++) if (isHeader(rows[k])) head = k;
-          if (head >= 0) return { text: csv(rows, head), sheet: sheets[i].name, sheets: sheets.length };
-          var start = rows.findIndex(function (r) { return r.some(Boolean); });
-          if (!first && start >= 0) first = { text: csv(rows, start), sheet: sheets[i].name, sheets: sheets.length };
+          var rows = rowsOf(doc, strings);
+          if (isTable(rows)) return { text: csv(rows), sheet: sheets[i].name, sheets: sheets.length };
+          if (!first && rows.some(function (r) { return r.some(Boolean); })) first = { text: csv(rows), sheet: sheets[i].name, sheets: sheets.length };
           return next(i + 1);
         });
       }

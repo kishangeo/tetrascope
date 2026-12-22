@@ -79,19 +79,85 @@
     });
   }
 
-  /* Rows as objects keyed by the (trimmed) header. */
-  function parseObjects(text, delimiter) {
+  function plain(h) {                      // SiO\u2082 is SiO2
+    return String(h === undefined ? "" : h).trim().replace(/[\u2080-\u2089]/g, function (d) { return d.charCodeAt(0) - 0x2080; });
+  }
+  /* Where the oxide names of a table are: {row: i} for a header row (two or more names), {col: j} for a
+     table with one sample per column (three or more names down one of the first columns), or null. */
+  function layout(rows, isOxide) {
+    var i, j, n;
+    for (i = 0; i < Math.min(rows.length, 60); i++) if (rows[i].filter(function (c) { return isOxide(plain(c)); }).length > 1) return { row: i };
+    for (j = 0; j < 3; j++) {
+      n = rows.slice(0, 200).filter(function (r) { return r.length > j + 1 && isOxide(plain(r[j])); }).length;
+      if (n > 2) return { col: j };
+    }
+    return null;
+  }
+  var UNIT = /^[(\[]?(wt\.?[ -]?%|wt\.? ?percent|mass ?%|weight ?%|%|ppm|ppb|\u00b5g\/g|\u03bcg\/g|mg\/kg)[)\]]?$/i;
+  var ERROR_NAME = /^\(?(\u00b1 ?|\+\/- ?)?([12] ?(s|\u03c3|sigma|sd|s\.d\.|se|s\.e\.)|\u03c3|sd|s\.d\.|st\.? ?dev\.?|stdev|std|error|err\.?)\)?$|^(\u00b1|\+\/-)$/i;
+  /* Tables as published: titles above the header, samples in columns, a row of units, error columns that
+     all have the same name. isLabel(name) tells which row of a turned table holds the sample names. */
+  function arrange(rows, isOxide, isLabel) {
+    var at = layout(rows, isOxide), turned = false, errors = 0, out;
+    if (!at) return { rows: rows, turned: false, errors: 0 };
+    if (at.row !== undefined) out = rows.slice(at.row);
+    else {
+      turned = true;
+      var j = at.col, body = rows.filter(function (r) { return r.slice(j + 1).some(function (c) { return c.trim() !== "" && !/^\W?(wt|mass|weight)?[. -]*%\W?$/i.test(c.trim()); }); });   // no title, no row of "wt%"
+      var first = 0; while (!isOxide(plain(body[first][j]))) first++;
+      var names = body.map(function (r, i) { return plain(r[j]) || (i < first ? "" : "row " + r.line); }), lab = -1;
+      names.forEach(function (h, i) { if (lab < 0 && h && isLabel(h)) lab = i; });
+      if (lab < 0 && first > 0) lab = 0;
+      if (lab >= 0) names[lab] = "label";
+      names = names.map(function (h, i) { return h || "row " + body[i].line; });
+      out = [names];
+      for (var k = j + 1, w = Math.max.apply(null, body.map(function (r) { return r.length; })); k < w; k++) {
+        var s = body.map(function (r) { return r[k] === undefined ? "" : r[k]; });
+        if (lab >= 0 && s[lab].trim() && ERROR_NAME.test(s[lab].trim())) { errors++; continue; }       // a column of uncertainties is no sample
+        s.line = k + 1; out.push(s);
+      }
+    }
+    var head = out[0].map(plain), ox = head.map(isOxide), u = out[1];
+    if (u && u.filter(function (c) { return UNIT.test(c.trim()); }).length > 1
+        && head.every(function (h, i) { var c = (u[i] || "").trim(); return !ox[i] || c === "" || UNIT.test(c); })) {
+      head = head.map(function (h, i) {       // an oxide in ppm must not be read as wt %
+        var c = (u[i] || "").trim(); return ox[i] && c && !/%|percent/i.test(c) ? h + " (" + c.replace(/[()\[\]]/g, "") + ")" : h; });
+      out.splice(1, 1);
+    }
+    var seen = {}, last = "";
+    head = head.map(function (h, i) {
+      var k = h.toLowerCase(), n = 2, name = h;
+      if (ox[i]) { last = h; seen[k] = 1; return h; }         // an oxide given twice stays an error
+      if (h && (seen[k] || out[0].filter(function (x) { return plain(x).toLowerCase() === k; }).length > 1) && last) name = h + " (" + last + ")";
+      while (name && seen[name.toLowerCase()]) name = h + " (" + n++ + ")";
+      seen[name.toLowerCase()] = 1; return name;
+    });
+    head.line = out[0].line; out[0] = head;
+    return { rows: out, turned: turned, errors: errors };
+  }
+
+  /* Rows as objects keyed by the (trimmed) header. With isOxide(name) and isLabel(name), the table is
+     arranged first; `turned` then tells that __line is a column of the file. */
+  function parseObjects(text, delimiter, isOxide, isLabel) {
     if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
     var sc = stripComments(text), offset = sc[1];
-    var rows = parse(sc[0], delimiter);
+    var rows = parse(sc[0], delimiter), turned = false, errors = 0;
     if (!rows.length) return { header: [], records: [] };
+    if (isOxide) {
+      if (!layout(rows, isOxide)) [",", ";", "\t"].some(function (d) {       // a title line hides the delimiter
+        var r; try { r = parse(sc[0], d); } catch (e) { return false; }
+        if (!layout(r, isOxide)) return false;
+        rows = r; return true;
+      });
+      var a = arrange(rows, isOxide, isLabel); rows = a.rows; turned = a.turned; errors = a.errors;
+      if (turned) offset = 0;
+    }
     // spreadsheets often export empty columns (no name, no values): leave them out
     var keep = rows[0].map(function (h, j) {
       return h.trim() !== "" || rows.some(function (r) { return r[j] !== undefined && r[j].trim() !== ""; }); });
     if (keep.indexOf(false) >= 0) rows = rows.map(function (r) {
       var s = r.filter(function (_, j) { return j >= keep.length || keep[j]; }); s.line = r.line; return s; });
-    // SiO\u2082 is SiO2
-    var header = rows[0].map(function (h) { return h.trim().replace(/[\u2080-\u2089]/g, function (d) { return d.charCodeAt(0) - 0x2080; }); });
+    var header = rows[0].map(plain);
     var seen = {}, dup = [];
     header.forEach(function (h) {
       var k = h.toLowerCase();
@@ -107,8 +173,8 @@
       if (r.length > header.length) o.__extra = r.length - header.length;
       return o;
     });
-    return { header: header, records: records };
+    return { header: header, records: records, turned: turned, errors: errors };
   }
 
-  return { decode: decode, parse: parse, parseObjects: parseObjects, detectDelimiter: detectDelimiter };
+  return { decode: decode, parse: parse, parseObjects: parseObjects, layout: layout, detectDelimiter: detectDelimiter };
 }));
