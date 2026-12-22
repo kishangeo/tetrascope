@@ -200,6 +200,8 @@ def test_assumptions_grouped_by_step():
 
 def test_table_output():
     import csv as _c
+    from ohara.cli import _csv_text
+    assert [_csv_text(s) for s in ("-3", "-3a", "+x")] == ["-3", "'-3a", "'+x"]
     path = _csv("label,SiO2,Al2O3,MgO,CaO\n=a,49.5,13.5,11,10.5\nb,50,14,9,11\n")
     rc, out, err = cli("--csv", path, "--projection", "cmas_ol_CS_MS_A", "--table")
     rows = list(_c.reader(out.splitlines()))

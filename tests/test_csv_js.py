@@ -96,6 +96,8 @@ assert.deepStrictEqual(p.records.map(r => r.label), ['B1', 'B2']);
 p = T('Table 1\n\nSample,SiO2,1s,MgO,1s,NiO\n,wt%,,(wt.%),,ppm\na,50,0.1,9,0.2,300\n');
 assert.deepStrictEqual(p.header, ['Sample', 'SiO2', '1s (SiO2)', 'MgO', '1s (MgO)', 'NiO (ppm)']);
 assert.deepStrictEqual(p.records.map(r => [r.Sample, r['1s (MgO)'], r.__line]), [['a', '0.2', 5]]);
+p = T('Sample,SiO2,MgO\na,50,9\n1σ,0.3,0.1\nS,51,8\n± 2sd,0.2,0.1\nSD,49,7\n');
+assert.deepStrictEqual([p.records.map(r => r.Sample).join(), p.records[1].__line, p.errors], ['a,S,SD', 4, 2]);
 assert.throws(() => T('Sample,SiO2,SiO2,MgO\na,1,2,3\n'), /more than once/);
 p = C.parseObjects('# note\nlabel,SiO2\n\n"a\nb",50\n,\nc,51\n,\n');
 assert.deepStrictEqual(p.records.map(r => [r.label, r.__line]), [['a\nb', 5], ['c', 7]]);
@@ -106,4 +108,5 @@ assert.deepStrictEqual(p.records.map(r => [r.label, r.__line]), [['a\nb', 5], ['
 
 
 if __name__ == "__main__":
+    test_decode_and_empty_columns()
     sys.exit(run())

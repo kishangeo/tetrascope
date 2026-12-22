@@ -95,6 +95,11 @@
   }
   var UNIT = /^[(\[]?(wt\.?[ -]?%|wt\.? ?percent|mass ?%|weight ?%|%|ppm|ppb|\u00b5g\/g|\u03bcg\/g|mg\/kg)[)\]]?$/i;
   var ERROR_NAME = /^\(?(\u00b1 ?|\+\/- ?)?([12] ?(s|\u03c3|sigma|sd|s\.d\.|se|s\.e\.)|\u03c3|sd|s\.d\.|st\.? ?dev\.?|stdev|std|error|err\.?)\)?$|^(\u00b1|\+\/-)$/i;
+  /* named like an uncertainty, and the oxides (names[i] of r[i]) add up to too little for an analysis */
+  function isError(name, r, names, isOxide) {
+    return ERROR_NAME.test(String(name || "").trim()) && r.reduce(function (s, v, i) {
+      return s + (isOxide(plain(names[i])) && parseFloat(String(v).replace(",", ".")) || 0); }, 0) < 20;
+  }
   /* Tables as published: titles above the header, samples in columns, a row of units, error columns that
      all have the same name. isLabel(name) tells which row of a turned table holds the sample names. */
   function arrange(rows, isOxide, isLabel) {
@@ -113,7 +118,7 @@
       out = [names];
       for (var k = j + 1, w = Math.max.apply(null, body.map(function (r) { return r.length; })); k < w; k++) {
         var s = body.map(function (r) { return r[k] === undefined ? "" : r[k]; });
-        if (lab >= 0 && s[lab].trim() && ERROR_NAME.test(s[lab].trim())) { errors++; continue; }       // a column of uncertainties is no sample
+        if (lab >= 0 && isError(s[lab], s, names, isOxide)) { errors++; continue; }       // a column of uncertainties is no sample
         s.line = k + 1; out.push(s);
       }
     }
@@ -123,6 +128,12 @@
       head = head.map(function (h, i) {       // an oxide in ppm must not be read as wt %
         var c = (u[i] || "").trim(); return ox[i] && c && !/%|percent/i.test(c) ? h + " (" + c.replace(/[()\[\]]/g, "") + ")" : h; });
       out.splice(1, 1);
+    }
+    if (!turned) {                            // rows of uncertainties: named so in the sample column
+      var names1 = out[0].map(plain), lc = names1.findIndex(function (h) { return h && isLabel(h); });
+      if (lc < 0) lc = ox[0] ? -1 : 0;
+      if (lc >= 0) out = out.filter(function (r, i) {
+        var bad = i > 0 && isError(r[lc], r, names1, isOxide); if (bad) errors++; return !bad; });
     }
     var seen = {}, last = "";
     head = head.map(function (h, i) {

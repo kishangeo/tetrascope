@@ -1228,7 +1228,7 @@ function recordsFromCSV(text, map) {
     if (plagKey && String(r[plagKey]).trim() !== "") opts.plagMode = String(r[plagKey]).trim();
     if (vwKey && String(r[vwKey]).trim() !== "") opts.vertexWeights = String(r[vwKey]).trim();
     var color = colorKey ? String(r[colorKey]).trim() : "";
-    var rec = { label: labelKey ? r[labelKey] : null, oxides: ox, line: r.__line, opts: opts, meta: meta,
+    var rec = { label: labelKey ? String(r[labelKey]).replace(/^'(?=[=+\-@])/, "") : null, oxides: ox, line: r.__line, opts: opts, meta: meta,
                 group: groupKey ? String(r[groupKey]).trim() : "", color: COLOR_RE.test(color) ? color : "" };
     if (r.__extra) rec.error = r.__extra + " more field(s) than the header (unquoted comma?)";
     else if (err) rec.error = err;
@@ -1238,7 +1238,7 @@ function recordsFromCSV(text, map) {
   var blank = out.filter(function (r) { return !r.error && !use.some(function (h) { return isOxideHeader(h) && r.oxides[h] !== undefined; }); });
   if (blank.length < out.length) out = out.filter(function (r) { return blank.indexOf(r) < 0; }); else blank = [];
   out.turned = !!mapped.turned;
-  out.note = [out.turned ? "one sample per column" : "", mapped.errors ? mapped.errors + " column(s) of uncertainties left out" : "", blank.length ? blank.length + (out.turned ? " column(s)" : " row(s)") + " without oxide values left out"
+  out.note = [out.turned ? "one sample per column" : "", mapped.errors ? mapped.errors + (out.turned ? " column(s)" : " row(s)") + " of uncertainties left out" : "", blank.length ? blank.length + (out.turned ? " column(s)" : " row(s)") + " without oxide values left out"
     + (function (n) { return n.length ? ": " + n.slice(0, 3).join(", ") + (n.length > 3 ? ", \u2026" : "") : ""; })(blank.map(function (r) { return String(r.label || "").trim(); }).filter(Boolean)) : ""].filter(Boolean).join("; ");
   // every column can colour the points, except the label and the colour itself
   out.columns = parsed.header.filter(function (h) { return h !== labelKey && h !== colorKey; });

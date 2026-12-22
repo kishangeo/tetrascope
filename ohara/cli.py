@@ -24,7 +24,7 @@ import re
 import sys
 
 from .api import Composition, available_projections, project, report
-from .components import (ALIASES, MW, InputError, _normkey,
+from .components import (_NUMBER_RE, ALIASES, MW, InputError, _normkey,
                          fe_ratio_from_fo2, unknown_columns)
 from .defs import DEFS
 from .geometry import ProjectionError
@@ -247,7 +247,8 @@ def _print_report(rep, steps):
 def _csv_text(s):
     """Text a spreadsheet would run as a formula gets a leading quote."""
     s = str(s)
-    return "'" + s if s[:1] in ("=", "+", "-", "@") else s
+    return ("'" + s if s[:1] in ("=", "+", "-", "@")
+            and not _NUMBER_RE.match(s) else s)
 
 
 def _print_table(reports):
