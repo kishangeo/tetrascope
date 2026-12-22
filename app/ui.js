@@ -22,10 +22,13 @@ var state = { view2d: { z: 1, c: null, key: "" }, comp: null, rep: null, res: nu
 
 function $(id) { return document.getElementById(id); }
 function esc(s) {
-  return String(s).replace(/[<>&"']/g, function (c) {
+  // control characters (a stray one in a spreadsheet cell) are not allowed in an SVG file
+  return String(s).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "").replace(/[<>&"']/g, function (c) {
     return { "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&#39;" }[c];
   });
 }
+/* the diagram on view, for file names: from-M2S_CS-MS-A */
+function diagramName() { return ("from-" + state.spec.points.join("-") + "_" + state.spec.basis.join("-")).replace(/[^\w\-]/g, ""); }
 function fmt(v, d) { return (v === null || v === undefined || !isFinite(v)) ? "-" : v.toFixed(d === undefined ? 2 : d); }
 function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
 function store(key, val) {
@@ -270,7 +273,7 @@ function showInputError(msg) {
   var el = $("inputError");
   if (!msg) { el.classList.add("hidden"); el.textContent = ""; return; }
   // formulae as in the input fields (SiO₂, not 'SiO2')
-  msg = msg.replace(OXIDE_RE, function (m, k) { return oxName(k); });
+  msg = msg.replace("(got NaN)", "(it is empty)").replace(OXIDE_RE, function (m, k) { return oxName(k); });
   el.textContent = msg; el.classList.remove("hidden");
 }
 
@@ -347,6 +350,7 @@ function calculate(silent) {
 function runProjection() {
   var spec = currentSpec();
   state.spec = spec;
+  if (state.raw && state.raw.key !== optionsKey(dataOptions())) buildDataset();
   if (state.comp) {
     try { state.res = O.projectSpec(state.comp, spec); state.err = null; }
     catch (e) { if (e.name !== "ProjectionError") throw e; state.res = null; state.err = e.message; }
@@ -399,7 +403,8 @@ function fxStep() { var st = Number($("fxStep").value), mx = fxMax(); return st 
    mass as the mineral, at every tick (fxStep %), projected */
 function fractionationVectors(spec) {
   var max = fxMax(), list = activeMinerals();
-  if (!state.comp || !state.res || !list.length || !(max > 0 && max <= 90)) return [];
+  if (!state.comp || !state.res || !list.length) return [];
+  if (!(max > 0 && max <= 90)) return list.map(function (m) { return { m: m, title: mineralTitle(m), pts: [], err: "the amount removed must be between 1 and 90 %" }; });
   var base = state.comp.oxides, opts = readOptions(), fs = PETRO.steps(max, fxStep());
   return list.map(function (m) {
     var w = PETRO.wtPercent(m.ox(mineralPct(m) / 100), O.MW), pts = [], err = null;
@@ -622,7 +627,7 @@ function gauss(r) { var u = 0; while (!u) u = r(); return Math.sqrt(-2 * Math.lo
 function monteCarlo(spec) {
   if (!$("mcOn").checked || !state.comp) return null;
   var sig = Number($("mcSig").value) / 100, n = Math.round(Number($("mcN").value));
-  if (!(sig > 0 && sig <= 0.5) || !(n >= 10 && n <= 5000)) return { error: "uncertainty: 1σ must be 0.1–50 % and draws 10–5000" };
+  if (!(sig > 0 && sig <= 0.5) || !(n >= 50 && n <= 2000)) return { error: "uncertainty: 1σ must be 0.1–50 % and draws 50–2000" };
   var raw = readOxides(), opts = readOptions(), r = rng(20261204), pts = [], groups = {}, fails = 0;
   for (var i = 0; i < n; i++) {
     var ox = {};
@@ -862,7 +867,7 @@ function sortValue(r, c) {
 function sortRows(rows) {
   var s = tableSort;
   if (!s || sortValue(rows[0], s.c) === undefined) return rows;      // e.g. a component of another projection
-  return rows.map(function (r) { return { r: r, v: sortValue(r, s.c) }; }).sort(function (a, b) {
+  return rows.map(function (r) { var v = sortValue(r, s.c); return { r: r, v: typeof v === "string" && s.c !== "label" && NUMBER_RE.test(v.trim()) ? Number(v) : v }; }).sort(function (a, b) {
     var ea = a.v === "" || a.v === undefined, eb = b.v === "" || b.v === undefined;
     if (ea || eb) return ea - eb;                                    // blanks last, either way
     return s.d * (typeof a.v === "number" && typeof b.v === "number" ? a.v - b.v
@@ -1053,7 +1058,7 @@ var R2D = window.OharaRender2D({
   FX_COLORS: FX_COLORS, MIX_COLOR: MIX_COLOR, fxMax: fxMax, fxStep: fxStep, mixTip: mixTip,
   LIQ_COLORS: LIQ_COLORS, CURVE_STYLE: CURVE_STYLE, curvePressures: curvePressures, curveFigs: curveFigs,
   mixLegend: mixLegend, liqLegend: liqLegend, resultRows: resultRows, dataTag: dataTag,
-  dataColor: dataColor, legendHTML: legendHTML, ring2D: ring2D, phaseName: phaseName, subs: subs
+  dataColor: dataColor, legendHTML: legendHTML, ring2D: ring2D, diagramName: diagramName, phaseName: phaseName, subs: subs
 });
 var draw2D = R2D.draw2D, shortLabel = R2D.shortLabel;
 
@@ -1071,9 +1076,17 @@ var draw3D = R3D.draw3D, resize = R3D.resize;
  * vertexWeights}, group?, color?}]; a record's own settings override the
  * form's (CSV columns fe_ratio / plag_mode / vertex_weights, or the settings
  * saved with a collection item) */
-function loadRecords(records, name) {
-  var opts = readOptions(), skipped = [];
-  if (!(opts.feRatio >= 0 && opts.feRatio <= 1)) opts.feRatio = 0.15;
+function dataOptions() {
+  var o = readOptions();
+  if (!(o.feRatio >= 0 && o.feRatio <= 1)) o.feRatio = 0.15;
+  return o;
+}
+function optionsKey(o) { return [o.feRatio, o.plagMode, o.vertexWeights].join(); }
+/* state.raw holds the rows as read; the compositions are made again when a setting of the form
+   changes (see runProjection), so the sample and the dataset are always reduced the same way */
+function buildDataset() {
+  var raw = state.raw, records = raw.records, opts = dataOptions(), skipped = [], was = state.dataset.length;
+  raw.key = optionsKey(opts);
   state.dataset = [];
   records.forEach(function (rec, i) {
     var label = rec.label || ("row " + (i + 1));
@@ -1083,7 +1096,7 @@ function loadRecords(records, name) {
       var c = new O.Composition(rec.oxides, { label: label,
         feRatio: o.feRatio !== undefined ? o.feRatio : opts.feRatio,
         plagMode: o.plagMode || opts.plagMode, vertexWeights: o.vertexWeights || opts.vertexWeights,
-        lenient: $("csvLenient").checked });
+        lenient: raw.lenient });
       checkWtPercent(c.oxides);           // recognised oxides only: a Total or ppm column is not checked
       state.dataset.push({ label: label, comp: c, rep: O.report(c), group: rec.group || "", color: rec.color || "",
                            meta: rec.meta || rec.oxides || {} });
@@ -1092,17 +1105,22 @@ function loadRecords(records, name) {
       skipped.push((rec.line ? "line " + rec.line : label) + ": " + e.message);
     }
   });
-  state.datasetName = name;
-  state.pin = null; state.hover = null;
-  var cols = records.columns || records.reduce(function (acc, r) {
-    Object.keys(r.oxides || {}).forEach(function (k) { if (acc.indexOf(k) < 0) acc.push(k); }); return acc; }, []);
-  fillColorBy(cols, !!records.hasColor, records.groupKey || "");
-  keepDataset({ name: name, records: records, columns: cols, hasColor: !!records.hasColor, groupKey: records.groupKey || "" });
-  $("csvReport").innerHTML = esc(name) + ": " + state.dataset.length + " plotted"
+  if (state.dataset.length !== was) { state.pin = null; state.hover = null; }     // the row numbers have moved
+  $("csvReport").innerHTML = esc(raw.name) + ": " + state.dataset.length + " plotted"
     + (skipped.length ? ', <span class="warn">' + skipped.length + " skipped</span><ul>"
       + skipped.slice(0, 8).map(function (s) { return "<li>" + esc(s) + "</li>"; }).join("")
       + (skipped.length > 8 ? "<li>and " + (skipped.length - 8) + " more</li>" : "") + "</ul>" : "")
     + (records.length ? "" : ' <span class="warn">(no rows below the header line)</span>');
+}
+function loadRecords(records, name, lenient) {
+  if (lenient === undefined) lenient = $("csvLenient").checked;
+  state.raw = { records: records, name: name, lenient: lenient };
+  state.pin = null; state.hover = null;
+  buildDataset();
+  var cols = records.columns || records.reduce(function (acc, r) {
+    Object.keys(r.oxides || {}).forEach(function (k) { if (acc.indexOf(k) < 0) acc.push(k); }); return acc; }, []);
+  fillColorBy(cols, !!records.hasColor, records.groupKey || "");
+  keepDataset({ name: name, records: records, columns: cols, hasColor: !!records.hasColor, groupKey: records.groupKey || "", lenient: lenient });
   runProjection();
 }
 var METADATA = O.DEFS.metadata_columns.map(function (c) { return c.toLowerCase(); });
@@ -1160,6 +1178,7 @@ function recordsFromCSV(text, map) {
     // a decimal comma (semicolon or tab files from European spreadsheets) is read as a point
     function dec(v) { v = String(v).trim(); return /^\d*,\d+$/.test(v) ? v.replace(",", ".") : v; }
     use.forEach(function (h) { if (r[h] !== undefined && String(r[h]).trim() !== "") ox[h] = dec(r[h]); });
+    var meta = {}; parsed.header.forEach(function (h) { meta[h] = dec(r[h]); });
     if (feKey && String(r[feKey]).trim() !== "") {
       var fv = dec(r[feKey]);
       if (NUMBER_RE.test(fv)) opts.feRatio = Number(fv); else err = "fe_ratio '" + fv + "' is not a number";
@@ -1167,7 +1186,7 @@ function recordsFromCSV(text, map) {
     if (plagKey && String(r[plagKey]).trim() !== "") opts.plagMode = String(r[plagKey]).trim();
     if (vwKey && String(r[vwKey]).trim() !== "") opts.vertexWeights = String(r[vwKey]).trim();
     var color = colorKey ? String(r[colorKey]).trim() : "";
-    var rec = { label: labelKey ? r[labelKey] : null, oxides: ox, line: r.__line, opts: opts, meta: r,
+    var rec = { label: labelKey ? r[labelKey] : null, oxides: ox, line: r.__line, opts: opts, meta: meta,
                 group: groupKey ? String(r[groupKey]).trim() : "", color: COLOR_RE.test(color) ? color : "" };
     if (r.__extra) rec.error = r.__extra + " more field(s) than the header (unquoted comma?)";
     else if (err) rec.error = err;
@@ -1193,7 +1212,7 @@ function restoreAfterReload() {
   try { d = JSON.parse(sessionStorage.getItem(KEY_DATA)); tab = sessionStorage.getItem(KEY_TAB); } catch (e) {}
   if (d && Array.isArray(d.records)) {
     var r = d.records; r.columns = d.columns; r.hasColor = d.hasColor; r.groupKey = d.groupKey; by = d.colorBy;
-    loadRecords(r, d.name);
+    loadRecords(r, d.name, !!d.lenient);
     if (by !== undefined) { $("colorBy").value = by; $("colorBy").dispatchEvent(new Event("change")); }
   }
   var b = tab && [].filter.call(document.querySelectorAll("[data-tab]"), function (x) { return x.dataset.tab === tab; })[0];
@@ -1324,7 +1343,7 @@ $("csvFile").addEventListener("change", function () { importFile(this.files && t
   });
 })();
 $("dropcsv").addEventListener("click", function () {
-  state.dataset = []; state.pin = null; state.hover = null; $("csvReport").textContent = ""; keepDataset(null);
+  state.dataset = []; state.raw = null; state.pin = null; state.hover = null; $("csvReport").textContent = ""; keepDataset(null);
   $("colorByRow").classList.add("hidden"); runProjection(); renderInspector();
 });
 $("colorBy").addEventListener("change", function () {
@@ -1348,7 +1367,8 @@ $("csvGuideToggle").addEventListener("click", function () {
 // ------------------------------------------------------------ collection
 var MAX_COLLECTION = 500, KEY_TOMB = "ohara_collection_deleted_v1";
 function collection() {
-  var list = store(KEY_COLL) || [];
+  var list = store(KEY_COLL);              // whatever else the browser holds under this name must not stop the start-up
+  list = Array.isArray(list) ? list.filter(function (it) { return it && it.oxides && typeof it.oxides === "object"; }) : [];
   if (CLOUD && CLOUD.ensureIds(list)) store(KEY_COLL, list);
   return list;
 }
@@ -1664,12 +1684,15 @@ function readHash() {
   if (!snap || snap.v !== 1) return false;
   if (snap.sp === "cmas" || snap.sp === "basalt") { state.space = snap.sp; $("space").value = snap.sp; }
   fillProjections();
+  // a diagram this version does not know (damaged link, or a session of another version) falls back to the first one
+  var pick = function (id, v) { $(id).value = v || ""; return $(id).value === (v || "") && !!(v || id === "p2" || id === "b3"); }, known = true;
   if (snap.cu && snap.cu.p && snap.cu.b) {
-    setCustom(true);
-    $("p1").value = snap.cu.p[0] || ""; $("p2").value = snap.cu.p[1] || "";
-    $("b1").value = snap.cu.b[0] || ""; $("b2").value = snap.cu.b[1] || ""; $("b3").value = snap.cu.b[2] || "";
-    updateCustomNote();
-  } else if (snap.pr) { $("proj").value = snap.pr; }
+    known = [["p1", snap.cu.p[0]], ["p2", snap.cu.p[1]], ["b1", snap.cu.b[0]], ["b2", snap.cu.b[1]], ["b3", snap.cu.b[2]]]
+      .map(function (q) { return pick(q[0], q[1]); }).every(Boolean);
+  } else if (snap.pr) known = pick("proj", snap.pr);
+  if (!known) { fillProjections(); if (!$("proj").value) $("proj").selectedIndex = 0; toast("The diagram in this link is not known here; the first preset is shown", 5000); }
+  setCustom(known && !!(snap.cu && snap.cu.p && snap.cu.b));
+  updateCustomNote();
   applyOverlays(snap.ov, currentSpec());
   if (snap.o && typeof snap.o === "object") {
     writeOxides(snap.o);
@@ -1678,6 +1701,7 @@ function readHash() {
     if (snap.m === "plag" || snap.m === "ab") $("plagmode").value = snap.m;
     if (snap.w === "mg" || snap.w === "femg") $("vweights").value = snap.w;
     updateTotal();
+    $("examples").value = EXAMPLES[$("label").value] ? $("label").value : "";
     return true;
   }
   return "diagram-only";
@@ -1764,7 +1788,6 @@ function showDoc(name) {
   document.querySelectorAll("[data-docpane]").forEach(function (p) { p.classList.toggle("hidden", p.dataset.docpane !== name); });
 }
 document.querySelectorAll("[data-doc]").forEach(function (b) { b.addEventListener("click", function () { showDoc(b.dataset.doc); }); });
-var TODAY = new Date().toISOString().slice(0, 10);
 // keep TOOL_VERSION equal to pyproject.toml (tools/build_definitions.py checks it);
 // TOOL_DOI is the Zenodo concept DOI, which resolves to the latest version
 var TOOL_VERSION = "0.19.0", TOOL_DOI = "10.5281/zenodo.24820778";
@@ -1933,7 +1956,7 @@ $("dlcsv").addEventListener("click", function () {
     out.push([r.label].concat(keys.map(function (k) { return r.res.components[k].toFixed(4); }),
       [r.res.xy[0].toFixed(5), r.res.xy[1].toFixed(5), r.res.conditionNumber.toFixed(2), r.rep.ytGroup, r.res.title]).map(csvCell).join(","));
   });
-  download("ohara_coordinates.csv", "text/csv", out.join("\r\n"));
+  download("tetrascope_" + diagramName() + "_coordinates.csv", "text/csv", out.join("\r\n"));
 });
 
 // -------------------------------------------------------------- account
@@ -2031,7 +2054,9 @@ $("loadex").addEventListener("click", function () {
   var k = $("examples").value; if (!EXAMPLES[k]) return;
   writeOxides(EXAMPLES[k]); $("label").value = k; editingExample = k; calculate();
 });
-$("vweights").addEventListener("change", function () { if (state.comp) calculate(); });
+/* a setting changed: calculate again unless the form is empty; also after an error, which the change may have put right */
+function recalc() { if (Object.keys(readOxides()).length) calculate(); else runProjection(); }
+$("vweights").addEventListener("change", recalc);
 $("space").addEventListener("change", function () { state.space = this.value; fillProjections(); runProjection(); writeHash(); });
 $("proj").addEventListener("change", function () { runProjection(); writeHash(); });
 ["p1", "p2", "b1", "b2", "b3"].forEach(function (id) {
@@ -2045,8 +2070,8 @@ function setCustom(on) {
   $("togglecustom").setAttribute("aria-expanded", on ? "true" : "false");
 }
 $("togglecustom").addEventListener("click", function () { setCustom(!state.custom); updateCustomNote(); runProjection(); writeHash(); });
-$("plagmode").addEventListener("change", function () { if (state.comp) calculate(); });
-$("feratio").addEventListener("change", function () { updateTotal(); if (state.comp) calculate(); });
+$("plagmode").addEventListener("change", recalc);
+$("feratio").addEventListener("change", function () { updateTotal(); recalc(); });
 ["showplanes", "showline"].forEach(function (id) { $(id).addEventListener("change", draw3D); });
 document.querySelectorAll(".tabs [data-tab]").forEach(function (b) {
   b.addEventListener("click", function () {
@@ -2118,7 +2143,6 @@ if (!/[#&]s=/.test(location.hash)) {
 }
 var restored = readHash();
 if (restored === true && lastSession) toast("Your last session is back. Clear starts afresh.", 4000);
-if (restored === true) $("examples").value = EXAMPLES[$("label").value] ? $("label").value : "";
 if (restored !== true) {
   var first = "Y&T 14* Olivine tholeiite";
   writeOxides(EXAMPLES[first] || EXAMPLES[Object.keys(EXAMPLES)[0]]);

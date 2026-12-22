@@ -6,7 +6,7 @@
  * U carries:
  *   O, LABELS, state, $, esc, cssVar, download, FX_COLORS, MIX_COLOR, fxMax, fxStep, mixTip,
  *   LIQ_COLORS, CURVE_STYLE, curvePressures, curveFigs, mixLegend, liqLegend, resultRows,
- *   dataTag, dataColor, legendHTML, ring2D, phaseName, subs */
+ *   dataTag, dataColor, legendHTML, ring2D, diagramName, phaseName, subs */
 (function (root) {
 "use strict";
 root.OharaRender2D = function (U) {
@@ -593,7 +593,7 @@ function exportFigure(o) {
 var pngWithDpi = window.OharaPNG.withDpi;
 function figureName(ext) {
   var o = exportOptions();
-  return "ohara_projection" + (o.width === "screen" ? "" : "_" + o.width + "mm") + (ext === "png" ? "_" + o.dpi + "dpi" : "") + "." + ext;
+  return "tetrascope_" + U.diagramName() + (o.width === "screen" ? "" : "_" + o.width + "mm") + (ext === "png" ? "_" + o.dpi + "dpi" : "") + "." + ext;
 }
 $("dlsvg").addEventListener("click", function () {
   var f = exportFigure(exportOptions()); if (f) download(figureName("svg"), "image/svg+xml", f.svg);

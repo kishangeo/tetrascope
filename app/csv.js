@@ -46,11 +46,12 @@
     return [text, skipped];
   }
 
+  /* each row carries the line of the text it ends on (row.line), as Python's csv.reader counts them */
   function parse(text, delimiter) {
     if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
     text = stripComments(text)[0];
     var d = delimiter || detectDelimiter(text);
-    var rows = [], row = [], field = "", i = 0, inQ = false, n = text.length;
+    var rows = [], row = [], field = "", i = 0, inQ = false, n = text.length, line = 1;
     while (i < n) {
       var ch = text[i];
       if (inQ) {
@@ -58,20 +59,21 @@
           if (text[i + 1] === '"') { field += '"'; i += 2; continue; }
           inQ = false; i++; continue;
         }
+        if (ch === "\n" || (ch === "\r" && text[i + 1] !== "\n")) line++;
         field += ch; i++; continue;
       }
       if (ch === '"' && field === "") { inQ = true; i++; continue; }
       if (ch === d) { row.push(field); field = ""; i++; continue; }
       if (ch === "\r" || ch === "\n") {
         row.push(field); field = "";
-        rows.push(row); row = [];
+        row.line = line++; rows.push(row); row = [];
         if (ch === "\r" && text[i + 1] === "\n") i++;
         i++; continue;
       }
       field += ch; i++;
     }
     if (inQ) throw new Error("unterminated quoted field in CSV");
-    if (field !== "" || row.length) { row.push(field); rows.push(row); }
+    if (field !== "" || row.length) { row.push(field); row.line = line; rows.push(row); }
     return rows.filter(function (r) {
       return !(r.length === 1 && r[0].trim() === "");
     });
@@ -86,7 +88,8 @@
     // spreadsheets often export empty columns (no name, no values): leave them out
     var keep = rows[0].map(function (h, j) {
       return h.trim() !== "" || rows.some(function (r) { return r[j] !== undefined && r[j].trim() !== ""; }); });
-    if (keep.indexOf(false) >= 0) rows = rows.map(function (r) { return r.filter(function (_, j) { return j >= keep.length || keep[j]; }); });
+    if (keep.indexOf(false) >= 0) rows = rows.map(function (r) {
+      var s = r.filter(function (_, j) { return j >= keep.length || keep[j]; }); s.line = r.line; return s; });
     var header = rows[0].map(function (h) { return h.trim(); });
     var seen = {}, dup = [];
     header.forEach(function (h) {
@@ -96,8 +99,9 @@
     });
     if (dup.length) throw new Error("column" + (dup.length > 1 ? "s " : " ") + dup.join(", ")
       + (dup.length > 1 ? " appear" : " appears") + " more than once in the header");
-    var records = rows.slice(1).map(function (r, idx) {
-      var o = { __line: idx + 2 + offset };
+    // rows with separators but no values: the empty rows below a spreadsheet's table
+    var records = rows.slice(1).filter(function (r) { return r.some(function (v) { return v.trim() !== ""; }); }).map(function (r) {
+      var o = { __line: r.line + offset };
       header.forEach(function (h, j) { o[h] = r[j] === undefined ? "" : r[j]; });
       if (r.length > header.length) o.__extra = r.length - header.length;
       return o;

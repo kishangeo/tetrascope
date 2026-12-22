@@ -131,6 +131,42 @@ async function projected(page) {
     assert(/1 plotted/.test(eu) && !/skipped/.test(eu), "decimal-comma CSV not read: " + eu);
   });
 
+  await test("a loaded dataset follows the settings of the form; rows with their own keep them; numbers sort as numbers", async (page) => {
+    await ready(page);
+    await page.click('[data-mode="dataset"]');
+    await page.click("#pasteBox summary");
+    await page.fill("#csv", "label;SiO2;Al2O3;FeOT;MgO;CaO;Na2O;fe_ratio;group\nform;49;15;11;8;10;2,5;;0,5\nown;49;15;11;8;10;2,5;0,15;0,15\n;;;;;;;;");
+    await page.click("#loadcsv");
+    await page.waitForFunction(() => /2 plotted$/.test(document.getElementById("csvReport").textContent));
+    await page.click('[data-tab="ttab"]');
+    const rows = () => page.$$eval("#tabout tr[data-i]", (r) => r.slice(1).map((x) => [x.cells[0].textContent, x.cells[2].textContent]));
+    const was = await rows();
+    assert(was[0][1] === was[1][1], "same analysis, same setting, different result: " + was);
+    await page.click('[data-mode="sample"]');
+    await page.$eval("#feratio", (e) => { e.value = "0.6"; e.dispatchEvent(new Event("change")); });
+    const now = await rows();
+    assert(now[0][1] !== was[0][1] && now[1][1] === was[1][1], "dataset did not follow the form: " + was + " / " + now);
+    await page.click('[data-sort="group"]');
+    assert((await rows()).length === 2 && await page.textContent("#tabout tr[data-i] td") === "own", "0.15 does not sort before 0.5");
+  });
+
+  await test("an invalid iron ratio is reported, and correcting it brings the result back", async (page) => {
+    await ready(page);
+    const set = (v) => page.$eval("#feratio", (e, x) => { e.disabled = false; e.value = x; e.dispatchEvent(new Event("change")); }, v);
+    await set("");
+    assert(/it is empty/.test(await page.textContent("#inputError")), "empty ratio not reported");
+    await set("0.2");
+    assert(await page.locator("#inputError").isHidden() && await page.locator("#projout table").count() === 1, "error stays after the correction");
+  });
+
+  await test("a link naming an unknown diagram opens the first preset instead of failing", async (page) => {
+    for (const d of [{ pr: "gone" }, { cu: { p: ["Q"], b: ["X"] } }]) {
+      await page.goto("about:blank");
+      await ready(page, base + "/index.html#s=" + Buffer.from(JSON.stringify(Object.assign({ v: 1, sp: "cmas", o: { SiO2: "50", MgO: "20", CaO: "12", Al2O3: "15" } }, d))).toString("base64url"));
+      assert(await page.evaluate(() => window.tetrascopeReady === true) && await page.inputValue("#proj"), "not started");
+    }
+  });
+
   await test("typing over the example: leftover values are listed and can be removed; Clear resets the example menu", async (page) => {
     await ready(page);
     await page.fill("#ox_SiO2", "50.5"); await page.fill("#ox_Cr2O3", "0.2");
@@ -431,7 +467,7 @@ async function projected(page) {
     const [svgDl] = await Promise.all([page.waitForEvent("download"), page.click("#dlsvg")]);
     const svg = fs.readFileSync(await svgDl.path(), "utf8");
     assert(svg.startsWith("<svg") && svg.includes("from olivine (M₂S) into CS-MS-A"), "SVG export wrong");
-    assert(await page.locator(".toast", { hasText: "Downloaded ohara_projection" }).count() > 0, "no confirmation after export");
+    assert(await page.locator(".toast", { hasText: "Downloaded tetrascope_from-" }).count() > 0, "no confirmation after export");
     // the default 85 mm figure: no text smaller than 6 pt once printed at that width
     const mmW = Number((svg.match(/width="([\d.]+)mm"/) || [])[1]), vbW = Number(svg.match(/viewBox="0 0 ([\d.]+)/)[1]);
     const minPt = Math.min(...[...svg.matchAll(/font-size="([\d.]+)"/g)].map(m => Number(m[1]))) * mmW / vbW / (25.4 / 72);
@@ -445,7 +481,7 @@ async function projected(page) {
     assert(svg.includes("Reference phases"), "SVG legend missing");
     // PNG: 85 mm at 600 dpi, with the resolution recorded in a pHYs chunk
     const [pngDl] = await Promise.all([page.waitForEvent("download"), page.click("#dlpng")]);
-    assert(pngDl.suggestedFilename() === "ohara_projection_85mm_600dpi.png", "PNG name " + pngDl.suggestedFilename());
+    assert(pngDl.suggestedFilename() === "tetrascope_from-M2S_CS-MS-A_85mm_600dpi.png", "PNG name " + pngDl.suggestedFilename());
     const png = fs.readFileSync(await pngDl.path());
     assert(png.readUInt32BE(16) === 2008, "PNG width " + png.readUInt32BE(16));
     const phys = png.indexOf(Buffer.from("pHYs"));

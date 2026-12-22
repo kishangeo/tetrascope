@@ -83,6 +83,9 @@ assert.strictEqual(p.records[1].SiO2, '51'); assert(!p.records[0].__extra);
 p = C.parseObjects('label,,SiO2\na,7,50\n');            // a value there: kept, so it is asked about
 assert.deepStrictEqual(p.header, ['label', '', 'SiO2']);
 assert.strictEqual(C.parseObjects('label,SiO2\na,50,9\n').records[0].__extra, 1);
+// empty rows of a spreadsheet are no analyses; line numbers are those of the file
+p = C.parseObjects('# note\nlabel,SiO2\n\n"a\nb",50\n,\nc,51\n,\n');
+assert.deepStrictEqual(p.records.map(r => [r.label, r.__line]), [['a\nb', 5], ['c', 7]]);
 """
     if not shutil.which("node"):
         return
