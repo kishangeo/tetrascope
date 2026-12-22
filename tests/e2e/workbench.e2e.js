@@ -206,6 +206,28 @@ async function projected(page) {
     assert(await names() === was && await page.evaluate(() => localStorage.getItem("ohara_collection_deleted_v1")) === "[]", "not restored: " + await names());
   });
 
+  await test("norms and components of a dataset download as CSV, also in a projection that cannot show them", async (page) => {
+    await ready(page);
+    await page.evaluate(() => document.getElementById("loadYT").click());
+    await page.click('[data-tab="ttab"]');
+    const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#dlnorm")]);
+    const rows = fs.readFileSync(await dl.path(), "utf8").split("\r\n");
+    assert(dl.suggestedFilename() === "tetrascope_norms.csv" && rows.length === 27, "rows " + rows.length);
+    assert(/^label,yoder_tilley_group,cmas_subvolume,CMAS_C,.*,quartz,.*,rutile,mg_number$/.test(rows[0]) && !/NaN|undefined/.test(rows.join()), "columns: " + rows[0]);
+  });
+
+  await test("an Excel workbook is read: second sheet, title row, unnamed sample column, bad value refused with its row", async (page) => {
+    await ready(page);
+    await page.setInputFiles("#csvFile", require("path").join(__dirname, "suite.xlsx"));
+    await page.waitForSelector("#mapGo", { state: "visible" });
+    await page.click("#mapGo");
+    await page.waitForFunction(() => /plotted/.test(document.getElementById("csvReport").textContent));
+    const t = await page.textContent("#csvReport");
+    assert(/sheet Data: 2 plotted, 1 skipped/.test(t) && /line 6: SiO2 is 4920/.test(t), t);
+    await page.click('[data-tab="ttab"]');
+    assert(/B-1[^]*B-2/.test(await page.textContent("#tabout")), "sample names lost");
+  });
+
   await test("a link naming an unknown diagram opens the first preset instead of failing", async (page) => {
     for (const d of [{ pr: "gone" }, { cu: { p: ["Q"], b: ["X"] } }]) {
       await page.goto("about:blank");

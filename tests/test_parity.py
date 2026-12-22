@@ -93,6 +93,8 @@ LENIENT_AND_UNUSED = [
     dict(oxides={"SiO2": 48, "MgO": 10, "CaO": 11, "Al2O3": 15, "SrO": "x",
                  "BaO": "n.d.", "MnO": "<0.01", "NiO": "bdl", "Cr2O3": "-",
                  "TiO2": "tr.", "LOI": 1.2, "H2O+": 0.4}, lenient=False),
+    dict(oxides={"SiO2": 48, "MgO": 10, "CaO": 11, "Al2O3": 15, "K2O": "NA", "MnO": "<LOD",
+                 "NiO": "n.a.", "Cr2O3": "\u2013", "TiO2": "b.d.", "P2O5": "NaN"}, lenient=False),
 ]
 
 

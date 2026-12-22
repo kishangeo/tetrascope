@@ -2,7 +2,7 @@
  * GENERATED from tools/sw.template.js by tools/build_definitions.py - do not
  * edit app/sw.js by hand. The cache name embeds the package version and a hash
  * of every cached file, so any change to the app invalidates old caches. */
-const CACHE = 'ohara-workbench-0.19.1-05bb39c61db9';
+const CACHE = 'ohara-workbench-0.19.1-518a67f198ad';
 const SHELL = [
   "./",
   "./apple.css",
@@ -27,7 +27,8 @@ const SHELL = [
   "./tetrascope-logo.svg",
   "./tetrascope_template.csv",
   "./ui.js",
-  "./vendor/qrcode-1.0.0.min.js"
+  "./vendor/qrcode-1.0.0.min.js",
+  "./xlsx.js"
 ];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

@@ -60,7 +60,7 @@ app/                      the interactive workbench (static files, no build step
   ohara.js                  the engine, mirroring ohara/*.py
   definitions.js            GENERATED from ohara/data/definitions.json
   datasets.js               GENERATED from data/*.csv
-  csv.js                    RFC 4180 CSV parser
+  csv.js, xlsx.js           RFC 4180 CSV parser; Excel workbook reader
   labels.js                 collision-free label placement
   config.js                 deployment options (share URL; Firebase for Google sign-in,
                             collection sync and the feedback inbox)
@@ -123,7 +123,8 @@ ohara --csv data/example_suite.csv --projection cmas_ol_CS_MS_A --table
 ```
 
 (`--table` writes the coordinates as CSV, one row per sample, with the same
-columns as the workbench's CSV button.)
+columns as the workbench's CSV button. Without `--projection` it writes the CIPW
+norm, the CMAS and Di-Ol-Ne-Qz components, the groups and Mg# instead.)
 
 CSV files are read as in the workbench: comma, semicolon or tab separated,
 decimal commas, UTF-8, UTF-16 or Windows-1252 (Excel's plain "CSV"). A row with
@@ -291,8 +292,8 @@ how it will be read, and a guess for each unknown one (units such as `(wt%)`,
 `_wt` or `%` are ignored, `Si02` becomes SiO2), which can be changed to another
 oxide, the sample label, or descriptive.
 
-Blank values are ignored, and the laboratory tokens for "not detected"
-(`n.d.`, `bdl`, `tr.`, `nil`, `-`, `<0.01`) are read as zero and reported.
+Blank values are ignored, and the laboratory tokens for "not detected" or
+"not analysed" (`n.d.`, `bdl`, `<LOD`, `tr.`, `nil`, `-`, `<0.01`, `n.a.`, `NA`, `NaN`) are read as zero and reported.
 Values of components the model does not use are not read at all. The same
 oxide may appear only once (two columns that both mean SiO2 are an error,
 not a sum); water and CO2 columns (H2O+, H2O-, LOI) are summed. Every other

@@ -90,7 +90,8 @@
       return h.trim() !== "" || rows.some(function (r) { return r[j] !== undefined && r[j].trim() !== ""; }); });
     if (keep.indexOf(false) >= 0) rows = rows.map(function (r) {
       var s = r.filter(function (_, j) { return j >= keep.length || keep[j]; }); s.line = r.line; return s; });
-    var header = rows[0].map(function (h) { return h.trim(); });
+    // SiO\u2082 is SiO2
+    var header = rows[0].map(function (h) { return h.trim().replace(/[\u2080-\u2089]/g, function (d) { return d.charCodeAt(0) - 0x2080; }); });
     var seen = {}, dup = [];
     header.forEach(function (h) {
       var k = h.toLowerCase();

@@ -150,7 +150,7 @@ OXIDE_FIELDS.forEach(function (ox) {
     + '<input id="' + id + '" data-ox="' + ox + '" inputmode="decimal" placeholder="0" autocomplete="off" spellcheck="false">';
   grid.appendChild(lab);
 });
-var NOT_DETECTED = /^(n\.?d\.?|b\.?d\.?l\.?|tr\.?|trace|nil|-|<\s*(\d+\.?\d*|\.\d+))$/i;
+var NOT_DETECTED = O.NOT_DETECTED_RE;
 function updateTotal() {
   var tot = 0, vol = 0, n = 0, bad = false;
   grid.querySelectorAll("input").forEach(function (i) {
@@ -232,12 +232,11 @@ grid.addEventListener("paste", function (e) {
   if (!text || !/[\t\n]/.test(text.trim())) return;                   // one value: an ordinary paste
   var rows = text.replace(/\r\n?/g, "\n").split("\n").filter(function (l) { return l.trim() !== ""; })
     .map(function (l) { return l.split("\t").map(function (c) { return c.trim().replace(/^(\d*),(\d+)$/, "$1.$2"); }); });
-  var names = function (c) { return OXIDE_FIELDS.indexOf(guessColumn(c)) >= 0 || guessColumn(c) === "Fe2O3*"; };
   e.preventDefault();
-  if (rows.length > 1 && rows[0].length > 1 && rows.every(function (r) { return r.length === 2; }) && rows.filter(function (r) { return names(r[0]); }).length > 1)
+  if (rows.length > 1 && rows[0].length > 1 && rows.every(function (r) { return r.length === 2; }) && rows.filter(function (r) { return isOxideHeader(r[0]); }).length > 1)
     rows = [0, 1].map(function (j) { return rows.map(function (r) { return r[j]; }); });
   var said;
-  if (rows.length > 1 && rows[0].filter(names).length > 1) {
+  if (rows.length > 1 && rows[0].filter(isOxideHeader).length > 1) {
     var ox = {}, label = "", left = [];
     rows[0].forEach(function (h, j) {
       var k = guessColumn(h), v = rows[1][j] || "";
@@ -951,7 +950,7 @@ function renderTable() {
    "__mg" Mg# | any CSV column (text -> categories, numbers -> 6 bands) */
 var COLORS = window.OharaColors, scaleCache = null;
 function mgNumber(comp) {
-  var mg = (comp.oxides.MgO || 0) / 40.304, fe = (comp.oxides.FeO || 0) / 71.844;
+  var mg = (comp.oxides.MgO || 0) / O.MW.MgO, fe = (comp.oxides.FeO || 0) / O.MW.FeO;
   return mg + fe > 0 ? 100 * mg / (mg + fe) : "";
 }
 function colorValue(d) {
@@ -1290,6 +1289,7 @@ function guessColumn(h) {
   if (/^(sample|name|label|id|analysis|spot|point)([_\-.#]?(id|no\.?|nr|name|number|#))?$/.test(k)) return "__label";
   return "__meta";
 }
+function isOxideHeader(h) { var k = guessColumn(h); return OXIDE_FIELDS.indexOf(k) >= 0 || k === "Fe2O3*"; }
 function roleText(h) {
   var k = h.toLowerCase(), a = O.DEFS.aliases[k.replace(/\s+/g, "")];
   if (LABEL_COLS.indexOf(k) >= 0) return "sample label";
@@ -1309,13 +1309,15 @@ function openMapDialog(text, name) {
       .concat(OXIDE_TARGETS.map(function (o) { return [o, (TOTAL_IRON[o] || o) + " (wt %)"]; }))
       .map(function (o) { return '<option value="' + esc(o[0]) + '"' + (o[0] === sel ? " selected" : "") + '>' + esc(o[1]) + '</option>'; }).join("");
   };
+  // a first column without a name holds the sample names, as a rule
+  var labelled = parsed.header.some(function (h) { return LABEL_COLS.indexOf(h.toLowerCase()) >= 0 || (h && guessColumn(h) === "__label"); });
   var h = '<table class="maptable"><tr><th>Column</th><th>First values</th><th>Read as</th></tr>';
   parsed.header.forEach(function (c, j) {
     var ex = parsed.records.map(function (r) { return String(r[c] === undefined ? "" : r[c]).trim(); })
       .filter(Boolean).slice(0, 3).join(", ");
     var unk = unknown.indexOf(c) >= 0;
     h += '<tr' + (unk ? ' class="unk"' : "") + '><td><code>' + esc(c) + '</code></td><td class="muted">' + esc(ex) + '</td><td>'
-      + (unk ? '<select data-col="' + j + '" aria-label="Read column ' + esc(c) + ' as">' + opts(guessColumn(c)) + '</select>' : roleText(c))
+      + (unk ? '<select data-col="' + j + '" aria-label="Read column ' + esc(c) + ' as">' + opts(c === "" && !labelled ? "__label" : guessColumn(c)) + '</select>' : roleText(c))
       + '</td></tr>';
   });
   $("mapBody").innerHTML = h + '</table>';
@@ -1339,10 +1341,18 @@ $("mapGo").addEventListener("click", function () {
 
 function importFile(f) {
   if (!f) return;
-  if (/\.(xlsx?|ods|numbers)$/i.test(f.name)) { toast("Save the spreadsheet as CSV (comma or tab separated) and use that file"); return; }
+  if (/\.(xls|xlsb|ods|numbers)$/i.test(f.name)) { toast("Save the table as .xlsx or CSV and use that file"); return; }
   setMode("dataset");
   var reader = new FileReader();
   reader.onload = function () {
+    if (/^PK\u0003\u0004/.test(String.fromCharCode.apply(null, new Uint8Array(reader.result, 0, Math.min(4, reader.result.byteLength))))) {   // a zip archive: .xlsx
+      window.OharaXLSX.toCSV(reader.result, function (cells) {
+        return cells.filter(function (c) { return isOxideHeader(c.replace(/[\u2080-\u2089]/g, function (d) { return d.charCodeAt(0) - 0x2080; })); }).length > 1;
+      }).then(function (x) {
+        importText(x.text, f.name + (x.sheets > 1 ? ", sheet " + x.sheet : ""));
+      }).catch(function (e) { $("csvReport").innerHTML = '<span class="bad">' + esc(f.name + ": " + e.message) + '</span>'; });
+      return;
+    }
     var text = CSV.decode(reader.result);
     if (text.indexOf("\u0000") >= 0) { toast(f.name + " is not a text file; save the table as CSV first"); return; }
     importText(text, f.name);
@@ -2005,6 +2015,21 @@ $("dlcsv").addEventListener("click", function () {
       [r.res.xy[0].toFixed(5), r.res.xy[1].toFixed(5), r.res.conditionNumber.toFixed(2), r.rep.ytGroup, r.res.title]).map(csvCell).join(","));
   });
   download("tetrascope_" + diagramName() + "_coordinates.csv", "text/csv", out.join("\r\n"));
+});
+
+/* components, norm and Mg# of every composition, whatever the projection; the columns of `ohara --table`
+   without a projection (_print_components in ohara/cli.py) */
+$("dlnorm").addEventListener("click", function () {
+  var rows = (state.comp ? [{ label: state.comp.label, comp: state.comp, rep: state.rep }] : []).concat(state.dataset);
+  if (!rows.length) { toast("Nothing calculated yet"); return; }
+  var norm = FELSIC.concat(MAFIC), cm = ["C", "M", "A", "S"], bt = ["Di", "Ol", "Ne", "Qz"], n4 = function (v) { return ((v || 0) + 0).toFixed(4); };
+  var out = [["label", "yoder_tilley_group", "cmas_subvolume"].concat(cm.map(function (k) { return "CMAS_" + k; }), bt.map(function (k) { return "tetra_" + k; }), norm, ["mg_number"]).join(",")];
+  rows.forEach(function (r) {
+    var mg = mgNumber(r.comp);
+    out.push([r.label, r.rep.ytGroup, r.rep.cmasSubspace].concat(cm.map(function (k) { return n4(r.rep.cmasPct[k]); }),
+      bt.map(function (k) { return n4(r.rep.basaltPct[k]); }), norm.map(function (k) { return n4(r.rep.norm[k]); }), [mg === "" ? "" : mg.toFixed(2)]).map(csvCell).join(","));
+  });
+  download("tetrascope_norms.csv", "text/csv", out.join("\r\n"));
 });
 
 // -------------------------------------------------------------- account

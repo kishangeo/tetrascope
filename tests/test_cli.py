@@ -206,7 +206,17 @@ def test_table_output():
     assert rc == 0 and [r[0] for r in rows] == ["label", "'=a", "b"], err
     assert rows[0][1:6] == ["CS", "MS", "A", "x", "y"]
     assert abs(sum(map(float, rows[1][1:4])) - 100) < 1e-3
-    assert cli("--csv", path, "--table")[0] == 2
+    assert cli("--csv", path, "--table", "--json")[0] == 2
+    # without a projection: norm and components, in the columns of the workbench's file
+    rc, out, err = cli("--csv", path, "--table")
+    rows = list(_c.reader(out.splitlines()))
+    assert rc == 0 and len(rows) == 3 and rows[0][3:11] == ["CMAS_C", "CMAS_M", "CMAS_A", "CMAS_S", "tetra_Di", "tetra_Ol", "tetra_Ne", "tetra_Qz"], err
+    assert abs(sum(map(float, rows[1][3:7])) - 100) < 1e-3
+    import re
+    with open(os.path.join(ROOT, "app", "ui.js"), encoding="utf-8") as fh:
+        js = fh.read()
+    web = [k for name in ("FELSIC", "MAFIC") for k in re.findall(r'"(\w+)"', re.search(r"var %s = \[(.*?)\]" % name, js, re.S).group(1))]
+    assert rows[0][11:-1] == web and rows[0][-1] == "mg_number"
 
 
 def test_readme_python_example():

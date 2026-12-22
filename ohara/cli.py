@@ -71,6 +71,9 @@ def _decode(data):
         return data.decode("cp1252", "replace")
 
 
+_SUBSCRIPTS = {0x2080 + d: str(d) for d in range(10)}       # SiO\u2082 is SiO2
+
+
 def _delimiter(header_line):
     """Comma, semicolon or tab: the most frequent outside quotes."""
     bare = re.sub(r'"[^"]*"', "", header_line)
@@ -136,6 +139,9 @@ def read_csv(path, patterns, lenient):
             text = _decode(fh.read())
     except OSError as exc:
         raise UsageError("cannot read %s: %s" % (path, exc.strerror or exc))
+    if text.startswith("PK\x03\x04"):
+        raise UsageError("%s is a spreadsheet, not a CSV file; save the table "
+                         "as CSV, or open it in the workbench" % path)
     lines = text.splitlines(True)
     skip = 0
     while skip < len(lines) and lines[skip].lstrip().startswith("#"):
@@ -149,7 +155,7 @@ def read_csv(path, patterns, lenient):
             raise UsageError("%s is empty" % path)
         except csv.Error as exc:
             raise UsageError("%s line %d: %s" % (path, skip + 1, exc))
-        header = [h.strip() for h in header]
+        header = [h.strip().translate(_SUBSCRIPTS) for h in header]
         lower = [h.lower() for h in header]
         dup = sorted({h for h in lower if h and lower.count(h) > 1})
         if dup:
@@ -262,6 +268,34 @@ def _print_table(reports):
                       p["title"]])
 
 
+# columns and order as in the workbench's "Norms and components" file
+NORM_COLUMNS = ("quartz", "orthoclase", "albite", "anorthite", "nepheline",
+                "leucite", "kalsilite", "acmite", "sodium_metasilicate",
+                "corundum", "diopside", "hypersthene", "olivine",
+                "wollastonite", "larnite", "magnetite", "ilmenite", "chromite",
+                "hematite", "apatite", "rutile")
+
+
+def _print_components(reports):
+    """One row per sample: groups, components, CIPW norm (wt%) and Mg#."""
+    if not reports:
+        return
+    w = csv.writer(sys.stdout, lineterminator="\n")
+    cm, bt = ("C", "M", "A", "S"), ("Di", "Ol", "Ne", "Qz")
+    w.writerow(["label", "yoder_tilley_group", "cmas_subvolume"]
+               + ["CMAS_" + k for k in cm] + ["tetra_" + k for k in bt]
+               + list(NORM_COLUMNS) + ["mg_number"])
+    for r in reports:
+        mg = r["oxides"].get("MgO", 0.0) / MW["MgO"]
+        fe = r["oxides"].get("FeO", 0.0) / MW["FeO"]
+        w.writerow([_csv_text(r["label"]), r["yoder_tilley_group"],
+                    r["cmas_subspace"]]
+                   + ["%.4f" % (r["cmas_pct"][k] + 0.0) for k in cm]
+                   + ["%.4f" % (r["basalt_pct"][k] + 0.0) for k in bt]
+                   + ["%.4f" % r["norm"].get(k, 0.0) for k in NORM_COLUMNS]
+                   + ["%.2f" % (100 * mg / (mg + fe)) if mg + fe > 0 else ""])
+
+
 def _print_projection(res):
     print("\nprojection: %s" % res["title"])
     if res.get("error"):
@@ -319,8 +353,9 @@ def main(argv=None):
                          "instead of stopping")
     ap.add_argument("--json", action="store_true", help="machine-readable output")
     ap.add_argument("--table", action="store_true",
-                    help="coordinates as CSV, one row per sample (needs "
-                         "exactly one --projection)")
+                    help="CSV, one row per sample: the coordinates in the "
+                         "given --projection, or without one the CIPW norm, "
+                         "components and groups")
     ap.add_argument("--list", action="store_true", help="list projections")
     args = ap.parse_args(argv)
     for stream in (sys.stdout, sys.stderr):     # a sample name the console cannot show is not an error
@@ -339,8 +374,8 @@ def main(argv=None):
                              % ", ".join(unknown))
         if (args.dqfm is None) != (args.temperature is None):
             raise UsageError("--dqfm and --temperature go together")
-        if args.table and (args.json or len(args.projection) != 1):
-            raise UsageError("--table needs exactly one --projection and "
+        if args.table and (args.json or len(args.projection) > 1):
+            raise UsageError("--table takes at most one --projection and "
                              "excludes --json")
         if not args.oxides and not args.csv:
             raise UsageError("give --oxides or --csv")
@@ -405,7 +440,9 @@ def main(argv=None):
         out.append(rep)
         steps.append(comp.assumption_steps)
 
-    if args.table:
+    if args.table and not args.projection:
+        _print_components(out)
+    elif args.table:
         _print_table(out)
     elif args.json:
         json.dump(out if (args.csv or len(out) > 1) else out[0], sys.stdout,

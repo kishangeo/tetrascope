@@ -123,10 +123,13 @@ function draw3D() {
     var p = proj3(xyz);
     ctx.fillStyle = ref; ctx.beginPath(); ctx.arc(p[0], p[1], 2.6, 0, 6.3); ctx.fill();
     hits3d.push({ x: p[0], y: p[1], text: phaseName(space, k) });
-    var box = { x0: p[0] + 4, y0: p[1] - 13, x1: p[0] + 6 + ctx.measureText(subs(k)).width, y1: p[1] - 1 };
-    if (names && !placed3.some(function (b) { return LABELS.overlaps(b, box); })) {
-      placed3.push(box); ctx.fillStyle = muted; label(subs(k), p[0] + 5, p[1] - 3);
-    }
+    if (!names) return;
+    var tw = ctx.measureText(subs(k)).width;      // right-above, right-below, left-above, left-below: the first that is free
+    [[5, -3], [5, 13], [-5 - tw, -3], [-5 - tw, 13]].some(function (o) {
+      var x = p[0] + o[0], y = p[1] + o[1], box = { x0: x - 1, y0: y - 10, x1: x + 1 + tw, y1: y + 2 };
+      if (x < 2 || x + tw > w - 2 || placed3.some(function (b) { return LABELS.overlaps(b, box); })) return false;
+      placed3.push(box); ctx.fillStyle = muted; label(subs(k), x, y); return true;
+    });
   });
   (state.liq || []).forEach(function (L) {
     var col = LIQ_COLORS[L.s.id], pts = L.s.points.map(function (q) {

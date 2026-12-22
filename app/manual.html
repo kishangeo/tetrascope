@@ -331,8 +331,8 @@ they may not, and the difference is informative.</p>
   <li><b>Values</b> must be finite, non-negative numbers; negative, non-numeric and infinite values are rejected with the oxide named.
       A value over 100&nbsp;wt% is a typing error (4916 for 49.16), not something to normalise away: the form refuses it, and a CSV row
       with one is skipped with the reason. A decimal comma (<code>49,16</code>) is read as a point, in the form and in semicolon- or tab-separated files.
-      Laboratory entries for <i>not detected</i> (<code>n.d.</code>, <code>bdl</code>, <code>tr.</code>, <code>nil</code>, <code>-</code>,
-      <code>&lt;0.01</code>) are read as zero and reported. Values of components the model does not use are not read at all.</li>
+      Laboratory entries for <i>not detected</i> or <i>not analysed</i> (<code>n.d.</code>, <code>bdl</code>, <code>&lt;LOD</code>, <code>tr.</code>, <code>nil</code>, <code>-</code>,
+      <code>&lt;0.01</code>, <code>n.a.</code>, <code>NA</code>, <code>NaN</code>) are read as zero and reported. Values of components the model does not use are not read at all.</li>
   <li><b>Each oxide once.</b> The same oxide in two columns (for example <code>SiO2</code> and <code>sio2</code>) is an error rather than
       being added up; only the water and CO<sub>2</sub> columns (H<sub>2</sub>O<sup>+</sup>, H<sub>2</sub>O<sup>&minus;</sup>, LOI) are summed.</li>
   <li><b>Totals</b> outside 97&ndash;102 wt% (anhydrous) are accepted with a warning: all calculations use ratios.</li>
@@ -463,7 +463,9 @@ collection, offline use) are tested in Chromium.</p>
       <code>Na2O %</code>), a <b>column check</b> lists every column with its first values and how it will be read, and
       offers a choice for the unrecognised ones: an oxide, the sample label, or descriptive (left out of the chemistry
       and available under <i>Colour points by</i>). The guesses ignore units and fix 0/O mix-ups. With <i>lenient import</i>
-      ticked, unrecognised columns are ignored without asking. Spreadsheet files (.xlsx, .ods) need saving as CSV first.</li>
+      ticked, unrecognised columns are ignored without asking. <b>Excel files</b> (.xlsx, .xlsm) are read directly, on your
+      computer like everything else: the first visible sheet with a row of oxide names is used, titles above that row are skipped, and formulas
+      give their stored results. Older .xls and .ods files need saving as .xlsx or CSV first.</li>
   <li><b>Colour points by</b> (Batch CSV) picks the column that colours the dataset points in the 3-D view, the projected
       diagram, the results table and exported figures. Text columns such as <code>group</code>, <code>suite</code>,
       <code>series</code>, <code>formation</code> or <code>locality</code> get one colour per value (up to 12; the rest share a
@@ -471,7 +473,8 @@ collection, offline use) are tested in Chromium.</p>
       are divided into six equal-width bands. Blank cells are grey. A <code>color</code> column sets the colours directly.
       By default the points are coloured by <code>group</code>, or else by the first suite-like column.</li>
   <li><b>Reloading the page</b> keeps the dataset, its colouring and the open tab as long as the browser tab stays open; closing the tab forgets them.</li>
-  <li><b>Results table</b>: click a heading to sort by it, again to reverse, and once more for the order of the file. The CSV keeps the order of the file.</li>
+  <li><b>Results table</b>: click a heading to sort by it, again to reverse, and once more for the order of the file. The CSV keeps the order of the file.
+      <b>Norms and components (CSV)</b> writes the CIPW norm, the CMAS and Di-Ol-Ne-Qz components, the groups and Mg# of the sample and every dataset row, whatever the projection.</li>
   <li><b>Linked selection</b>: hovering a point in the 3-D view or the projected diagram, or a row of the results table,
       highlights the same composition in all three. Clicking it (or Enter on a table row) pins it and opens an inspector
       with its oxides, Mg#, Yoder &amp; Tilley group, projected position and the coefficient of the projection phase;

@@ -55,7 +55,9 @@ class InputError(ValueError):
 _NUMBER_RE = re.compile(r"^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$")
 # laboratory tokens for "not detected / below detection / trace", read as 0
 _NOT_DETECTED_RE = re.compile(
-    r"^(n\.?d\.?|b\.?d\.?l\.?|tr\.?|trace|nil|-|<\s*(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?)$", re.I)
+    r"^(n\.?d\.?|n\.?/?a\.?|nan|b\.?d\.?(l\.?)?"
+    r"|<\s*(d\.?l\.?|b\.?d\.?l\.?|lod|loq|lld|mdl)|tr\.?|trace|nil|-{1,3}"
+    r"|[\u2013\u2014]|<\s*(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?)$", re.I)
 
 
 def _to_number(key, val):
@@ -114,8 +116,9 @@ def parse_oxides(raw, fe_ratio=0.15, lenient=False):
         reported. Any other key is an error - a typo such as 'Si02' would
         otherwise silently drop an oxide - unless lenient=True, when it is
         ignored and reported;
-      * "n.d.", "bdl", "tr.", "nil", "-" and "<0.01"-style entries mean not
-        detected and are read as 0 (each is reported);
+      * "n.d.", "bdl", "<LOD", "tr.", "nil", "-", "<0.01"-style entries (not
+        detected) and "n.a.", "NA", "NaN" (not analysed) are read as 0 (each
+        is reported);
       * the same oxide may appear only once (e.g. not both 'SiO2' and
         'sio2'); water and CO2 columns (H2O+, H2O-, LOI) are summed;
       * values of unused components are not read at all;
@@ -161,7 +164,7 @@ def parse_oxides(raw, fe_ratio=0.15, lenient=False):
                              % (k, seen[k], key))
         seen[k] = key
         if isinstance(val, str) and _NOT_DETECTED_RE.match(val.strip()):
-            notes.append("%s reported as '%s' (not detected): taken as 0"
+            notes.append("%s reported as '%s' (not detected or not analysed): taken as 0"
                          % (key, val.strip()))
             v = 0.0
         else:

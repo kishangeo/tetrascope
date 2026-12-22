@@ -39,7 +39,7 @@
   var COND_FAIL = 1e10, COND_WARN = 1e3, REL_TOL = 1e-9;
   var NUMBER_RE = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
   // laboratory tokens for "not detected / below detection / trace", read as 0
-  var NOT_DETECTED_RE = /^(n\.?d\.?|b\.?d\.?l\.?|tr\.?|trace|nil|-|<\s*(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?)$/i;
+  var NOT_DETECTED_RE = /^(n\.?d\.?|n\.?\/?a\.?|nan|b\.?d\.?(l\.?)?|<\s*(d\.?l\.?|b\.?d\.?l\.?|lod|loq|lld|mdl)|tr\.?|trace|nil|-{1,3}|[\u2013\u2014]|<\s*(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?)$/i;
 
   var NORM_MW = {};
   Object.keys(DEFS.norm_recipes).forEach(function (k) {
@@ -232,7 +232,7 @@
       seen[k] = key;
       var v;
       if (typeof val === "string" && NOT_DETECTED_RE.test(val.trim())) {
-        notes.push(key + " reported as '" + val.trim() + "' (not detected): taken as 0");
+        notes.push(key + " reported as '" + val.trim() + "' (not detected or not analysed): taken as 0");
         v = 0;
       } else v = toNumber(key, val);
       if (k === "FeO*" || k === "Fe2O3*") {
@@ -656,7 +656,7 @@
   }
 
   return {
-    DEFS: DEFS, MW: MW, OXIDES: OXIDES, PROJECTIONS: PROJECTIONS, NORM_MW: NORM_MW,
+    NOT_DETECTED_RE: NOT_DETECTED_RE, DEFS: DEFS, MW: MW, OXIDES: OXIDES, PROJECTIONS: PROJECTIONS, NORM_MW: NORM_MW,
     CMAS_ENDMEMBERS: CMAS_ENDMEMBERS, BASALT_ENDMEMBERS: BASALT_ENDMEMBERS,
     CMAS_PLANES: CMAS_PLANES, BASALT_PLANES: BASALT_PLANES, TETRA_VERTS: TETRA_VERTS,
     COND_WARN: COND_WARN, COND_FAIL: COND_FAIL,
