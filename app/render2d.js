@@ -2,7 +2,8 @@
  * Author: Kishan Tiwari
  *
  * OharaRender2D(U) is called once by ui.js with the state and helpers the
- * renderer shares with the rest of the workbench, and returns {draw2D, shortLabel}.
+ * renderer shares with the rest of the workbench, and returns {draw2D, shortLabel,
+ * exportOptions}.
  * U carries:
  *   O, LABELS, state, $, esc, cssVar, download, FX_COLORS, MIX_COLOR, fxMax, fxStep, mixTip,
  *   LIQ_COLORS, CURVE_STYLE, curvePressures, curveFigs, mixLegend, liqLegend, resultRows,
@@ -615,6 +616,6 @@ $("dlpng").addEventListener("click", function () {
   img.src = url;
 });
 
-return { draw2D: draw2D, shortLabel: shortLabel };
+return { draw2D: draw2D, shortLabel: shortLabel, exportOptions: exportOptions };
 };
 })(this);

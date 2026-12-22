@@ -1067,7 +1067,7 @@ var R3D = window.OharaRender3D({
   O: O, LABELS: LABELS, state: state, $: $, cssVar: cssVar, FX_COLORS: FX_COLORS, MIX_COLOR: MIX_COLOR,
   mixTip: mixTip, LIQ_COLORS: LIQ_COLORS, mixLegend: mixLegend, liqLegend: liqLegend, dataTag: dataTag,
   dataColor: dataColor, legendHTML: legendHTML, hlIndex: hlIndex, setHover: setHover,
-  togglePin: togglePin, phaseName: phaseName, subs: subs
+  togglePin: togglePin, download: download, exportOptions: R2D.exportOptions, phaseName: phaseName, subs: subs
 });
 var draw3D = R3D.draw3D, resize = R3D.resize;
 

@@ -2,8 +2,8 @@
 
 **O'Hara projection workbench** - live at <https://tetrascope.vercel.app/app/>
 
-[![Release](https://img.shields.io/badge/release-v0.19.0-blue)](https://github.com/kishangeo/tetrascope/releases/tag/v0.19.0)
-[![DOI v0.19.0](https://zenodo.org/badge/DOI/10.5281/zenodo.25439711.svg)](https://doi.org/10.5281/zenodo.25439711)
+[![Release](https://img.shields.io/badge/release-v0.19.1-blue)](https://github.com/kishangeo/tetrascope/releases/tag/v0.19.1)
+[![DOI v0.19.1](https://zenodo.org/badge/DOI/10.5281/zenodo.25517850.svg)](https://doi.org/10.5281/zenodo.25517850)
 [![DOI all versions](https://zenodo.org/badge/DOI/10.5281/zenodo.24820778.svg)](https://doi.org/10.5281/zenodo.24820778)
 
 Created by [Kishan Tiwari](https://kishangeo.github.io/) ([ORCID 0000-0003-0014-914X](https://orcid.org/0000-0003-0014-914X)).
@@ -196,7 +196,7 @@ Three panes: input on the left, diagrams in the middle, an inspector on the righ
   dashed, the two dividing planes, the reference phases, the sample, the
   dataset and the projection line; hover a point for its name; *View from*
   turns the tetrahedron so that you look from the projection phase towards the
-  target plane. Keyboard: arrow keys rotate, + and − zoom, R resets; on a
+  target plane, and *Save PNG* saves the view at the figure size. Keyboard: arrow keys rotate, + and − zoom, R resets; on a
   touch screen one finger rotates and two pinch to zoom.
 * **Linked selection**: hover or click a point in the 3-D view or the
   projected diagram, or a row of the results table, and the same composition is
@@ -558,8 +558,8 @@ run `python tools/build_definitions.py` and commit the regenerated
 Please cite the original sources of the method (O'Hara 1968; Yoder & Tilley
 1962) and this implementation:
 
-> Tiwari, K. (2026). TetraScope: O'Hara projection workbench (version 0.19.0)
-> [Software]. Zenodo. <https://doi.org/10.5281/zenodo.25439711>
+> Tiwari, K. (2026). TetraScope: O'Hara projection workbench (version 0.19.1)
+> [Software]. Zenodo. <https://doi.org/10.5281/zenodo.25517850>
 
 To cite all versions, use the concept DOI
 [10.5281/zenodo.24820778](https://doi.org/10.5281/zenodo.24820778), which

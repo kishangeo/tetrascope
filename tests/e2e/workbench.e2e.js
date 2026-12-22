@@ -159,6 +159,24 @@ async function projected(page) {
     assert(await page.locator("#inputError").isHidden() && await page.locator("#projout table").count() === 1, "error stays after the correction");
   });
 
+  await test("the 3-D view saves as a PNG at the figure size, in light colours, and leaves the screen as it was", async (page) => {
+    await ready(page);
+    await page.click("#themeSwitch");
+    const theme = await page.getAttribute("html", "data-theme"), view = () => page.$eval("#cv", (c) => c.toDataURL());
+    const was = await view();
+    const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#dl3d")]);
+    assert(dl.suggestedFilename() === "tetrascope_3d_CMAS_85mm_600dpi.png", "name " + dl.suggestedFilename());
+    const png = fs.readFileSync(await dl.path());
+    assert(png.readUInt32BE(16) === 2008 && png.indexOf(Buffer.from("pHYs")) > 0, "size " + png.readUInt32BE(16));
+    const corner = await page.evaluate(async (b64) => {
+      const i = new Image(); i.src = "data:image/png;base64," + b64; await i.decode();
+      const c = document.createElement("canvas"); c.width = i.width; c.height = i.height;
+      const g = c.getContext("2d"); g.drawImage(i, 0, 0); return [...g.getImageData(3, 3, 1, 1).data].join();
+    }, png.toString("base64"));
+    assert(corner === "255,255,255,255", "background " + corner);
+    assert(await page.getAttribute("html", "data-theme") === theme && await view() === was, "the view on screen changed");
+  });
+
   await test("a link naming an unknown diagram opens the first preset instead of failing", async (page) => {
     for (const d of [{ pr: "gone" }, { cu: { p: ["Q"], b: ["X"] } }]) {
       await page.goto("about:blank");

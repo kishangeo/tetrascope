@@ -5,7 +5,7 @@
  * renderer shares with the rest of the workbench, and returns {draw3D, resize}.
  * U carries:
  *   O, LABELS, state, $, cssVar, FX_COLORS, MIX_COLOR, mixTip, LIQ_COLORS, mixLegend,
- *   liqLegend, dataTag, dataColor, legendHTML, hlIndex, setHover, togglePin, phaseName, subs */
+ *   liqLegend, dataTag, dataColor, legendHTML, hlIndex, setHover, togglePin, download, exportOptions, phaseName, subs */
 (function (root) {
 "use strict";
 root.OharaRender3D = function (U) {
@@ -18,6 +18,8 @@ var O = U.O, LABELS = U.LABELS, state = U.state, $ = U.$, cssVar = U.cssVar, FX_
 var cv = $("cv"), ctx = cv.getContext("2d");
 var DEFAULT_ROT = { x: -0.45, y: 0.7 }, CENTRE = [0.5, 0.29, 0.2], EYE = 3.2;
 state.zoom = 1;
+/* while a figure is saved: { w, h, labels } of the drawing, which then goes to another canvas */
+var fig = null;
 var hits3d = [], inset = [0, 0], FONT = "sans-serif";
 /* the drawing is centred in the band left free by the two floating control
    bars, so the tetrahedron never sits under them on a short or narrow stage */
@@ -39,8 +41,8 @@ function rot(p) {
   return [x1, y * cx - z1 * sx, y * sx + z1 * cx];
 }
 function proj3(p) {
-  var r = rot(p), w = cv.clientWidth, h = cv.clientHeight, free = h - inset[0] - inset[1],
-    sc = Math.min(w * 0.62, h * 0.62, free * 0.75) * state.zoom, d = EYE / (EYE - r[2]);
+  var r = rot(p), w = fig ? fig.w : cv.clientWidth, h = fig ? fig.h : cv.clientHeight, free = h - inset[0] - inset[1],
+    sc = (fig ? Math.min(w, h) * 0.82 : Math.min(w * 0.62, h * 0.62, free * 0.75)) * state.zoom, d = EYE / (EYE - r[2]);
   return [w / 2 + r[0] * sc * d, inset[0] + free / 2 - r[1] * sc * d];
 }
 /* text with a halo in the panel colour, so labels stay legible over edges and planes */
@@ -66,7 +68,7 @@ function frontFaces(V) {
   });
 }
 function draw3D() {
-  var w = cv.clientWidth, h = cv.clientHeight;
+  var w = fig ? fig.w : cv.clientWidth, h = fig ? fig.h : cv.clientHeight, names = !fig || fig.labels;
   if (!w) return;
   ctx.clearRect(0, 0, w, h);
   hits3d = [];
@@ -109,9 +111,10 @@ function draw3D() {
   /* the sample's own label is drawn last but claims its place first, so
      reference-phase names give way to it rather than sit under it */
   var sxyz = state.rep && (space === "cmas" ? state.rep.xyzCmas : state.rep.xyzBasalt);
-  if (sxyz) {
+  if (sxyz && names) {
     var s0 = proj3(sxyz); ctx.font = "600 12px " + FONT;
-    placed3.push({ x0: s0[0] - 7, y0: s0[1] - 20, x1: s0[0] + 11 + ctx.measureText(state.comp.label).width, y1: s0[1] + 7 });
+    var sw = ctx.measureText(state.comp.label).width, sl = Math.max(-s0[0] - 5, Math.min(0, w - 13 - sw - s0[0]));   // moved left where the right edge would cut it
+    placed3.push({ x0: s0[0] - 7 + sl, y0: s0[1] - 20, x1: s0[0] + 11 + sl + sw, y1: s0[1] + 7 });
   }
   ctx.font = "11px " + FONT;
   Object.keys(space === "cmas" ? O.CMAS_ENDMEMBERS : O.BASALT_ENDMEMBERS).forEach(function (k) {
@@ -121,7 +124,7 @@ function draw3D() {
     ctx.fillStyle = ref; ctx.beginPath(); ctx.arc(p[0], p[1], 2.6, 0, 6.3); ctx.fill();
     hits3d.push({ x: p[0], y: p[1], text: phaseName(space, k) });
     var box = { x0: p[0] + 4, y0: p[1] - 13, x1: p[0] + 6 + ctx.measureText(subs(k)).width, y1: p[1] - 1 };
-    if (!placed3.some(function (b) { return LABELS.overlaps(b, box); })) {
+    if (names && !placed3.some(function (b) { return LABELS.overlaps(b, box); })) {
       placed3.push(box); ctx.fillStyle = muted; label(subs(k), p[0] + 5, p[1] - 3);
     }
   });
@@ -139,7 +142,7 @@ function draw3D() {
     });
   });
   var cSample = cssVar("--sample");
-  var hl = hlIndex(), ringAt = null;
+  var hl = fig ? null : hlIndex(), ringAt = null;
   state.dataRes.forEach(function (d, di) {
     var xyz = space === "cmas" ? d.rep.xyzCmas : d.rep.xyzBasalt; if (!xyz) return;
     var p = proj3(xyz), tag = dataTag(d); ctx.fillStyle = dataColor(d); ctx.globalAlpha = 0.88;
@@ -152,14 +155,16 @@ function draw3D() {
     if (sx) {
       var sp = proj3(sx);
       if ($("showline").checked && state.spec && state.spec.space === space) {
-        var q = O.tetraXYZ(O.vec(space, state.spec.points[0]));
-        if (q) {
+        // from one phase: the line runs on through the sample to the plane; from two: a line to each, which span the projection plane
+        var from = state.spec.points, reach = from.length > 1 ? 1 : 2.2;
+        from.forEach(function (k) {
+          var q = O.tetraXYZ(O.vec(space, k)); if (!q) return;
           var a = proj3(q), dir = [sx[0] - q[0], sx[1] - q[1], sx[2] - q[2]];
-          var far = proj3([q[0] + dir[0] * 2.2, q[1] + dir[1] * 2.2, q[2] + dir[2] * 2.2]);
+          var far = proj3([q[0] + dir[0] * reach, q[1] + dir[1] * reach, q[2] + dir[2] * reach]);
           ctx.setLineDash([5, 4]); ctx.strokeStyle = cSample; ctx.lineWidth = 1.3;
           ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(far[0], far[1]); ctx.stroke(); ctx.setLineDash([]);
           ctx.fillStyle = cSample; ctx.beginPath(); ctx.arc(a[0], a[1], 3.5, 0, 6.3); ctx.fill();
-        }
+        });
       }
       if (state.mc && state.mc.pts) {
         ctx.fillStyle = cSample; ctx.globalAlpha = 0.25;
@@ -184,18 +189,20 @@ function draw3D() {
         });
         ctx.beginPath(); ctx.moveTo(e[0], e[1]); ctx.lineTo(e[0] - ux * 8 - uy * 4, e[1] - uy * 8 + ux * 4);
         ctx.lineTo(e[0] - ux * 8 + uy * 4, e[1] - uy * 8 - ux * 4); ctx.closePath(); ctx.fill();
-        ctx.font = "600 11px " + FONT; label(v.label || "−" + v.m.name, e[0] + 5, e[1] + 12);
+        ctx.font = "600 11px " + FONT; if (names) label(v.label || "−" + v.m.name, e[0] + 5, e[1] + 12);
         var lq = v.pts[v.pts.length - 1];
         hits3d.push({ x: e[0], y: e[1], text: lq.tip || "after removing " + lq.f + " % " + v.title });
       });
       ctx.fillStyle = cSample; ctx.strokeStyle = panel; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(sp[0], sp[1], 6, 0, 6.3); ctx.fill(); ctx.stroke();
       ctx.font = "600 12px " + FONT;
+      if (names) {
       var lw = ctx.measureText(state.comp.label).width;   // a soft plate, so no edge or line runs through the sample's name
       ctx.save(); ctx.globalAlpha = 0.85; ctx.fillStyle = panel; ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(sp[0] + 5, sp[1] - 21, lw + 8, 18, 5); else ctx.rect(sp[0] + 5, sp[1] - 21, lw + 8, 18);
+      if (ctx.roundRect) ctx.roundRect(sp[0] + 5 + sl, sp[1] - 21, lw + 8, 18, 5); else ctx.rect(sp[0] + 5 + sl, sp[1] - 21, lw + 8, 18);
       ctx.fill(); ctx.restore();
-      ctx.fillStyle = ink; ctx.fillText(state.comp.label, sp[0] + 9, sp[1] - 8);
+      ctx.fillStyle = ink; ctx.fillText(state.comp.label, sp[0] + 9 + sl, sp[1] - 8);
+      }
       hits3d.push({ x: sp[0], y: sp[1], i: -1, text: state.comp.label + " (sample)" });
       if (hl === -1) ringAt = [sp, 11];
     }
@@ -315,6 +322,51 @@ if (reduceMotion) $("spin").disabled = true;
 setInterval(function () {
   if ($("spin").checked && !document.hidden && !$("t3d").classList.contains("hidden")) { state.rotY += 0.006; draw3D(); }
 }, 50);
+
+/* The view as a PNG for print, with the figure options of the 2-D diagram: light colours, the legend
+   below, 440 units across at 85 mm (so the 11-unit names print at 6 pt) and up to 760 on a wider page */
+$("dl3d").addEventListener("click", function () {
+  var o = U.exportOptions(), mm = o.width === "screen" ? null : Number(o.width), root = document.documentElement,
+      prev = root.getAttribute("data-theme"), shown = [ctx, inset];
+  var w = mm ? Math.min(760, Math.max(440, 440 * mm / 85)) : cv.clientWidth, h = mm ? w * 0.9 : cv.clientHeight, k = (mm ? mm / 25.4 * o.dpi : w * o.dpi / 96) / w;
+  var c = document.createElement("canvas"), rows = 0, items = [];
+  root.setAttribute("data-theme", "light");
+  try {
+    ctx.font = "11px " + FONT;
+    if (o.legend) { // measured first: the canvas needs its height
+      var x = 14;
+      $("legend3d").querySelectorAll(".sw, .lgtitle").forEach(function (el) {
+        var title = el.classList.contains("lgtitle"), t = (title ? el : el.parentNode).textContent.trim(), tw = ctx.measureText(t).width + (title ? 6 : 28);
+        if (!rows || x + tw > w - 6) { rows++; x = 14; }
+        items.push({ x: x, y: rows, t: t, el: title ? null : el }); x += tw;
+      });
+    }
+    var H = h + (rows ? rows * 17 + 8 : 0);
+    c.width = Math.round(w * k); c.height = Math.round(H * k);
+    ctx = c.getContext("2d"); inset = [0, 0];
+    ctx.setTransform(k, 0, 0, k, 0, 0);
+    fig = { w: w, h: h, labels: o.labels };
+    draw3D();
+    var sws = $("legend3d").querySelectorAll(".sw, .lgtitle");      // drawn again in the light colours
+    ctx.font = "11px " + FONT; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+    items.forEach(function (it, i) {
+      var y = h + it.y * 17 - 4;
+      if (it.el) { ctx.fillStyle = getComputedStyle(sws[i]).backgroundColor; ctx.fillRect(it.x, y - 8, 9, 9); }
+      ctx.fillStyle = "#334155"; ctx.fillText(it.t, it.x + (it.el ? 13 : 0), y);
+    });
+    if (o.bg !== "transparent") { ctx.globalCompositeOperation = "destination-over"; ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, w, H); }
+  } finally {
+    fig = null; ctx = shown[0]; inset = shown[1];
+    if (prev === null) root.removeAttribute("data-theme"); else root.setAttribute("data-theme", prev);
+    draw3D();
+  }
+  c.toBlob(function (b) {
+    b.arrayBuffer().then(function (buf) {
+      U.download("tetrascope_3d_" + (state.space === "cmas" ? "CMAS" : "Di-Ol-Ne-Qz") + (mm ? "_" + mm + "mm" : "") + "_" + o.dpi + "dpi.png", "image/png",
+        new Blob([window.OharaPNG.withDpi(buf, o.dpi)], { type: "image/png" }));
+    });
+  }, "image/png");
+});
 
 return { draw3D: draw3D, resize: resize };
 };
