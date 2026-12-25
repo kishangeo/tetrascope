@@ -5,7 +5,7 @@
  * renderer shares with the rest of the workbench, and returns {draw3D, resize}.
  * U carries:
  *   O, LABELS, state, $, cssVar, FX_COLORS, MIX_COLOR, mixTip, LIQ_COLORS, mixLegend,
- *   liqLegend, dataTag, dataColor, legendHTML, hlIndex, setHover, togglePin, download, exportOptions, phaseName, subs */
+ *   liqLegend, dataTag, dataColor, dataShape, legendHTML, hlIndex, setHover, togglePin, download, exportOptions, phaseName, subs */
 (function (root) {
 "use strict";
 root.OharaRender3D = function (U) {
@@ -149,7 +149,7 @@ function draw3D() {
   state.dataRes.forEach(function (d, di) {
     var xyz = space === "cmas" ? d.rep.xyzCmas : d.rep.xyzBasalt; if (!xyz) return;
     var p = proj3(xyz), tag = dataTag(d); ctx.fillStyle = dataColor(d); ctx.globalAlpha = 0.88;
-    ctx.beginPath(); ctx.arc(p[0], p[1], 4, 0, 6.3); ctx.fill(); ctx.globalAlpha = 1;
+    ctx.fill(new Path2D(window.OharaColors.path(U.dataShape(d), p[0], p[1], 4))); ctx.globalAlpha = 1;
     hits3d.push({ x: p[0], y: p[1], i: di, text: d.label + (tag ? " [" + tag + "]" : "") });
     if (di === hl) ringAt = [p, 9];
   });
@@ -354,7 +354,8 @@ $("dl3d").addEventListener("click", function () {
     ctx.font = "11px " + FONT; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
     items.forEach(function (it, i) {
       var y = h + it.y * 17 - 4;
-      if (it.el) { ctx.fillStyle = getComputedStyle(sws[i]).backgroundColor; ctx.fillRect(it.x, y - 8, 9, 9); }
+      if (it.el) { ctx.fillStyle = getComputedStyle(sws[i]).backgroundColor; var shape = sws[i].dataset.shape;
+        if (shape === undefined) ctx.fillRect(it.x, y - 8, 9, 9); else ctx.fill(new Path2D(window.OharaColors.path(+shape, it.x + 4.5, y - 3.5, 4.5))); }
       ctx.fillStyle = "#334155"; ctx.fillText(it.t, it.x + (it.el ? 13 : 0), y);
     });
     if (o.bg !== "transparent") { ctx.globalCompositeOperation = "destination-over"; ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, w, H); }

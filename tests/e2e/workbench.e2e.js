@@ -4,6 +4,7 @@
  *   npm run e2e            (uses the locally installed Google Chrome)
  *
  * In CI:  npx playwright-core install chromium  and  E2E_BROWSER=bundled.
+ * E2E_PART=1/3 (2/3, 3/3) runs a third of them, to run the parts side by side.
  * E2E_BROWSER can also be "msedge" or "chrome" (default); E2E_ONLY=<text>
  * runs only the workflows whose name contains <text>.
  *
@@ -21,7 +22,7 @@ const path = require("path");
 
 const ROOT = path.resolve(__dirname, "..", "..");
 const results = [];
-let server, browser, base;
+let server, browser, base, count = 0;
 
 function startServer() {
   return new Promise((resolve, reject) => {
@@ -37,6 +38,8 @@ function startServer() {
 
 async function test(name, fn) {
   if (process.env.E2E_ONLY && !name.includes(process.env.E2E_ONLY)) return;
+  const part = (process.env.E2E_PART || "1/1").split("/").map(Number);      // "2/3": every third test, from the second
+  if (count++ % part[1] !== part[0] - 1) return;
   const context = await browser.newContext({ acceptDownloads: true });
   const page = await context.newPage();
   const errors = [];
@@ -245,6 +248,30 @@ async function projected(page) {
     }, text);
     const got = await page.evaluate(() => [document.getElementById("label").value, document.querySelector('input[data-ox="SiO2"]').value, document.querySelector('input[data-ox="Na2O"]').value]);
     assert(got.join() === "B-1,49.2,2.1", "pasted: " + got);
+  });
+
+  await test("groups differ in symbol: diagram, table, legend, export, selection ring, and the switch survives a reload", async (page) => {
+    await ready(page);
+    await page.setInputFiles("#csvFile", { name: "g.csv", mimeType: "text/csv", buffer: Buffer.from("label,suite,SiO2,Al2O3,MgO,CaO\na,Koyna,50,14,9,11\nb,Bushe,48,15,10,11\nc,Neral,51,13,8,10\n") });
+    await page.waitForFunction(() => /3 plotted/.test(document.getElementById("csvReport").textContent));
+    const shapes = () => page.evaluate(() => [
+      [0, 1, 2].map((i) => document.querySelector('#svgwrap [data-i="' + i + '"]').tagName).join(),
+      [...document.querySelectorAll("#legend2d .lgin .sw")].map((e) => e.dataset.shape).join(),
+      [...document.querySelectorAll('#tabout tr[data-i] .sw')].map((e) => e.dataset.shape).join()].join(" | "));
+    assert(await shapes() === "circle,path,path | 0,1,2 | 0,1,2", "symbols: " + await shapes());
+    await page.click('[data-tab="t2d"]');
+    await page.click('#svgwrap [data-i="1"]');
+    const off = await page.evaluate(() => { const a = document.querySelector('#svgwrap [data-i="1"]').getBoundingClientRect(), b = document.getElementById("hlring").getBoundingClientRect();
+      return Math.hypot(a.x + a.width / 2 - b.x - b.width / 2, a.y + a.height / 2 - b.y - b.height / 2); });
+    assert(off < 1, "ring off its point by " + off);
+    const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#dlsvg")]);
+    const leg = /id="layer-legend"[^]*$/.exec(fs.readFileSync(await dl.path(), "utf8"))[0];
+    assert((leg.match(/<path/g) || []).length === 5 && !/<rect/.test(leg), "exported legend symbols");
+    await page.evaluate(() => document.getElementById("symbols").click());
+    assert(await shapes() === "circle,circle,circle | 0,0,0 | 0,0,0", "switched off: " + await shapes());
+    await page.reload();
+    await page.waitForFunction(() => /3 plotted/.test(document.getElementById("csvReport").textContent));
+    assert(await shapes() === "circle,circle,circle | 0,0,0 | 0,0,0", "after a reload: " + await shapes());
   });
 
   await test("a link naming an unknown diagram opens the first preset instead of failing", async (page) => {
@@ -636,7 +663,7 @@ async function projected(page) {
     await page.click('[data-tab="t2d"]');
     const legend = await page.textContent("#legend2d");
     assert(/Rift/.test(legend) && /Arc/.test(legend), "group legend missing: " + legend);
-    const fills = await page.$$eval("#svgwrap circle[fill-opacity]", (cs) => [...new Set(cs.map((c) => c.getAttribute("fill")))]);
+    const fills = await page.$$eval("#svgwrap [data-i][fill-opacity]", (cs) => [...new Set(cs.map((c) => c.getAttribute("fill")))]);
     assert(fills.length >= 2, "groups not coloured differently: " + fills);
     await page.click('[data-tab="t3d"]');
     await page.click("#viewProj");
@@ -850,13 +877,13 @@ async function projected(page) {
     await page.click('[data-tab="t2d"]');
     const leg = await page.textContent("#legend2d");
     assert(/suite:/.test(leg) && /Kilauea/.test(leg) && /Etna/.test(leg) && /no value/.test(leg), "suite legend: " + leg);
-    const fills = await page.$$eval("#svgwrap circle[data-i]", (els) => els.filter((e) => e.dataset.i !== "-1").map((e) => e.getAttribute("fill")));
+    const fills = await page.$$eval("#svgwrap [data-i]", (els) => els.filter((e) => e.dataset.i !== "-1").map((e) => e.getAttribute("fill")));
     assert(fills[0] === fills[1] && fills[2] === fills[3] && fills[0] !== fills[2] && fills[4] !== fills[0], "suite colours: " + fills);
     await page.selectOption("#colorBy", "__mg");
     assert(/Mg# \(equal bands\):/.test(await page.textContent("#legend2d")), "Mg# legend missing");
     // export: legend heading kept as text, no selection ring
     // click a point: ring in the diagram, row selected in the table, inspector open
-    await page.click('#svgwrap circle[data-i="2"]');
+    await page.click('#svgwrap [data-i="2"]');
     assert(await page.locator("#hlring").count() === 1, "no highlight ring");
     assert(/^B1/.test(await page.textContent("#inspector")), "inspector: " + await page.textContent("#inspector"));
     assert(/Plot x = /.test(await page.textContent("#inspector")), "inspector lacks the position");
@@ -1006,7 +1033,7 @@ async function projected(page) {
     await page.click('[data-mode="dataset"]');
     await page.click("#loadYT");
     await page.click('[data-tab="t2d"]');
-    const cx = () => page.getAttribute('#svgwrap circle[data-i="-1"]', "cx");
+    const cx = () => page.getAttribute('#svgwrap [data-i="-1"]', "cx");
     const x0 = await cx();
     assert(await page.isDisabled("#z2out"), "zoom out enabled at full view");
     await page.click("#z2in"); await page.click("#z2in");
@@ -1014,7 +1041,7 @@ async function projected(page) {
     assert(await page.locator("#svgwrap g[clip-path]").count() === 1, "zoomed view not clipped");
     const x1 = await cx();
     assert(x1 !== x0, "zoom did not move the sample");
-    const r = await page.getAttribute('#svgwrap circle[data-i="-1"]', "r");
+    const r = await page.getAttribute('#svgwrap [data-i="-1"]', "r");
     assert(r === "6.5", "markers must keep their size: " + r);
     await page.focus("#svgwrap");
     await page.keyboard.press("ArrowLeft");
@@ -1041,8 +1068,8 @@ async function projected(page) {
     await page.click("#z2out");   // the pinch does not swallow the next click
     assert(await zoomOf() < z1, "zoom-out click after a pinch was ignored");
     // points can still be picked when zoomed
-    const pick = await page.$$eval('#svgwrap circle[data-i]', (cs) => cs.map((c) => c.dataset.i).find((i) => i !== "-1"));
-    await page.click('#svgwrap circle[data-i="' + pick + '"]');
+    const pick = await page.$$eval('#svgwrap [data-i]', (cs) => cs.map((c) => c.dataset.i).find((i) => i !== "-1"));
+    await page.click('#svgwrap [data-i="' + pick + '"]');
     assert(await page.locator("#hlring").count() === 1, "click while zoomed did not select");
     // export keeps the zoomed view, in named layers
     const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#dlsvg")]);

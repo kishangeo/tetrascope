@@ -33,6 +33,14 @@ const many = K.scale(Array.from({length: 15}, (_, i) => 's' + i), false);
 check(many.entries.length === 12 && /^other \(4\)/.test(many.entries[11].label), 'more than 12 categories: 11 + other');
 check(many.colorOf('s14') === many.entries[11].color && many.colorOf('s0') !== many.colorOf('s14'), 'overflow shares the grey');
 
+// symbols: five shapes first, alike colours apart, grey entries and bands are circles
+check(many.entries.slice(0, 5).map(e => e.shape).join() === '0,1,2,3,4' && many.shapeOf('s0') === 0 && many.shapeOf('s3') === 3, 'first five shapes');
+check(many.shapeOf('s14') === 0 && cat.shapeOf('') === 0 && cat.shapeOf(' Kilauea ') === 1, 'grey entries are circles');
+[[0, 5, 11], [1, 6, 9], [4, 7, 10], [2, 8]].forEach(g => {
+  const all = K.scale(Array.from({length: 12}, (_, i) => 's' + i), false).entries;
+  check(new Set(g.map(i => all[i].shape)).size === g.length, 'alike colours share a shape: ' + g); });
+check(K.path(1, 10, 10, 10) === 'M1.1 1.1L18.9 1.1L18.9 18.9L1.1 18.9Z' && [0, 1, 2, 3, 4].every(i => /^M.*Z$/.test(K.path(i, 1, 2, 3))), 'path data');
+
 // numeric bands
 const num = K.scale(['40', 46, '52', 58, '64', '70', 'x'.slice(1)], false);
 check(num.type === 'num' && num.min === 40 && num.max === 70, 'numeric column: range');

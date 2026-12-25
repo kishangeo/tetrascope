@@ -1,11 +1,14 @@
 /* TetraScope - colour scales for dataset points.
  * Author: Kishan Tiwari
  *
- * scale(values, dark) -> {type, entries: [{label, color}], colorOf(value)}
+ * scale(values, dark) -> {type, entries: [{label, color, shape}], colorOf(value), shapeOf(value)}
  *   text values    -> "cat": up to 12 colours in order of first appearance,
  *                     the rest share a grey "other" entry
  *   numeric values -> "num": 6 equal-width bands between min and max
  *   empty values   -> a grey "no value" entry in both cases
+ * shape: 0 circle, 1 square, 2 triangle, 3 diamond, 4 inverted triangle, so that
+ * groups can be told apart without their colour; bands and grey entries are circles.
+ * path(shape, x, y, r) gives the outline as SVG path data (also for Path2D).
  * Bands rather than a continuous ramp keep the legend a list of swatches,
  * identical on screen and in exported figures. No DOM access: testable in Node. */
 (function (root) {
@@ -17,6 +20,7 @@
   // perceptually ordered (viridis-like), dark enough on white / light enough on black
   var SEQ_LIGHT = ["#2c115f", "#3e4a89", "#26828e", "#35a56b", "#7fa82b", "#c98f06"];
   var SEQ_DARK = ["#9d8cf5", "#6aa8e0", "#3fc1c0", "#5fd38d", "#b7dd55", "#fde725"];
+  var CAT_SHAPE = [0, 1, 2, 3, 4, 2, 0, 1, 3, 2, 0, 4];      // colours that look alike (the blues, the greens) differ in shape
   var GREY_LIGHT = "#9aa3ad", GREY_DARK = "#6b7480";
   var MAX_CAT = 12, BANDS = 6;
   var NUM_RE = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
@@ -46,12 +50,12 @@
         return seq[Math.min(BANDS - 1, Math.max(0, Math.floor((Number(v) - lo) / span * BANDS)))];
       };
       if (anyBlank) entries.push({ label: "no value", color: grey });
-      return { type: "num", min: lo, max: hi, entries: entries, colorOf: colorOf };
+      return { type: "num", min: lo, max: hi, entries: entries, colorOf: colorOf, shapeOf: function () { return 0; } };
     }
     var pal = dark ? CAT_DARK : CAT_LIGHT, order = [], index = Object.create(null);   // "constructor" is a value too
     present.forEach(function (v) { var k = String(v).trim(); if (!(k in index)) { index[k] = order.length; order.push(k); } });
     var keep = order.length > MAX_CAT ? MAX_CAT - 1 : order.length;
-    order.slice(0, keep).forEach(function (k, i) { entries.push({ label: k, color: pal[i] }); });
+    order.slice(0, keep).forEach(function (k, i) { entries.push({ label: k, color: pal[i], shape: CAT_SHAPE[i] }); });
     if (order.length > keep) entries.push({ label: "other (" + (order.length - keep) + ")" + (anyBlank ? " or no value" : ""), color: grey });
     if (anyBlank && !(order.length > keep)) entries.push({ label: "no value", color: grey });
     colorOf = function (v) {
@@ -59,10 +63,23 @@
       var i = index[String(v).trim()];
       return i !== undefined && i < keep ? pal[i] : grey;
     };
-    return { type: "cat", entries: entries, colorOf: colorOf };
+    var shapeOf = function (v) {
+      var i = blank(v) ? undefined : index[String(v).trim()];
+      return i !== undefined && i < keep ? CAT_SHAPE[i] : 0;
+    };
+    return { type: "cat", entries: entries, colorOf: colorOf, shapeOf: shapeOf };
   }
 
-  var api = { scale: scale, MAX_CAT: MAX_CAT, BANDS: BANDS };
+  /* the shapes cover about the same area as a circle of radius r */
+  function path(shape, x, y, r) {
+    var n = function (v) { return +v.toFixed(2); };
+    if (!shape) return "M" + n(x - r) + " " + n(y) + "a" + n(r) + " " + n(r) + " 0 1 0 " + n(2 * r) + " 0a" + n(r) + " " + n(r) + " 0 1 0 " + n(-2 * r) + " 0Z";
+    var pts = shape === 1 ? [[-0.89, -0.89], [0.89, -0.89], [0.89, 0.89], [-0.89, 0.89]]
+      : shape === 3 ? [[0, -1.25], [1.25, 0], [0, 1.25], [-1.25, 0]] : [[0, -1.35], [1.17, 0.68], [-1.17, 0.68]];
+    return "M" + pts.map(function (p) { return n(x + p[0] * r) + " " + n(y + (shape === 4 ? -1 : 1) * p[1] * r); }).join("L") + "Z";
+  }
+
+  var api = { path: path, scale: scale, MAX_CAT: MAX_CAT, BANDS: BANDS };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.OharaColors = api;
 })(this);

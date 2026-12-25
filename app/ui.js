@@ -897,7 +897,7 @@ function renderAssume() {
 function resultRows() {
   var rows = [];
   if (state.res) rows.push({ i: -1, label: state.comp.label, rep: state.rep, res: state.res, group: "" });
-  state.dataRes.forEach(function (d, i) { if (d.res) rows.push({ i: i, label: d.label, rep: d.rep, res: d.res, group: dataTag(d), color: dataColor(d) }); });
+  state.dataRes.forEach(function (d, i) { if (d.res) rows.push({ i: i, label: d.label, rep: d.rep, res: d.res, group: dataTag(d), color: dataColor(d), shape: dataShape(d) }); });
   return rows;
 }
 /* results table order: a click on a heading sorts up, the next down, the next back to the order of the file */
@@ -938,7 +938,7 @@ function renderTable() {
     + sortHead("x", "x", "n xy") + sortHead("y", "y", "n xy") + sortHead("yt", "Yoder &amp; Tilley group") + '</tr>';
   sortRows(rows).forEach(function (r) {
     h += '<tr data-i="' + r.i + '" tabindex="0"><td>' + esc(r.label) + '</td>'
-      + (groups ? '<td>' + (r.i >= 0 ? '<span class="sw" style="background:' + esc(r.color) + '"></span>' : "") + esc(r.group) + '</td>' : "")
+      + (groups ? '<td>' + (r.i >= 0 ? '<span class="sw" data-shape="' + r.shape + '" style="background:' + esc(r.color) + '"></span>' : "") + esc(r.group) + '</td>' : "")
       + keys.map(function (k) { return '<td class="n">' + fmt(r.res.components[k], 2) + '</td>'; }).join("")
       + '<td class="n xy">' + fmt(r.res.xy[0], 4) + '</td><td class="n xy">' + fmt(r.res.xy[1], 4) + '</td><td>' + esc(r.rep.ytGroup.split(" (")[0]) + '</td></tr>';
   });
@@ -980,22 +980,28 @@ function dataColor(d) {
   if (state.colorBy === "__color" && d.color) return d.color;
   return cssVar("--data");
 }
+function symbolsOn() { return $("symbols").checked; }
+function dataShape(d) {
+  var sc = symbolsOn() && colorScale();
+  return sc ? sc.shapeOf(colorValue(d)) : 0;
+}
+/* data-shape: drawn as this shape on the page (apple.css) and in exported legends */
 function legendHTML() {
-  var h = '<span><span class="sw" style="background:var(--sample)"></span>Sample</span>';
+  var h = '<span><span class="sw" data-shape="0" style="background:var(--sample)"></span>Sample</span>';
   if (state.dataRes.length) {
     var sc = colorScale();
     if (sc) {
       h += '<span class="lgtitle">' + esc(colorLabel()) + (sc.type === "num" ? " (equal bands)" : "") + ':</span>';
-      sc.entries.forEach(function (e) { h += '<span class="lgin"><span class="sw" style="background:' + esc(e.color) + '"></span>' + esc(e.label) + '</span>'; });
+      sc.entries.forEach(function (e) { h += '<span class="lgin"><span class="sw" data-shape="' + (symbolsOn() && e.shape || 0) + '" style="background:' + esc(e.color) + '"></span>' + esc(e.label) + '</span>'; });
     } else if (state.colorBy === "__color") {
       var seen = {};
       state.dataRes.forEach(function (d) {
         var c = dataColor(d); if (seen[c]) return; seen[c] = 1;
-        h += '<span><span class="sw" style="background:' + esc(c) + '"></span>' + esc(d.group || "Dataset") + '</span>';
+        h += '<span><span class="sw" data-shape="0" style="background:' + esc(c) + '"></span>' + esc(d.group || "Dataset") + '</span>';
       });
-    } else h += '<span><span class="sw" style="background:var(--data)"></span>Dataset</span>';
+    } else h += '<span><span class="sw" data-shape="0" style="background:var(--data)"></span>Dataset</span>';
   }
-  return h + '<span><span class="sw" style="background:var(--ref)"></span>Reference phases</span>';
+  return h + '<span><span class="sw" data-shape="0" style="background:var(--ref)"></span>Reference phases</span>';
 }
 function fillColorBy(columns, hasColor, groupKey) {
   var sel = $("colorBy"), opts = [["", "One colour"]];
@@ -1030,7 +1036,7 @@ function ring2D() {
   if (i === null || !svg) return;
   var pt = svg.querySelector('[data-i="' + i + '"]'); if (!pt) return;
   var c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-  c.id = "hlring"; c.setAttribute("cx", pt.getAttribute("cx")); c.setAttribute("cy", pt.getAttribute("cy"));
+  c.id = "hlring"; c.setAttribute("cx", pt.getAttribute("cx") || pt.dataset.x); c.setAttribute("cy", pt.getAttribute("cy") || pt.dataset.y);
   c.setAttribute("r", i === -1 ? 11 : 9); c.setAttribute("fill", "none"); c.setAttribute("stroke", cssVar("--ink"));
   c.setAttribute("stroke-width", "2"); c.setAttribute("pointer-events", "none");
   svg.appendChild(c);
@@ -1100,7 +1106,7 @@ var R2D = window.OharaRender2D({
   FX_COLORS: FX_COLORS, MIX_COLOR: MIX_COLOR, fxMax: fxMax, fxStep: fxStep, mixTip: mixTip,
   LIQ_COLORS: LIQ_COLORS, CURVE_STYLE: CURVE_STYLE, curvePressures: curvePressures, curveFigs: curveFigs,
   mixLegend: mixLegend, liqLegend: liqLegend, resultRows: resultRows, dataTag: dataTag,
-  dataColor: dataColor, legendHTML: legendHTML, ring2D: ring2D, diagramName: diagramName, phaseName: phaseName, subs: subs
+  dataColor: dataColor, dataShape: dataShape, legendHTML: legendHTML, ring2D: ring2D, diagramName: diagramName, phaseName: phaseName, subs: subs
 });
 var draw2D = R2D.draw2D, shortLabel = R2D.shortLabel;
 
@@ -1108,7 +1114,7 @@ var draw2D = R2D.draw2D, shortLabel = R2D.shortLabel;
 var R3D = window.OharaRender3D({
   O: O, LABELS: LABELS, state: state, $: $, cssVar: cssVar, FX_COLORS: FX_COLORS, MIX_COLOR: MIX_COLOR,
   mixTip: mixTip, LIQ_COLORS: LIQ_COLORS, mixLegend: mixLegend, liqLegend: liqLegend, dataTag: dataTag,
-  dataColor: dataColor, legendHTML: legendHTML, hlIndex: hlIndex, setHover: setHover,
+  dataColor: dataColor, dataShape: dataShape, legendHTML: legendHTML, hlIndex: hlIndex, setHover: setHover,
   togglePin: togglePin, download: download, exportOptions: R2D.exportOptions, phaseName: phaseName, subs: subs
 });
 var draw3D = R3D.draw3D, resize = R3D.resize;
@@ -1261,6 +1267,7 @@ function restoreAfterReload() {
   if (d && Array.isArray(d.records)) {
     var r = d.records; r.columns = d.columns; r.hasColor = d.hasColor; r.groupKey = d.groupKey; r.turned = d.turned; r.note = d.note; by = d.colorBy;
     loadRecords(r, d.name, !!d.lenient);
+    if (d.plain) { $("symbols").checked = false; $("symbols").dispatchEvent(new Event("change")); }
     if (by !== undefined) { $("colorBy").value = by; $("colorBy").dispatchEvent(new Event("change")); }
   }
   var b = tab && [].filter.call(document.querySelectorAll("[data-tab]"), function (x) { return x.dataset.tab === tab; })[0];
@@ -1405,6 +1412,13 @@ $("csvFile").addEventListener("change", function () { importFile(this.files && t
 $("dropcsv").addEventListener("click", function () {
   state.dataset = []; state.raw = null; state.pin = null; state.hover = null; $("csvReport").textContent = ""; keepDataset(null);
   $("colorByRow").classList.add("hidden"); runProjection(); renderInspector();
+});
+$("symbols").addEventListener("change", function () {
+  renderAll();
+  try {
+    var d = JSON.parse(sessionStorage.getItem(KEY_DATA));
+    if (d) { d.plain = !this.checked; keepDataset(d); }
+  } catch (e) {}
 });
 $("colorBy").addEventListener("change", function () {
   state.colorBy = this.value; renderAll();

@@ -311,3 +311,11 @@ th[aria-sort=descending] .sortb::after{content:" \2193"}
   h2,h3,h4{break-after:avoid}
 }
 #tabout td:last-child{white-space:normal;min-width:150px}
+
+/* symbols of dataset groups in the legends and the results table; the shapes of path() in colors.js */
+.sw[data-shape="0"],#tabout .sw[data-shape="0"]{border-radius:50%}
+.sw[data-shape="1"],#tabout .sw[data-shape="1"]{border-radius:0;transform:scale(.9)}
+.sw[data-shape="2"],.sw[data-shape="3"],.sw[data-shape="4"],#tabout .sw[data-shape]:not([data-shape="0"]){border-radius:0}
+.sw[data-shape="2"]{clip-path:polygon(50% 0,100% 100%,0 100%)}
+.sw[data-shape="3"]{clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);transform:scale(1.15)}
+.sw[data-shape="4"]{clip-path:polygon(0 0,100% 0,50% 100%)}

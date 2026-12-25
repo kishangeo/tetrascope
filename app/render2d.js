@@ -7,7 +7,7 @@
  * U carries:
  *   O, LABELS, state, $, esc, cssVar, download, FX_COLORS, MIX_COLOR, fxMax, fxStep, mixTip,
  *   LIQ_COLORS, CURVE_STYLE, curvePressures, curveFigs, mixLegend, liqLegend, resultRows,
- *   dataTag, dataColor, legendHTML, ring2D, diagramName, phaseName, subs */
+ *   dataTag, dataColor, dataShape, legendHTML, ring2D, diagramName, phaseName, subs */
 (function (root) {
 "use strict";
 root.OharaRender2D = function (U) {
@@ -293,9 +293,11 @@ function draw2D() {
     markers.push({ x: p[0], y: p[1], r: 4.5 });
     var tag = dataTag(d), out = negative(d.res);
     if (out) beyond.push(d.label);
-    s.push('<circle data-i="' + di + '" cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="4.5" fill="' + (out ? panel : esc(col))
+    var shape = U.dataShape(d), tagName = shape ? "path" : "circle";
+    s.push('<' + tagName + ' data-i="' + di + (shape ? '" data-x="' + p[0].toFixed(1) + '" data-y="' + p[1].toFixed(1) + '" stroke-linejoin="round" d="' + window.OharaColors.path(shape, p[0], p[1], 4.5)
+      : '" cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="4.5') + '" fill="' + (out ? panel : esc(col))
       + '" fill-opacity="0.85" stroke="' + (out ? esc(col) : panel) + '" stroke-width="' + (out ? 1.8 : 0.8) + '"><title>' + esc(d.label + (tag ? " [" + tag + "]" : "") + ": "
-      + Object.keys(d.res.components).map(function (k) { return k + " " + d.res.components[k].toFixed(1); }).join(", ")) + '</title></circle>');
+      + Object.keys(d.res.components).map(function (k) { return k + " " + d.res.components[k].toFixed(1); }).join(", ")) + '</title></' + tagName + '>');
     if (showDataLabels) items.push({ x: p[0], y: p[1], text: shortLabel(d.label), size: 10, r: 4.5, priority: 2, fill: col });
     else reserved.push({ x0: p[0] - 5.5, y0: p[1] - 5.5, x1: p[0] + 5.5, y1: p[1] + 5.5 });
   });
@@ -513,7 +515,7 @@ function exportFigure(o) {
     exporting = true; draw2D();
     if (o.legend) Array.prototype.forEach.call($("legend2d").querySelectorAll(".sw, .lgtitle"), function (sw) {
       if (sw.classList.contains("lgtitle")) legend.push({ c: null, t: sw.textContent.trim() });
-      else legend.push({ c: getComputedStyle(sw).backgroundColor, t: sw.parentNode.textContent.trim(), grouped: sw.parentNode.classList.contains("lgin") });
+      else legend.push({ c: getComputedStyle(sw).backgroundColor, shape: sw.dataset.shape, t: sw.parentNode.textContent.trim(), grouped: sw.parentNode.classList.contains("lgin") });
     });
     var svg = document.querySelector("#svgwrap svg"), bottom = 0, top = Infinity, hdBot = 0;
     svg = svg ? svg.cloneNode(true) : null;
@@ -574,9 +576,10 @@ function exportFigure(o) {
       inGroup = !it.c || !!it.grouped;
       var x = 20 + col * colW, y = y0 + row * rowH;
       col += span; if (col >= per) newRow();
-      var r = document.createElementNS(NS, "rect");
-      r.setAttribute("x", x); r.setAttribute("y", y + 4 * k); r.setAttribute("width", 10 * k); r.setAttribute("height", 10 * k);
-      r.setAttribute("rx", 2); r.setAttribute("fill", it.c);
+      var r = document.createElementNS(NS, it.shape === undefined ? "rect" : "path");
+      if (it.shape !== undefined) r.setAttribute("d", window.OharaColors.path(+it.shape, x + 5 * k, y + 9 * k, 4.8 * k));
+      else r.setAttribute("x", x); if (it.shape === undefined) { r.setAttribute("y", y + 4 * k); r.setAttribute("width", 10 * k); r.setAttribute("height", 10 * k); r.setAttribute("rx", 2); }
+      r.setAttribute("fill", it.c);
       var t = document.createElementNS(NS, "text");
       t.setAttribute("x", it.c ? x + 15 * k : x); t.setAttribute("y", y + 13 * k); t.textContent = it.t;
       if (it.c) g.appendChild(r); else t.setAttribute("font-weight", "600");
