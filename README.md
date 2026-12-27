@@ -206,14 +206,15 @@ Three panes: input on the left, diagrams in the middle, an inspector on the righ
 * **Projected diagram**: any preset, or a custom projection from one point onto a
   plane (ternary) or from two points onto a join (binary). Faint grid, ticks
   every 10 % on all edges, labels placed without overlaps. Dataset points are
-  coloured by any column (*Colour points by*: group, suite, locality, an oxide), with a symbol for each group of a text column
-  or Mg#, as categories or six equal-width bands, with the legend in exports
-  too. Export as SVG, PNG or CSV;
+  coloured by any column (*Colour points by*: group, suite, locality, an oxide
+  or Mg#), as categories, each with its own colour and symbol, or six
+  equal-width bands, with the legend in exports too. Export as SVG, PNG or CSV;
   figure presets set the width for journal columns (85, 120, 175 mm), the PNG
   resolution (300-1200 dpi, written into the file), a white or transparent
   background, and whether labels and legend are included. Zoom (buttons,
   Ctrl + wheel, two-finger pinch, + and − keys) and pan (drag, arrow keys) spread a crowded
-  corner apart at constant symbol size; exports show the current view, and
+  corner apart at constant symbol size, *Fit* zooms to the points, and the
+  zoomed grid lines are named and numbered; exports show the current view, and
   the SVG comes in named layers (frame, data, boundaries, fractionation,
   labels, legend and so on) for Inkscape or Illustrator.
 * **Inspector**: Yoder & Tilley group, CMAS subvolume and the side of each
