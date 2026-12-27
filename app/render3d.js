@@ -18,6 +18,7 @@ var O = U.O, LABELS = U.LABELS, state = U.state, $ = U.$, cssVar = U.cssVar, FX_
 var cv = $("cv"), ctx = cv.getContext("2d");
 var DEFAULT_ROT = { x: -0.45, y: 0.7 }, CENTRE = [0.5, 0.29, 0.2], EYE = 3.2;
 state.zoom = 1;
+var pivot = null;                           // after Fit: { p, space }, the point the view turns and zooms about
 /* while a figure is saved: { w, h, labels } of the drawing, which then goes to another canvas */
 var fig = null;
 var hits3d = [], inset = [0, 0], FONT = "sans-serif";
@@ -36,7 +37,7 @@ function resize() {
 window.addEventListener("resize", function () { resize(); });
 function rot(p) {
   var cx = Math.cos(state.rotX), sx = Math.sin(state.rotX), cy = Math.cos(state.rotY), sy = Math.sin(state.rotY);
-  var x = p[0] - CENTRE[0], y = p[1] - CENTRE[1], z = p[2] - CENTRE[2];
+  var o = pivot ? pivot.p : CENTRE, x = p[0] - o[0], y = p[1] - o[1], z = p[2] - o[2];
   var x1 = x * cy + z * sy, z1 = -x * sy + z * cy;
   return [x1, y * cx - z1 * sx, y * sx + z1 * cx];
 }
@@ -71,7 +72,9 @@ function draw3D() {
   var w = fig ? fig.w : cv.clientWidth, h = fig ? fig.h : cv.clientHeight, names = !fig || fig.labels;
   if (!w) return;
   ctx.clearRect(0, 0, w, h);
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip();      // a zoomed figure must not run over its legend
   hits3d = [];
+  if (pivot && pivot.space !== state.space) { pivot = null; state.zoom = 1; }
   var space = state.space, V = O.TETRA_VERTS;
   var labels = space === "cmas" ? ["C", "M", "A", "S"] : ["Di", "Ol", "Ne", "Qz"];
   var ink = cssVar("--ink"), muted = cssVar("--muted"), ref = cssVar("--ref"), panel = cssVar("--panel");
@@ -227,10 +230,11 @@ function draw3D() {
     ctx.strokeStyle = ink; ctx.lineWidth = 2; ctx.setLineDash([]);
     ctx.beginPath(); ctx.arc(ringAt[0][0], ringAt[0][1], ringAt[1], 0, 6.3); ctx.stroke();
   }
+  ctx.restore();
   $("cap3d").textContent = (space === "cmas"
     ? "CMAS tetrahedron C-M-A-S with the critical plane of silica undersaturation (Di-Ol-An) and the plane of silica saturation (Di-Hy-An)."
     : "Yoder & Tilley basalt tetrahedron Di-Ol-Ne-Qz with the critical plane of silica undersaturation (Cpx-Ol-Pl) and the plane of silica saturation (Cpx-Opx-Pl).")
-    + " Hidden edges are dashed. Drag or use the arrow keys to rotate, + and − to zoom, R to reset; hover or tap a point for its name, click it to inspect.";
+    + " Hidden edges are dashed. Drag or use the arrow keys to rotate, + and − to zoom, F to fit the points, R to reset; hover or tap a point for its name, click it to inspect.";
   $("legend3d").innerHTML =
     '<span><span class="sw" style="background:' + rgba(planeCols[0], 0.7) + '"></span>Critical plane of undersaturation</span>'
     + '<span><span class="sw" style="background:' + rgba(planeCols[1], 0.7) + '"></span>Plane of silica saturation</span>' + legendHTML() + liqLegend() + mixLegend();
@@ -289,20 +293,31 @@ function endDrag(e) {
 cv.addEventListener("pointerup", endDrag);
 cv.addEventListener("pointercancel", endDrag);
 cv.addEventListener("pointerleave", function () { $("tip3d").classList.add("hidden"); setHover(null); });
-/* keyboard: arrows rotate, + and - zoom, R or 0 resets, V views from the projection phase */
-function zoom3d(f) { state.zoom = Math.min(3, Math.max(0.5, state.zoom * f)); draw3D(); }
+/* keyboard: arrows rotate, + and - zoom, F fits the points, R or 0 resets, V views from the projection phase */
+function zoom3d(f) { state.zoom = Math.min(10, Math.max(0.5, state.zoom * f)); draw3D(); }
+/* turn and zoom about the middle of the sample and the dataset, close enough that they fill the view */
+function fit3d() {
+  var q = [state.rep].concat(state.dataRes.map(function (d) { return d.rep; })).filter(Boolean)
+    .map(function (r) { return state.space === "cmas" ? r.xyzCmas : r.xyzBasalt; }).filter(Boolean);
+  if (!q.length) return;
+  var mid = [0, 1, 2].map(function (i) { var c = q.map(function (p) { return p[i]; }); return (Math.min.apply(null, c) + Math.max.apply(null, c)) / 2; });
+  var r = Math.max.apply(null, q.map(function (p) { return Math.hypot(p[0] - mid[0], p[1] - mid[1], p[2] - mid[2]); }));
+  pivot = { p: mid, space: state.space }; state.zoom = Math.min(10, Math.max(1, 0.6 / Math.max(r, 0.15))); draw3D();
+}
 cv.addEventListener("keydown", function (e) {
   var k = e.key, step = e.shiftKey ? 0.25 : 0.08;
   if (k === "ArrowLeft") state.rotY -= step; else if (k === "ArrowRight") state.rotY += step;
   else if (k === "ArrowUp") state.rotX -= step; else if (k === "ArrowDown") state.rotX += step;
   else if (k === "+" || k === "=") { e.preventDefault(); zoom3d(1.15); return; }
   else if (k === "-" || k === "_") { e.preventDefault(); zoom3d(1 / 1.15); return; }
+  else if (k === "f" || k === "F") { e.preventDefault(); fit3d(); return; }
   else if (k === "r" || k === "R" || k === "0") { e.preventDefault(); $("viewReset").click(); return; }
   else if (k === "v" || k === "V") { e.preventDefault(); viewFromProjection(); return; }
   else return;
   e.preventDefault(); $("spin").checked = false; draw3D();
 });
 $("zoomIn").addEventListener("click", function () { zoom3d(1.15); });
+$("zoomFit").addEventListener("click", fit3d);
 $("zoomOut").addEventListener("click", function () { zoom3d(1 / 1.15); });
 /* turn the tetrahedron so the line from the projection phase to the centre
  * of the target plane points straight into the screen */
@@ -319,7 +334,7 @@ function viewFromProjection() {
   $("spin").checked = false; draw3D();
 }
 $("viewProj").addEventListener("click", viewFromProjection);
-$("viewReset").addEventListener("click", function () { state.rotX = DEFAULT_ROT.x; state.rotY = DEFAULT_ROT.y; state.zoom = 1; draw3D(); });
+$("viewReset").addEventListener("click", function () { state.rotX = DEFAULT_ROT.x; state.rotY = DEFAULT_ROT.y; state.zoom = 1; pivot = null; draw3D(); });
 var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 if (reduceMotion) $("spin").disabled = true;
 setInterval(function () {

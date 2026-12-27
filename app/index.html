@@ -554,7 +554,7 @@
 
     <div id="t3d" role="tabpanel">
       <div class="stage">
-        <canvas id="cv" tabindex="0" aria-label="3-D tetrahedron. Drag or use the arrow keys to rotate, plus and minus or a two-finger pinch to zoom, R to reset, V to view from the projection phase."></canvas>
+        <canvas id="cv" tabindex="0" aria-label="3-D tetrahedron. Drag or use the arrow keys to rotate, plus and minus or a two-finger pinch to zoom, F to fit the points, R to reset, V to view from the projection phase."></canvas>
         <div class="hud bl">
           <label class="check"><input type="checkbox" id="showplanes" checked> Dividing planes</label>
           <label class="check"><input type="checkbox" id="showline" checked> Projection line</label>
@@ -564,6 +564,7 @@
           <button id="viewProj" title="Turn the tetrahedron so that you look from the projection phase towards the target plane">View from <span id="viewProjKey">Ol</span></button>
           <button id="zoomOut" title="Zoom out (minus key)" aria-label="Zoom out">&minus;</button>
           <button id="zoomIn" title="Zoom in (plus key)" aria-label="Zoom in">+</button>
+          <button id="zoomFit" title="Zoom to the sample and the dataset, and turn about them (F)">Fit</button>
           <button id="viewReset" title="Reset rotation and zoom (R)">Reset</button>
           <button id="dl3d" title="Download this 3-D view as PNG, at the width and resolution set under Figure…">Save PNG</button>
         </div>

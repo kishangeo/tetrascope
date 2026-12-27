@@ -314,6 +314,33 @@ async function projected(page) {
     assert(await said(), "the 3-D tab does not say which figure was saved");
   });
 
+  await test("Fit in the 3-D view spreads the points about the middle; Reset and another tetrahedron undo it", async (page) => {
+    await ready(page);
+    await page.evaluate(() => { document.getElementById("loadYT").click(); document.querySelector('[data-tab="t3d"]').click();
+      ["showplanes", "showline"].forEach((id) => document.getElementById(id).click()); });
+    // the box around the pixels in the dataset colour, as parts of the canvas
+    const box = () => page.evaluate(() => {
+      const c = document.getElementById("cv"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+      let x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1;
+      for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200 && d[i + 2] > 170 && d[i] < 60 && d[i + 1] < 140) {
+        const p = i / 4, x = p % c.width, y = (p - x) / c.width; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+      return { w: (x1 - x0) / c.width, h: (y1 - y0) / c.height, x: (x0 + x1) / 2 / c.width, y: (y0 + y1) / 2 / c.height, x0, y0, right: c.width - x1, bottom: c.height - y1 };
+    });
+    const same = (p, q) => ["x0", "y0", "right", "bottom"].every((k) => Math.abs(p[k] - q[k]) <= 2);   // edges are smoothed differently from draw to draw
+    const a = await box();
+    assert(a.w > 0 && a.w < 0.3, "start: " + JSON.stringify(a));
+    await page.click("#zoomFit");
+    const b = await box();
+    assert(b.w > 1.8 * a.w && Math.abs(b.x - 0.5) < 0.2 && Math.abs(b.y - 0.5) < 0.2 && Math.min(b.x0, b.y0, b.right, b.bottom) > 5, "fit: " + JSON.stringify([a, b]));
+    await page.click("#viewReset");
+    assert(same(await box(), a), "reset did not restore the view: " + JSON.stringify([a, await box()]));
+    await page.focus("#cv"); await page.keyboard.press("f");
+    assert(same(await box(), b), "the F key differs from the button");
+    const set = (v) => page.evaluate((s) => { const e = document.getElementById("space"); e.value = s; e.dispatchEvent(new Event("change", { bubbles: true })); }, v);
+    await set("basalt"); await set("cmas");
+    assert(same(await box(), a), "the fitted view was kept for another tetrahedron");
+  });
+
   await test("a link naming an unknown diagram opens the first preset instead of failing", async (page) => {
     for (const d of [{ pr: "gone" }, { cu: { p: ["Q"], b: ["X"] } }]) {
       await page.goto("about:blank");
