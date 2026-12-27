@@ -29,6 +29,18 @@ function zoom2d(f, at) {
   }
   V.z = z; draw2D();
 }
+/* zoom so that the sample and the dataset fill the view; draw2D knows where the points are */
+function fit2d() { state.view2d.fit = true; draw2D(); }
+/* the part of the line a-b inside the box, or null */
+function clipLine(a, b, box) {
+  var t0 = 0, t1 = 1, dx = b[0] - a[0], dy = b[1] - a[1];
+  var ok = [[-dx, a[0] - box.x0], [dx, box.x1 - a[0]], [-dy, a[1] - box.y0], [dy, box.y1 - a[1]]].every(function (e) {
+    if (Math.abs(e[0]) < 1e-9) return e[1] >= 0;
+    var r = e[1] / e[0]; if (e[0] < 0) t0 = Math.max(t0, r); else t1 = Math.min(t1, r);
+    return t0 < t1;
+  });
+  return ok ? [[a[0] + t0 * dx, a[1] + t0 * dy], [a[0] + t1 * dx, a[1] + t1 * dy]] : null;
+}
 function pan2d(dx, dy) { var V = state.view2d; if (V.z === 1) return; V.c = [V.c[0] - dx / V.z, V.c[1] - dy / V.z]; draw2D(); }
 (function () {
   var wrap = $("svgwrap"), drag = null, swallow = false, frame = 0, touches = {}, pinch = null;
@@ -125,6 +137,7 @@ function pan2d(dx, dy) { var V = state.view2d; if (V.z === 1) return; V.c = [V.c
     var k = e.key, st = e.shiftKey ? 120 : 40;
     if (k === "+" || k === "=") zoom2d(1.25);
     else if (k === "-" || k === "_") zoom2d(1 / 1.25);
+    else if (k === "f" || k === "F") fit2d();
     else if (k === "0" || k === "r" || k === "R") { state.view2d.z = 1; draw2D(); }
     else if (state.view2d.z > 1 && k.indexOf("Arrow") === 0)
       pan2d(k === "ArrowLeft" ? st : k === "ArrowRight" ? -st : 0, k === "ArrowUp" ? st : k === "ArrowDown" ? -st : 0);
@@ -133,6 +146,7 @@ function pan2d(dx, dy) { var V = state.view2d; if (V.z === 1) return; V.c = [V.c
   });
   $("z2in").addEventListener("click", function () { zoom2d(1.25); });
   $("z2out").addEventListener("click", function () { zoom2d(1 / 1.25); });
+  $("z2fit").addEventListener("click", fit2d);
   $("z2reset").addEventListener("click", function () { state.view2d.z = 1; draw2D(); });
 })();
 
@@ -161,6 +175,19 @@ function draw2D() {
   var V = state.view2d, vkey = spec.space + spec.points.join() + "|" + spec.basis.join();
   if (V.key !== vkey) { V.key = vkey; V.z = 1; V.c = null; }
   V.C = [SVG_W / 2, (bounds.y0 + bounds.y1) / 2];
+  if (V.fit) {
+    V.fit = false;
+    var all = [state.res].concat(state.dataRes.map(function (d) { return d.res; })).filter(Boolean), inside = all.filter(function (r) { return !negative(r); });
+    var q = (inside.length ? inside : all)        // a point beyond the edge must not keep the others small
+      .map(function (r) { return [PAD + r.xy[0] * side, baseY - (binary ? 0 : r.xy[1]) * side]; })
+      .filter(function (p) { return p[0] >= bounds.x0 && p[0] <= bounds.x1 && p[1] >= bounds.y0 && p[1] <= bounds.y1; });
+    if (q.length) {
+      var lo = [Infinity, Infinity], hi = [-Infinity, -Infinity];
+      q.forEach(function (p) { [0, 1].forEach(function (i) { lo[i] = Math.min(lo[i], p[i]); hi[i] = Math.max(hi[i], p[i]); }); });
+      V.z = Math.min(8, Math.max(1, 0.8 * Math.min((bounds.x1 - bounds.x0) / Math.max(1, hi[0] - lo[0]), (bounds.y1 - bounds.y0) / Math.max(1, hi[1] - lo[1]))));
+      V.c = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2];
+    }
+  }
   if (!V.c || V.z === 1) V.c = V.C.slice();
   var ymin = binary ? baseY : baseY - Math.sqrt(3) / 2 * side;
   V.c = [Math.min(PAD + side, Math.max(PAD, V.c[0])), Math.min(baseY, Math.max(ymin, V.c[1]))];
@@ -208,16 +235,18 @@ function draw2D() {
   if (Z > 1) s.push('<defs><clipPath id="clip2d"><rect x="' + bounds.x0 + '" y="' + bounds.y0 + '" width="' + (bounds.x1 - bounds.x0)
     + '" height="' + (bounds.y1 - bounds.y0) + '"/></clipPath></defs><g clip-path="url(#clip2d)">');
   layer("frame", "Frame");
+  // zoomed in, the scale gets finer and the grid lines are named where they leave the view
+  var step = Z < 2 ? 10 : Z < 4 ? 5 : 2, every = Z < 2 ? 20 : step, inset = null;
 
   var vertexPts;
   if (binary) {
     var a = P(0, 0), b = P(1, 0);
     vertexPts = [a, b];
     s.push(ln(a, b, ink, 1.6));
-    for (var i = 0; i <= 10; i++) {
-      var p = P(i / 10, 0);
+    for (var i = 0; i <= 100; i += step) {
+      var p = P(i / 100, 0);
       s.push(ln(p, [p[0], p[1] + 6], ink, 1));
-      if (i % 2 === 0) ticks.push({ x: p[0], y: p[1] + 19, t: String(i * 10), anchor: "middle" });
+      if (i % every === 0) ticks.push({ x: p[0], y: p[1] + 19, t: String(i), anchor: "middle" });
     }
     s.push(txt(a[0], a[1] - 16, subs(spec.basis[0]), "middle", 14, ink, 600));
     s.push(txt(b[0], b[1] - 16, subs(spec.basis[1]), "middle", 14, ink, 600));
@@ -232,11 +261,22 @@ function draw2D() {
   } else {
     var v0 = P(0, 0), v1 = P(1, 0), v2 = P(0.5, Math.sqrt(3) / 2);
     vertexPts = [v0, v1, v2];
-    for (var g = 1; g < 10; g++) {
-      var f = g / 10;
-      s.push(ln(mix(v0, v2, f), mix(v1, v2, f), line, 0.8, "2,3", 0.9));
-      s.push(ln(mix(v0, v1, f), mix(v0, v2, f), line, 0.8, "2,3", 0.9));
-      s.push(ln(mix(v1, v0, f), mix(v1, v2, f), line, 0.8, "2,3", 0.9));
+    var gridNames = [];
+    for (var g = step; g < 100; g += step) {
+      var f = g / 100;
+      // constant third, first and second vertex; each named at its left, lower and upper end
+      [[mix(v0, v2, f), mix(v1, v2, f), 2, g], [mix(v0, v2, f), mix(v0, v1, f), 0, 100 - g], [mix(v1, v2, f), mix(v1, v0, f), 1, 100 - g]].forEach(function (l) {
+        s.push(ln(l[0], l[1], line, 0.8, "2,3", 0.9));
+        if (Z < 1.5) return;
+        var c = clipLine(l[0], l[1], bounds); if (!c) return;
+        var e = l[2] === 0 ? c[1] : c[0], atL = e[0] < bounds.x0 + 1, atR = e[0] > bounds.x1 - 1, atT = e[1] < bounds.y0 + 1, atB = e[1] > bounds.y1 - 1;
+        if (!(atL || atR || atT || atB)) return;        // it ends on an edge of the triangle, which has its own ticks
+        var t = subs(spec.basis[l[2]]) + " " + l[3], w = measureText(t, 9.5) + 4, h = 11 * FS;
+        var x = Math.min(bounds.x1 - w - 2, Math.max(bounds.x0 + 4, atL ? e[0] : atR ? e[0] - w : e[0] - w / 2));
+        var y = atT ? e[1] + h + 1 : atB ? e[1] - 4 : e[1] - 3;
+        if (y - h < bounds.y0 || y > bounds.y1 - 2) return;      // cut off by the edge of the view
+        gridNames.push({ x0: x - 2, y0: y - h, x1: x + w, y1: y + 3, x: x, y: y, t: t });
+      });
     }
     s.push('<polygon points="' + [v0, v1, v2].map(function (q) { return q[0].toFixed(1) + "," + q[1].toFixed(1); }).join(" ")
       + '" fill="none" stroke="' + ink + '" stroke-width="1.6" stroke-linejoin="round"/>');
@@ -244,13 +284,27 @@ function draw2D() {
     // each edge is read as the percentage of the vertex it runs towards
     var edges = [[v0, v1, [0, 1]], [v1, v2, [0.866, -0.5]], [v2, v0, [-0.866, -0.5]]];
     edges.forEach(function (e) {
-      for (var t = 1; t < 10; t++) {
-        var q = mix(e[0], e[1], t / 10), n = e[2];
+      for (var t = step; t < 100; t += step) {
+        var q = mix(e[0], e[1], t / 100), n = e[2];
         s.push(ln(q, [q[0] + n[0] * 6, q[1] + n[1] * 6], ink, 1));
-        if (t % 2 === 0) ticks.push({ x: q[0] + n[0] * 17, y: q[1] + n[1] * 17 + 3.5, t: String(t * 10),
+        if (t % every === 0) ticks.push({ x: q[0] + n[0] * 17, y: q[1] + n[1] * 17 + 3.5, t: String(t),
                                       anchor: n[0] > 0.1 ? "start" : n[0] < -0.1 ? "end" : "middle" });
       }
     });
+    if (Z >= 1.5) {
+      // where in the triangle the view is: in the corner with the fewest points
+      var iw = 92, ih = iw * 0.866 + 14, dots = resultRows().map(function (r) { return P(r.res.xy[0], r.res.xy[1]); });
+      inset = [[0, 0], [1, 0], [0, 1], [1, 1]].map(function (c) {
+        var b = { x0: c[0] ? bounds.x1 - iw - 12 : bounds.x0 + 12, y0: c[1] ? bounds.y1 - ih - 22 * FS : bounds.y0 + 20 * FS }; b.x1 = b.x0 + iw; b.y1 = b.y0 + ih;
+        b.n = dots.filter(function (d) { return d[0] > b.x0 - 8 && d[0] < b.x1 + 8 && d[1] > b.y0 - 8 && d[1] < b.y1 + 8; }).length;
+        return b;
+      }).sort(function (a, b) { return a.n - b.n; })[0];
+      if (inset.n) inset = null; else reserved.push(inset);
+      gridNames.forEach(function (g, i) {              // where two would touch, the first stays
+        if ((inset && LABELS.overlaps(g, inset)) || dots.some(function (d) { return LABELS.overlaps(g, { x0: d[0] - 6, y0: d[1] - 6, x1: d[0] + 6, y1: d[1] + 6 }); }) || gridNames.some(function (o, j) { return j < i && o.on && LABELS.overlaps(o, g); })) return;
+        g.on = true; s.push(txt(g.x, g.y, g.t, "start", 9.5, muted)); reserved.push(g);
+      });
+    }
     // outside the corners, but never past the edge of the drawing (large text on phones and small figures)
     var c0 = v0[0] - 10, c1 = v1[0] + 10;
     if (Z === 1) {
@@ -419,6 +473,20 @@ function draw2D() {
     }
     s.push('<g class="plabel">' + txt(it.lx, it.ly, it.text, "start", it.size / FS, it.fill, it.weight) + '</g>');
   });
+  if (Z >= 1.5) {
+    layer("view", "View");
+    var box = function (b, extra) { return '<rect x="' + b.x0.toFixed(1) + '" y="' + b.y0.toFixed(1) + '" width="' + (b.x1 - b.x0).toFixed(1) + '" height="' + (b.y1 - b.y0).toFixed(1) + '" ' + extra + '/>'; };
+    s.push(box({ x0: bounds.x0 + 0.5, y0: bounds.y0 + 0.5, x1: bounds.x1 - 0.5, y1: bounds.y1 - 0.5 }, 'fill="none" stroke="' + muted + '" stroke-width="1"'));
+    if (inset) {
+      var sc = (inset.x1 - inset.x0 - 12) / side, ix = inset.x0 + 6, iy = inset.y1 - 7,
+        I = function (x, y) { return [ix + (x - PAD) * sc, iy + (y - baseY) * sc]; },
+        a0 = I(V.c[0] + (bounds.x0 - V.C[0]) / Z, V.c[1] + (bounds.y0 - V.C[1]) / Z), a1 = I(V.c[0] + (bounds.x1 - V.C[0]) / Z, V.c[1] + (bounds.y1 - V.C[1]) / Z);
+      s.push(box(inset, 'rx="4" fill="' + panel + '" stroke="' + line + '"'));
+      s.push('<path d="M' + [I(PAD, baseY), I(PAD + side, baseY), I(PAD + side / 2, baseY - side * Math.sqrt(3) / 2)].map(function (p) { return p[0].toFixed(1) + " " + p[1].toFixed(1); }).join("L") + 'Z" fill="none" stroke="' + ink + '" stroke-linejoin="round"/>');
+      s.push(box({ x0: Math.max(inset.x0 + 1, a0[0]), y0: Math.max(inset.y0 + 1, a0[1]), x1: Math.min(inset.x1 - 1, a1[0]), y1: Math.min(inset.y1 - 1, a1[1]) },
+        'fill="' + cSample + '" fill-opacity="0.18" stroke="' + cSample + '"'));
+    }
+  }
   s.push('</g>' + (Z > 1 ? '</g>' : '') + '</svg>');
   wrap.innerHTML = s.join("");
   ring2D();

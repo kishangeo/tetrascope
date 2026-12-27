@@ -2193,6 +2193,11 @@ $("togglecustom").addEventListener("click", function () { setCustom(!state.custo
 $("plagmode").addEventListener("change", recalc);
 $("feratio").addEventListener("change", function () { updateTotal(); recalc(); });
 ["showplanes", "showline"].forEach(function (id) { $(id).addEventListener("change", draw3D); });
+["dlsvg", "dlpng"].forEach(function (id) {
+  $(id).addEventListener("click", function () {
+    if (state.spec && !$("t3d").classList.contains("hidden")) toast("Saved the projected diagram. For the 3-D view, use Save PNG under it.");
+  });
+});
 document.querySelectorAll(".tabs [data-tab]").forEach(function (b) {
   b.addEventListener("click", function () {
     document.querySelectorAll(".tabs [data-tab]").forEach(function (x) { x.setAttribute("aria-selected", x === b ? "true" : "false"); });

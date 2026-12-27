@@ -274,6 +274,46 @@ async function projected(page) {
     assert(await shapes() === "circle,circle,circle | 0,0,0 | 0,0,0", "after a reload: " + await shapes());
   });
 
+  await test("Fit zooms to the points; the zoomed scale names its grid lines correctly, on screen and in the figure", async (page) => {
+    await ready(page);
+    await page.evaluate(() => { document.getElementById("loadYT").click(); document.querySelector('[data-tab="t2d"]').click(); });
+    await page.click("#z2fit");
+    const cap = await page.textContent("#cap2d");
+    assert(Number(/Zoomed ×([0-9.]+)/.exec(cap)[1]) > 2 && /1 point\(s\) outside the view/.test(cap), "fit: " + cap.slice(-160));
+    // every named grid line must pass where its name says: compare with the sample, whose components are known
+    const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#dlsvg")]);
+    const svg = fs.readFileSync(await dl.path(), "utf8");
+    const bad = await page.evaluate((t) => {
+      const d = new DOMParser().parseFromString(t, "image/svg+xml"), out = [];
+      const c = d.querySelector('[data-i="-1"]'), x = +c.getAttribute("cx"), y = +c.getAttribute("cy");
+      const comp = Object.fromEntries([...document.querySelectorAll("#projout tr")].slice(1).map((r) => [r.cells[0].textContent, +r.cells[1].textContent]));
+      const names = [...d.querySelectorAll("#layer-frame text")].map((e) => [/^(CS|MS|A) (\d+)$/.exec(e.textContent), +e.getAttribute("x"), +e.getAttribute("y")]).filter((e) => e[0]);
+      const lines = [...d.querySelectorAll("#layer-frame line[stroke-dasharray]")].map((l) => ["x1", "y1", "x2", "y2"].map((k) => +l.getAttribute(k)));
+      const slope = { A: 0, MS: 1, CS: -1 };       // horizontal, rising and falling lines
+      const dist = (l, px, py) => ((l[2] - l[0]) * (py - l[1]) - (l[3] - l[1]) * (px - l[0])) / Math.hypot(l[2] - l[0], l[3] - l[1]);
+      const kind = (l) => Math.abs(l[3] - l[1]) < 0.2 ? 0 : (l[3] - l[1]) * (l[2] - l[0]) < 0 ? 1 : -1;
+      ["A", "MS", "CS"].forEach((k) => {
+        const own = names.filter((n) => n[0][1] === k).map((n) => {
+          const l = lines.filter((q) => kind(q) === slope[k]).sort((a, b) => Math.abs(dist(a, n[1] + 14, n[2] - 3)) - Math.abs(dist(b, n[1] + 14, n[2] - 3)))[0];
+          return [+n[0][2], Math.abs(dist(l, x, y))]; }).sort((a, b) => a[0] - b[0]);
+        if (own.length < 2) { out.push(k + ": " + own.length + " names"); return; }
+        const near = own.reduce((a, b) => (a[1] < b[1] ? a : b));      // the named line nearest the sample
+        const gap = Math.abs(near[0] - comp[k]), next = own.map((o) => Math.abs(o[0] - comp[k])).sort((a, b) => a - b)[0];
+        if (gap > next + 2.5) out.push(k + ": sample at " + comp[k] + ", nearest line named " + near[0]);
+      });
+      return out;
+    }, svg);
+    assert(!bad.length, bad.join("; "));
+    assert(/id="layer-view"/.test(svg), "no locator in the figure");
+    await page.click("#z2reset");
+    assert(!/Zoomed/.test(await page.textContent("#cap2d")), "reset");
+    const said = () => page.evaluate(() => /Saved the projected diagram/.test(document.body.innerText));
+    assert(!await said(), "message shown on the diagram's own tab");
+    await page.click('[data-tab="t3d"]');
+    await Promise.all([page.waitForEvent("download"), page.click("#dlsvg")]);
+    assert(await said(), "the 3-D tab does not say which figure was saved");
+  });
+
   await test("a link naming an unknown diagram opens the first preset instead of failing", async (page) => {
     for (const d of [{ pr: "gone" }, { cu: { p: ["Q"], b: ["X"] } }]) {
       await page.goto("about:blank");
