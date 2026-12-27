@@ -344,7 +344,8 @@ async function projected(page) {
   await test("both CSV files end with the descriptive columns of the dataset's file", async (page) => {
     await ready(page);
     await page.setInputFiles("#csvFile", { name: "g.csv", mimeType: "text/csv", buffer: Buffer.from('label,suite,X,SiO2,Al2O3,MgO,CaO,locality\na,Koyna,7,50,14,9,11,"Pune, W"\nb,Bushe,,48,15,10,11,\n') });
-    if (await page.isVisible("#mapGo")) await page.click("#mapGo");
+    await page.waitForSelector("#mapGo", { state: "visible" });          // the column X is asked about
+    await page.click("#mapGo");
     await page.waitForFunction(() => /2 plotted/.test(document.getElementById("csvReport").textContent));
     for (const [tab, id] of [["t2d", "#dlcsv"], ["ttab", "#dlnorm"]]) {
       await page.click('[data-tab="' + tab + '"]');
