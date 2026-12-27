@@ -2042,13 +2042,22 @@ $("fbExport").addEventListener("click", function () {
   download("ohara_feedback.json", "application/json", JSON.stringify(fbHistory(), null, 2));
 });
 
+/* the descriptive columns of the dataset's file (suite, locality; not its oxides), added after the results in both
+   CSV files; one named like a result column gets " (file)". head: the result columns */
+function ownColumns(head) {
+  var cols = state.dataset.length && state.raw && state.raw.records.columns || [], low = head.map(function (h) { return h.toLowerCase(); });
+  cols = cols.filter(function (c) { return c && !isOxideHeader(c); });
+  return { names: cols.map(function (c) { return low.indexOf(c.toLowerCase()) < 0 ? c : c + " (file)"; }),
+           of: function (d) { return cols.map(function (c) { var v = d && d.meta && d.meta[c]; return v === undefined || v === null ? "" : v; }); } };
+}
 $("dlcsv").addEventListener("click", function () {
   var rows = resultRows(); if (!rows.length) return;
   var keys = Object.keys(rows[0].res.components);
-  var out = [["label"].concat(keys, ["x", "y", "condition_number", "yoder_tilley_group", "projection"]).map(csvCell).join(",")];
+  var head = ["label"].concat(keys, ["x", "y", "condition_number", "yoder_tilley_group", "projection"]), own = ownColumns(head);
+  var out = [head.concat(own.names).map(csvCell).join(",")];
   rows.forEach(function (r) {
     out.push([r.label].concat(keys.map(function (k) { return r.res.components[k].toFixed(4); }),
-      [r.res.xy[0].toFixed(5), r.res.xy[1].toFixed(5), r.res.conditionNumber.toFixed(2), r.rep.ytGroup, r.res.title]).map(csvCell).join(","));
+      [r.res.xy[0].toFixed(5), r.res.xy[1].toFixed(5), r.res.conditionNumber.toFixed(2), r.rep.ytGroup, r.res.title], own.of(state.dataRes[r.i])).map(csvCell).join(","));
   });
   download("tetrascope_" + diagramName() + "_coordinates.csv", "text/csv", out.join("\r\n"));
 });
@@ -2059,11 +2068,12 @@ $("dlnorm").addEventListener("click", function () {
   var rows = (state.comp ? [{ label: state.comp.label, comp: state.comp, rep: state.rep }] : []).concat(state.dataset);
   if (!rows.length) { toast("Nothing calculated yet"); return; }
   var norm = FELSIC.concat(MAFIC), cm = ["C", "M", "A", "S"], bt = ["Di", "Ol", "Ne", "Qz"], n4 = function (v) { return ((v || 0) + 0).toFixed(4); };
-  var out = [["label", "yoder_tilley_group", "cmas_subvolume"].concat(cm.map(function (k) { return "CMAS_" + k; }), bt.map(function (k) { return "tetra_" + k; }), norm, ["mg_number"]).join(",")];
+  var head = ["label", "yoder_tilley_group", "cmas_subvolume"].concat(cm.map(function (k) { return "CMAS_" + k; }), bt.map(function (k) { return "tetra_" + k; }), norm, ["mg_number"]), own = ownColumns(head);
+  var out = [head.concat(own.names).map(csvCell).join(",")];
   rows.forEach(function (r) {
     var mg = mgNumber(r.comp);
     out.push([r.label, r.rep.ytGroup, r.rep.cmasSubspace].concat(cm.map(function (k) { return n4(r.rep.cmasPct[k]); }),
-      bt.map(function (k) { return n4(r.rep.basaltPct[k]); }), norm.map(function (k) { return n4(r.rep.norm[k]); }), [mg === "" ? "" : mg.toFixed(2)]).map(csvCell).join(","));
+      bt.map(function (k) { return n4(r.rep.basaltPct[k]); }), norm.map(function (k) { return n4(r.rep.norm[k]); }), [mg === "" ? "" : mg.toFixed(2)], own.of(r)).map(csvCell).join(","));
   });
   download("tetrascope_norms.csv", "text/csv", out.join("\r\n"));
 });

@@ -293,7 +293,7 @@ function draw2D() {
     });
     if (Z >= 1.5) {
       // where in the triangle the view is: in the corner with the fewest points
-      var iw = 92, ih = iw * 0.866 + 14, dots = resultRows().map(function (r) { return P(r.res.xy[0], r.res.xy[1]); });
+      var iw = 92, ih = iw * 0.866 + 14, dots = [state.res].concat(state.dataRes.map(function (d) { return d.res; })).filter(Boolean).map(function (r) { return P(r.xy[0], r.xy[1]); });
       inset = [[0, 0], [1, 0], [0, 1], [1, 1]].map(function (c) {
         var b = { x0: c[0] ? bounds.x1 - iw - 12 : bounds.x0 + 12, y0: c[1] ? bounds.y1 - ih - 22 * FS : bounds.y0 + 20 * FS }; b.x1 = b.x0 + iw; b.y1 = b.y0 + ih;
         b.n = dots.filter(function (d) { return d[0] > b.x0 - 8 && d[0] < b.x1 + 8 && d[1] > b.y0 - 8 && d[1] < b.y1 + 8; }).length;

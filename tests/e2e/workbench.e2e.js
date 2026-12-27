@@ -341,6 +341,19 @@ async function projected(page) {
     assert(same(await box(), a), "the fitted view was kept for another tetrahedron");
   });
 
+  await test("both CSV files end with the descriptive columns of the dataset's file", async (page) => {
+    await ready(page);
+    await page.setInputFiles("#csvFile", { name: "g.csv", mimeType: "text/csv", buffer: Buffer.from('label,suite,X,SiO2,Al2O3,MgO,CaO,locality\na,Koyna,7,50,14,9,11,"Pune, W"\nb,Bushe,,48,15,10,11,\n') });
+    if (await page.isVisible("#mapGo")) await page.click("#mapGo");
+    await page.waitForFunction(() => /2 plotted/.test(document.getElementById("csvReport").textContent));
+    for (const [tab, id] of [["t2d", "#dlcsv"], ["ttab", "#dlnorm"]]) {
+      await page.click('[data-tab="' + tab + '"]');
+      const [dl] = await Promise.all([page.waitForEvent("download"), page.click(id)]);
+      const t = fs.readFileSync(await dl.path(), "utf8").split("\r\n"), x = id === "#dlcsv" ? "X (file)" : "X";
+      assert(t[0].endsWith(",suite," + x + ",locality") && t[1].endsWith(",,,") && t[2].endsWith(',Koyna,7,"Pune, W"') && t[3].endsWith(",Bushe,,"), id + ": " + t.join(" / "));
+    }
+  });
+
   await test("a link naming an unknown diagram opens the first preset instead of failing", async (page) => {
     for (const d of [{ pr: "gone" }, { cu: { p: ["Q"], b: ["X"] } }]) {
       await page.goto("about:blank");

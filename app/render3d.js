@@ -18,6 +18,8 @@ var O = U.O, LABELS = U.LABELS, state = U.state, $ = U.$, cssVar = U.cssVar, FX_
 var cv = $("cv"), ctx = cv.getContext("2d");
 var DEFAULT_ROT = { x: -0.45, y: 0.7 }, CENTRE = [0.5, 0.29, 0.2], EYE = 3.2;
 state.zoom = 1;
+var side = 0;                               // where the sample's label sits: an index into SIDES
+var SIDES = [[9, -8], [9, 19], [-9, -8], [-9, 19]];      // right or left of the point, above or below it
 var pivot = null;                           // after Fit: { p, space }, the point the view turns and zooms about
 /* while a figure is saved: { w, h, labels } of the drawing, which then goes to another canvas */
 var fig = null;
@@ -116,8 +118,21 @@ function draw3D() {
   var sxyz = state.rep && (space === "cmas" ? state.rep.xyzCmas : state.rep.xyzBasalt);
   if (sxyz && names) {
     var s0 = proj3(sxyz); ctx.font = "600 12px " + FONT;
-    var sw = ctx.measureText(state.comp.label).width, sl = Math.max(-s0[0] - 5, Math.min(0, w - 13 - sw - s0[0]));   // moved left where the right edge would cut it
-    placed3.push({ x0: s0[0] - 7 + sl, y0: s0[1] - 20, x1: s0[0] + 11 + sl + sw, y1: s0[1] + 7 });
+    var sw = ctx.measureText(state.comp.label).width, at = SIDES.map(function (o) {      // kept inside the left and right edges
+      return [Math.max(4, Math.min(w - 4 - sw, o[0] > 0 ? s0[0] + o[0] : s0[0] + o[0] - sw)), s0[1] + o[1]]; });
+    if (!drag && !$("spin").checked) {       // over as few points as possible; it stays put while the view turns
+      var dots3 = state.dataRes.map(function (d) { var x = space === "cmas" ? d.rep.xyzCmas : d.rep.xyzBasalt; return x && proj3(x); }).filter(Boolean);
+      var phases = Object.keys(space === "cmas" ? O.CMAS_ENDMEMBERS : O.BASALT_ENDMEMBERS).map(function (k) { return O.tetraXYZ(O.vec(space, k)); }).filter(Boolean).map(proj3);
+      var cost = at.map(function (a) {
+        var b = { x0: a[0] - 8, y0: a[1] - 17, x1: a[0] + sw + 8, y1: a[1] + 9 };
+        var under = function (d) { return d[0] > b.x0 && d[0] < b.x1 && d[1] > b.y0 && d[1] < b.y1; };
+        return dots3.filter(under).length + phases.filter(under).length / 2
+          + (placed3.some(function (o) { return LABELS.overlaps(o, b); }) ? 3 : 0);
+      });
+      side = cost.indexOf(Math.min.apply(null, cost));
+    }
+    var lab = at[side];
+    placed3.push({ x0: Math.min(lab[0] - 4, s0[0] - 7), y0: Math.min(lab[1] - 13, s0[1] - 7), x1: Math.max(lab[0] + sw + 4, s0[0] + 7), y1: Math.max(lab[1] + 5, s0[1] + 7) });
   }
   ctx.font = "11px " + FONT;
   Object.keys(space === "cmas" ? O.CMAS_ENDMEMBERS : O.BASALT_ENDMEMBERS).forEach(function (k) {
@@ -203,11 +218,11 @@ function draw3D() {
       ctx.beginPath(); ctx.arc(sp[0], sp[1], 6, 0, 6.3); ctx.fill(); ctx.stroke();
       ctx.font = "600 12px " + FONT;
       if (names) {
-      var lw = ctx.measureText(state.comp.label).width;   // a soft plate, so no edge or line runs through the sample's name
+      // a soft plate, so no edge or line runs through the sample's name
       ctx.save(); ctx.globalAlpha = 0.85; ctx.fillStyle = panel; ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(sp[0] + 5 + sl, sp[1] - 21, lw + 8, 18, 5); else ctx.rect(sp[0] + 5 + sl, sp[1] - 21, lw + 8, 18);
+      if (ctx.roundRect) ctx.roundRect(lab[0] - 4, lab[1] - 13, sw + 8, 18, 5); else ctx.rect(lab[0] - 4, lab[1] - 13, sw + 8, 18);
       ctx.fill(); ctx.restore();
-      ctx.fillStyle = ink; ctx.fillText(state.comp.label, sp[0] + 9 + sl, sp[1] - 8);
+      ctx.fillStyle = ink; ctx.fillText(state.comp.label, lab[0], lab[1]);
       }
       hits3d.push({ x: sp[0], y: sp[1], i: -1, text: state.comp.label + " (sample)" });
       if (hl === -1) ringAt = [sp, 11];
@@ -288,7 +303,7 @@ function endDrag(e) {
   if (!drag || e.pointerId !== drag.id) return;
   // a press that did not rotate the view is a click: pin the point under it
   if (e.type === "pointerup" && moved < 4) { var best = hit3d(e); if (best && best.i !== undefined) togglePin(best.i); }
-  drag = null;
+  drag = null; draw3D();
 }
 cv.addEventListener("pointerup", endDrag);
 cv.addEventListener("pointercancel", endDrag);
