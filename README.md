@@ -299,12 +299,17 @@ Blank values are ignored, and the laboratory tokens for "not detected" or
 "not analysed" (`n.d.`, `bdl`, `<LOD`, `tr.`, `nil`, `-`, `<0.01`, `n.a.`, `NA`, `NaN`) are read as zero and reported.
 Values of components the model does not use are not read at all. The same
 oxide may appear only once (two columns that both mean SiO2 are an error,
-not a sum); water and CO2 columns (H2O+, H2O-, LOI) are summed. Every other
-value must be a finite, non-negative number in plain decimal/scientific
+not a sum); water and CO2 columns (H2O+, H2O-, LOI) are summed,
+and a negative LOI (a gain on ignition) is read as zero; none of them enters
+the calculations. A unit of weight per cent in the name (`SIO2(WT%)`,
+`MgO [wt%]`) is understood, so GEOROC files can be read as downloaded. A row
+of a file whose oxides add up to less than 50 wt% is refused as incomplete.
+Every other value must be a finite, non-negative number in plain decimal/scientific
 notation; negative, `NaN`, `Infinity`, hex and text values are rejected with
 a message naming the oxide. The atomic Fe3+/ΣFe
-ratio (used only when total iron is given) must lie in 0-1. Total iron cannot be
-combined with FeO/Fe2O3 in one analysis. An analysis with no non-volatile oxide
+ratio (used only when total iron is given) must lie in 0-1. Total iron may stand beside
+FeO and Fe2O3, or be given both as FeOT and Fe2O3T, only where the two agree within 2 %
+(the measured FeO and Fe2O3 are used, else the first total); otherwise the analysis is refused. An analysis with no non-volatile oxide
 is rejected; an anhydrous total outside 97-102 wt% is accepted with a warning.
 
 ### CMAS (O'Hara 1968, caption to Fig.4)
@@ -397,7 +402,7 @@ presets have condition numbers below 20.
 | `test_redox` | Fe<sup>3+</sup>/ΣFe from fO<sub>2</sub> (Kress & Carmichael 1991): reference values, monotonic in fO<sub>2</sub>, identical in both engines, CLI option |
 | `test_liquids` | experimental CMAS liquids: complete rows, the printed norms of Presnall et al. (1979) reproduced, Milholland & Presnall (1998) Table 7 recalculated, the change from quartz- to olivine-normative melts with pressure |
 | `test_curves` | O'Hara's digitised boundaries: each figure tied to its projection, curves meet at his invariant points, Fig. 9 end points on the triangle edges, Fig. 10 olivine apex, tie triangles closed |
-| `test_e2e` | Chromium end-to-end (52 workflows): first load, manual links, CSV upload (quoted comma), strict headers, groups and per-row settings, share-link round trips (with overlays, multi-stage path and zoom, and malformed links), SVG/CSV export, fractionation, FC/AFC paths and their CSV, mixing, 2-D and 3-D zoom with mouse, keys and touch, collection across reloads, theme, sign-in loading under the Content-Security-Policy, offline reload with QR (runs when `npm install` has been done) |
+| `test_e2e` | Chromium end-to-end (53 workflows): first load, manual links, CSV upload (quoted comma), strict headers, groups and per-row settings, share-link round trips (with overlays, multi-stage path and zoom, and malformed links), SVG/CSV export, fractionation, FC/AFC paths and their CSV, mixing, 2-D and 3-D zoom with mouse, keys and touch, collection across reloads, theme, sign-in loading under the Content-Security-Policy, offline reload with QR (runs when `npm install` has been done) |
 | `test_ui_modules_js` | colour scales, PNG resolution chunk, and the fractionation, mixing and FC/AFC mass balance (`petro.js`), in Node |
 | `test_zenodo_metadata` | `.zenodo.json` agrees with `CITATION.cff` (title, description, keywords, licence, ORCID, reference DOIs) |
 

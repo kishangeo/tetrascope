@@ -25,7 +25,11 @@
   function alias(nk) { return Object.prototype.hasOwnProperty.call(ALIASES, nk) ? ALIASES[nk] : null; }
   var IGNORED = {};
   DEFS.ignored_components.forEach(function (c) { IGNORED[c.toLowerCase()] = c; });
-  function normKey(key) { return String(key).trim().toLowerCase().replace(/\s+/g, ""); }
+  /* lower case, no spaces, no weight-per-cent unit: "SiO2 (wt%)" is sio2 */
+  function normKey(key) { return String(key).trim().toLowerCase().replace(/\s+/g, "").replace(/[\[(](wt\.?%?|mass%|%)[\])]$/, ""); }
+  var IRON_AGREES = 0.02;     // iron given twice: relative difference taken for rounding
+  /* a negative number (a published table may use the minus sign U+2212) */
+  function isGain(val) { var s = String(val).trim().replace("\u2212", "-"); return NUMBER_RE.test(s) && parseFloat(s) < 0; }
   /* spelling hint, same rule as ohara.components.suggest */
   function suggest(key) {
     var probe = normKey(key).replace(/0/g, "o");
@@ -234,19 +238,30 @@
       if (typeof val === "string" && NOT_DETECTED_RE.test(val.trim())) {
         notes.push(key + " reported as '" + val.trim() + "' (not detected or not analysed): taken as 0");
         v = 0;
+      } else if (nk === "loi" && isGain(val)) {
+        notes.push(key + " is negative (a gain on ignition): taken as 0");
+        v = 0;
       } else v = toNumber(key, val);
       if (k === "FeO*" || k === "Fe2O3*") {
         if (v === 0) return;             // an empty total-iron box typed as 0 is not total iron
-        if (feTotal) throw InputError("total iron was given twice");
-        feTotal = [k, v]; return;
+        if (k === "Fe2O3*") v = v * (2 * MW.FeO) / MW.Fe2O3;
+        if (feTotal !== null) {
+          if (Math.abs(v - feTotal) > IRON_AGREES * feTotal) throw InputError("total iron was given twice, with different amounts");
+          notes.push("total iron given twice: '" + key + "' agrees and was not used");
+          return;
+        }
+        feTotal = v; return;
       }
       if ((k === "FeO" || k === "Fe2O3") && v > 0) splitIron = true;
       ox[k] += v;
     });
-    if (feTotal) {
-      if (splitIron) throw InputError("give either total iron (FeO*/FeOT/Fe2O3T) or FeO and Fe2O3, not both");
-      var feoTot = feTotal[0] === "FeO*" ? feTotal[1] : feTotal[1] * (2 * MW.FeO) / MW.Fe2O3;
-      var nTot = feoTot / MW.FeO, nFe3 = nTot * feRatio;
+    if (feTotal !== null && splitIron) {
+      var split = ox.FeO + ox.Fe2O3 * (2 * MW.FeO) / MW.Fe2O3;
+      if (!(ox.FeO > 0 && ox.Fe2O3 > 0) || Math.abs(split - feTotal) > IRON_AGREES * feTotal)
+        throw InputError("give either total iron (FeO*/FeOT/Fe2O3T) or FeO and Fe2O3, not both");
+      notes.push("FeO and Fe2O3 used as given; the total iron agrees with them and was not used");
+    } else if (feTotal !== null) {
+      var nTot = feTotal / MW.FeO, nFe3 = nTot * feRatio;
       ox.Fe2O3 += nFe3 / 2 * MW.Fe2O3;
       ox.FeO += (nTot - nFe3) * MW.FeO;
       notes.push("total iron split with atomic Fe3+/total Fe = " + feRatio.toFixed(3)
@@ -664,7 +679,7 @@
     classify: classify, subspace: subspace, report: report, vec: vec,
     tetraXYZ: tetraXYZ, ternaryXY: ternaryXY, availableProjections: availableProjections,
     endmemberName: endmemberName, cipwNorm: cipwNorm, cmas: cmas, vertexWeights: vertexWeights,
-    parseOxides: parseOxides, suggest: suggest, unknownColumns: unknownColumns, solveProjection: solveProjection,
+    parseOxides: parseOxides, suggest: suggest, normKey: normKey, unknownColumns: unknownColumns, solveProjection: solveProjection,
     conditionNumber: conditionNumber, sideOfPlane: sideOfPlane,
     feRatioFromFo2: feRatioFromFo2, logFo2QFM: logFo2QFM
   };

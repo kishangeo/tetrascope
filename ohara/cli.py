@@ -24,8 +24,9 @@ import re
 import sys
 
 from .api import Composition, available_projections, project, report
-from .components import (_NUMBER_RE, ALIASES, MW, InputError, _normkey,
-                         fe_ratio_from_fo2, unknown_columns)
+from .components import (_NUMBER_RE, ALIASES, MW, VOLATILES, InputError,
+                         _normkey, fe_ratio_from_fo2, parse_oxides,
+                         unknown_columns)
 from .defs import DEFS
 from .geometry import ProjectionError
 from .spaces import PROJECTION_BY_ID, PROJECTIONS
@@ -146,7 +147,7 @@ def read_csv(path, patterns, lenient):
     skip = 0
     while skip < len(lines) and lines[skip].lstrip().startswith("#"):
         skip += 1
-    with io.StringIO("".join(lines[skip:])) as fh:
+    with io.StringIO("".join(lines[skip:]), newline="") as fh:
         delimiter = _delimiter(lines[skip]) if skip < len(lines) else ","
         reader = csv.reader(fh, delimiter=delimiter)
         try:
@@ -399,6 +400,11 @@ def main(argv=None):
             if isinstance(ox, InputError):
                 raise ox
             _check_wt_percent(ox)
+            if line and sum(v for k, v in parse_oxides(
+                    ox, lenient=args.lenient)[0].items()
+                    if k not in VOLATILES) < 50:      # as in the workbench
+                raise InputError("the oxides add up to less than 50 wt%: "
+                                 "not a full analysis")
             settings = dict(fe_ratio=args.fe_ratio, plag_mode=args.plag_mode,
                             vertex_weights=args.vertex_weights)
             redox = None

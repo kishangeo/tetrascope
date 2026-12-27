@@ -59,7 +59,7 @@ def test_csv_rows_report_line_numbers_and_continue():
 
 
 def test_csv_unknown_header_is_one_clear_error():
-    path = _csv("label,Si02,MgO\nx,50,40\n")
+    path = _csv("label,Si02,MgO,CaO\nx,50,40,20\n")
     rc, _, err = cli("--csv", path)
     assert rc == 2 and "Si02" in err and "did you mean SiO2" in err
     rc, out, err = cli("--csv", path, "--lenient", "--projection", "cmas_ol_CS_MS_A")
@@ -178,8 +178,18 @@ def test_csv_without_analyses_and_over_100():
 
 
 def test_unit_suffix_hint():
-    rc, _, err = cli("--csv", _csv("label,SiO2 (wt%),MgO_wt\na,50,50\n"))
-    assert rc == 2 and "did you mean SiO2?" in err and "did you mean MgO?" in err
+    rc, _, err = cli("--csv", _csv("label,SiO2 [wt],MgO_wt\na,50,50\n"))
+    assert rc == 2 and "SiO2" not in err and "did you mean MgO?" in err
+    a = _components(_csv("SAMPLE NAME,SIO2(WT%),AL2O3 [wt %],MGO (%),CaO\nx,49.5,13.5,11,10.5\n"))
+    b = _components(_csv("label,SiO2,Al2O3,MgO,CaO\nx,49.5,13.5,11,10.5\n"))
+    assert a == b
+
+
+def test_incomplete_row_is_refused():
+    rc, out, err = cli("--csv", _csv("label,SiO2,MgO,K2O\na,50,50,\nb,,,0.4\n"), "--table")
+    assert rc == 1 and "line 3" in err and "less than 50 wt%" in err and "a," in out
+    a = _components(_csv("label,SiO2,MgO\ra,50,50\r"))          # old Macintosh line ends, as in GEOROC files
+    assert a == _components(_csv("label,SiO2,MgO\na,50,50\n"))
 
 
 def test_empty_spreadsheet_columns():

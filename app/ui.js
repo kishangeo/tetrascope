@@ -242,7 +242,7 @@ grid.addEventListener("paste", function (e) {
     table.header.forEach(function (h) {
       var k = guessColumn(h), v = String(table.records[0][h]).trim().replace(/^(\d*),(\d+)$/, "$1.$2");
       if (k === "__label" || h === "") label = label || v;
-      else if (!v) return;
+      else if (!v || (k === "H2O" && /^[-\u2212]/.test(v))) return;          // a gain on ignition: no water
       else if (k === "Fe2O3*" && NUMBER_RE.test(v)) ox["FeO*"] = (Number(v) * 2 * O.MW.FeO / O.MW.Fe2O3).toFixed(3);
       else if (OXIDE_FIELDS.indexOf(k) >= 0) ox[k] = v;
       else left.push(h);
@@ -1133,7 +1133,7 @@ function optionsKey(o) { return [o.feRatio, o.plagMode, o.vertexWeights].join();
 /* state.raw holds the rows as read; the compositions are made again when a setting of the form
    changes (see runProjection), so the sample and the dataset are always reduced the same way */
 function buildDataset() {
-  var raw = state.raw, records = raw.records, opts = dataOptions(), skipped = [], was = state.dataset.length;
+  var bad = 0, raw = state.raw, records = raw.records, opts = dataOptions(), skipped = [], plotted = [], was = state.dataset.length;
   raw.key = optionsKey(opts);
   state.dataset = [];
   records.forEach(function (rec, i) {
@@ -1146,19 +1146,38 @@ function buildDataset() {
         plagMode: o.plagMode || opts.plagMode, vertexWeights: o.vertexWeights || opts.vertexWeights,
         lenient: raw.lenient });
       checkWtPercent(c.oxides);           // recognised oxides only: a Total or ppm column is not checked
+      if (rec.line && Object.keys(c.oxides).reduce(function (s, k) { return s + (k === "H2O" || k === "CO2" ? 0 : c.oxides[k]); }, 0) < 50)
+        throw { name: "InputError", message: "the oxides add up to less than 50 wt%: not a full analysis" };      // database rows with K2O or TiO2 alone
+      if (rec.line) plotted.push(rec);
       state.dataset.push({ label: label, comp: c, rep: O.report(c), group: rec.group || "", color: rec.color || "",
                            meta: rec.meta || rec.oxides || {} });
     } catch (e) {
       if (e.name !== "InputError") throw e;
-      skipped.push((rec.line ? (records.turned ? "column " : "line ") + rec.line : label) + ": " + e.message);
+      var same = skipped.filter(function (s) { return s.why === e.message; })[0];
+      if (!same) skipped.push(same = { why: e.message, at: [] });
+      same.at.push(rec.line ? String(rec.line) : label); same.line = !!rec.line; bad++;
     }
   });
   if (state.dataset.length !== was) { state.pin = null; state.hover = null; }     // the row numbers have moved
   $("csvReport").innerHTML = esc(raw.name) + ": " + state.dataset.length + " plotted" + (records.note ? " (" + esc(records.note) + ")" : "")
-    + (skipped.length ? ', <span class="warn">' + skipped.length + " skipped</span><ul>"
-      + skipped.slice(0, 8).map(function (s) { return "<li>" + esc(s) + "</li>"; }).join("")
-      + (skipped.length > 8 ? "<li>and " + (skipped.length - 8) + " more</li>" : "") + "</ul>" : "")
+    + (skipped.length ? ', <span class="warn">' + bad + " skipped</span><ul>"
+      + skipped.slice(0, 8).map(function (s) {
+        return "<li>" + esc((s.line ? (records.turned ? "column" : "line") + (s.at.length > 1 ? "s " : " ") : "") + firstOf(s.at) + ": " + s.why) + "</li>"; }).join("")
+      + (skipped.length > 8 ? "<li>and " + (skipped.length - 8) + " more reasons</li>" : "") + "</ul>" : "")
+    + missingNote(plotted, !!records.turned)
     + (records.length ? "" : ' <span class="warn">(no rows below the header line)</span>');
+}
+function firstOf(list) { return list.slice(0, 3).join(", ") + (list.length > 3 ? " and " + (list.length - 3) + " more" : ""); }
+/* rows without a value for a major oxide that the file does have: read as 0, which moves their points */
+function missingNote(recs, turned) {
+  var names = {}, has = recs.map(function (r) {
+    var o = {}; Object.keys(r.oxides).forEach(function (h) { o[names[h] = names[h] || O.DEFS.aliases[O.normKey(h)] || h] = 1; }); return o; });
+  var major = ["SiO2", "Al2O3", "MgO", "CaO"].filter(function (k) { return has.some(function (o) { return o[k]; }); }), lack = {}, at = [];
+  has.forEach(function (o, i) {
+    var m = major.filter(function (k) { return !o[k]; }); m.forEach(function (k) { lack[k] = 1; });
+    if (m.length) at.push(recs[i].line); });
+  return at.length ? '<div class="warn">' + esc((turned ? "column" : "line") + (at.length > 1 ? "s " : " ") + firstOf(at) + ": no value for "
+    + major.filter(function (k) { return lack[k]; }).join(" or ") + ", read as 0; check where " + (at.length > 1 ? "these points plot" : "this point plots")) + '</div>' : "";
 }
 function loadRecords(records, name, lenient) {
   if (lenient === undefined) lenient = $("csvLenient").checked;
@@ -1187,10 +1206,10 @@ function mapColumns(parsed, map) {
     else if (t) n = t;
     names[h] = n; header.push(n);
   });
-  header.forEach(function (n) {
-    var k = n.toLowerCase();
-    if (seen[k]) throw new Error("two columns are read as " + n + "; choose one of them");
-    seen[k] = 1;
+  header.forEach(function (n, i) {         // a chosen oxide may already be there under another spelling, "SiO2 (wt%)"
+    var ox = O.DEFS.aliases[O.normKey(n)], k = (ox && ox !== "H2O" && ox !== "CO2" ? ox : n).toLowerCase(), chosen = map[parsed.header[i]];
+    if (seen[k] && (chosen || seen[k].chosen)) throw new Error("two columns are read as " + (ox || n) + "; choose one of them");
+    seen[k] = { chosen: chosen };
   });
   var records = parsed.records.map(function (r) {
     var o = { __line: r.__line };
@@ -1225,7 +1244,9 @@ function recordsFromCSV(text, map) {
     var ox = {}, opts = {}, err = null;
     // a decimal comma (semicolon or tab files from European spreadsheets) is read as a point
     function dec(v) { v = String(v).trim(); return /^\d*,\d+$/.test(v) ? v.replace(",", ".") : v; }
-    use.forEach(function (h) { if (r[h] !== undefined && String(r[h]).trim() !== "") ox[h] = dec(r[h]); });
+    use.forEach(function (h) { if (r[h] !== undefined && String(r[h]).trim() !== "") {
+      var bare = h.replace(/\s*[\[(]\s*(wt\.?\s*%?|mass\s*%|%)\s*[\])]$/i, "");       // "SiO2 (wt%)" is kept as SiO2
+      ox[ox.hasOwnProperty(bare) ? h : bare] = dec(r[h]); } });
     var meta = {}; parsed.header.forEach(function (h) { meta[h] = dec(r[h]); });
     if (feKey && String(r[feKey]).trim() !== "") {
       var fv = dec(r[feKey]);
@@ -1241,7 +1262,7 @@ function recordsFromCSV(text, map) {
     return rec;
   });
   // section headings and footnotes: rows without a value for any oxide
-  var blank = out.filter(function (r) { return !r.error && !use.some(function (h) { return isOxideHeader(h) && r.oxides[h] !== undefined; }); });
+  var blank = out.filter(function (r) { return !r.error && !use.some(function (h) { return isOxideHeader(h) && String(r.meta[h]).trim() !== ""; }); });
   if (blank.length < out.length) out = out.filter(function (r) { return blank.indexOf(r) < 0; }); else blank = [];
   out.turned = !!mapped.turned;
   out.note = [out.turned ? "one sample per column" : "", mapped.errors ? mapped.errors + (out.turned ? " column(s)" : " row(s)") + " of uncertainties left out" : "", blank.length ? blank.length + (out.turned ? " column(s)" : " row(s)") + " without oxide values left out"
@@ -1250,8 +1271,11 @@ function recordsFromCSV(text, map) {
   out.columns = parsed.header.filter(function (h) { return h !== labelKey && h !== colorKey; });
   out.hasColor = !!colorKey;
   // default colouring: the group column, else the first suite-like column
-  out.groupKey = groupKey || col(["suite", "series", "unit", "formation", "rock type", "rock", "lithology", "type",
-                                  "locality", "location", "region", "province", "volcano", "site"]) || "";
+  // (one that has more than one value, if there is any)
+  var like = ["suite", "series", "unit", "formation", "rock type", "rock", "lithology", "type",
+              "locality", "location", "region", "province", "volcano", "site", "rock name", "tectonic setting"].map(function (n) { return col([n]); }).filter(Boolean);
+  out.groupKey = groupKey || like.filter(function (h) {
+    return out.some(function (r) { return r.meta[h] && r.meta[h] !== out[0].meta[h]; }); })[0] || like[0] || "";
   return out;
 }
 /* a reload (F5, or a phone dropping the page) brings the dataset and the open tab back; sessionStorage, so
@@ -1308,7 +1332,7 @@ function readTable(text) {
 }
 function isOxideHeader(h) { var k = guessColumn(h); return OXIDE_FIELDS.indexOf(k) >= 0 || k === "Fe2O3*"; }
 function roleText(h) {
-  var k = h.toLowerCase(), a = O.DEFS.aliases[k.replace(/\s+/g, "")];
+  var k = h.toLowerCase(), a = O.DEFS.aliases[O.normKey(h)];
   if (LABEL_COLS.indexOf(k) >= 0) return "sample label";
   if (k === "fe_ratio" || k === "plag_mode" || k === "vertex_weights") return "setting for this row";
   if (k === "color" || k === "colour") return "point colour";
@@ -1328,13 +1352,21 @@ function openMapDialog(text, name) {
   };
   // a first column without a name holds the sample names, as a rule
   var labelled = parsed.header.some(function (h) { return LABEL_COLS.indexOf(h.toLowerCase()) >= 0 || (h && guessColumn(h) === "__label"); });
+  // one sample label is enough; water and CO2 are not used, so a second column of them (LOI beside H2O) need not be asked about
+  var once = {}; parsed.header.forEach(function (h) { if (unknown.indexOf(h) < 0) once[LABEL_COLS.indexOf(h.toLowerCase()) >= 0 ? "__label" : O.DEFS.aliases[O.normKey(h)]] = 1; });
+  function guess(c) {
+    var g = c === "" && !labelled ? "__label" : guessColumn(c);
+    if (g !== "__label" && g !== "H2O" && g !== "CO2") return g;
+    if (once[g]) return "__meta";
+    once[g] = 1; return g;
+  }
   var h = '<table class="maptable"><tr><th>Column</th><th>First values</th><th>Read as</th></tr>';
   parsed.header.forEach(function (c, j) {
     var ex = parsed.records.map(function (r) { return String(r[c] === undefined ? "" : r[c]).trim(); })
       .filter(Boolean).slice(0, 3).join(", ");
     var unk = unknown.indexOf(c) >= 0;
     h += '<tr' + (unk ? ' class="unk"' : "") + '><td><code>' + esc(c) + '</code></td><td class="muted">' + esc(ex) + '</td><td>'
-      + (unk ? '<select data-col="' + j + '" aria-label="Read column ' + esc(c) + ' as">' + opts(c === "" && !labelled ? "__label" : guessColumn(c)) + '</select>' : roleText(c))
+      + (unk ? '<select data-col="' + j + '" aria-label="Read column ' + esc(c) + ' as">' + opts(guess(c)) + '</select>' : roleText(c))
       + '</td></tr>';
   });
   $("mapBody").innerHTML = h + '</table>';

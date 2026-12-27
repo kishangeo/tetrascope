@@ -50,6 +50,25 @@ def test_total_iron_cannot_be_mixed_with_split_iron():
     assert _raises(Composition, dict(BASALT, FeOT=10.0))
 
 
+def test_iron_given_twice_must_agree():
+    split = Composition(BASALT)                       # FeO 9.8 + Fe2O3 1.4 = 11.06 as FeO
+    both = Composition(dict(BASALT, FeOT=11.1))
+    assert np.allclose(split.cmas_vec, both.cmas_vec)
+    assert any("agrees" in n for n in both.assumptions)
+    assert _raises(Composition, dict(BASALT, FeOT=11.4))
+    iron = {k: v for k, v in BASALT.items() if k not in ("FeO", "Fe2O3")}
+    one, two = Composition(dict(iron, FeOT=10.0)), Composition(dict(iron, FeOT=10.0, Fe2O3T=11.1))
+    assert np.allclose(one.cmas_vec, two.cmas_vec)
+    assert _raises(Composition, dict(iron, FeOT=10.0, Fe2O3T=10.0))
+
+
+def test_gain_on_ignition_is_zero():
+    a = Composition(dict(BASALT, LOI=-0.3))
+    assert np.allclose(a.cmas_vec, Composition(BASALT).cmas_vec)
+    assert any("gain on ignition" in n for n in a.assumptions)
+    assert _raises(Composition, dict(BASALT, H2O=-0.3))
+
+
 def test_zero_total_iron_is_not_given():
     # an empty FeOT box typed as 0 next to FeO and Fe2O3 is not total iron (v0.16.1)
     a, b = Composition(dict(BASALT, FeOT=0)), Composition(BASALT)

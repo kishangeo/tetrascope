@@ -355,6 +355,25 @@ async function projected(page) {
     }
   });
 
+  await test("a GEOROC file opens with one click: units in names, two sample columns, LOI beside H2O, iron given twice", async (page) => {
+    await ready(page);
+    await page.setInputFiles("#csvFile", { name: "georoc.csv", mimeType: "text/csv", buffer: Buffer.from(
+      '"CITATION","TECTONIC SETTING","LOCATION","SAMPLE NAME","SAMPLE ID","ROCK TYPE","SIO2(WT%)","TIO2(WT%)","AL2O3(WT%)","FE2O3(WT%)","FEO(WT%)","FEOT(WT%)","CAO(WT%)","MGO(WT%)","MNO(WT%)","K2O(WT%)","NA2O(WT%)","P2O5(WT%)","H2O(WT%)","LOI(WT%)","NI(PPM)"\n'
+      + '"[1]","CFB","DECCAN","MB-1","11","VOL","49.1","2.3","13.6","","","13.2","10.4","6.1","0.2","0.25","2.4","0.22","","-0.4","80"\n'
+      + '"[1]","CFB","RAJMAHAL","RJ-2","12","VOL","50.2","2.6","13.1","3.5","10.2","13.35","9.8","5.4","0.2","0.4","2.5","0.25","0.6","1.1","60"\n'
+      + '"[2]","CFB","DECCAN","K-only","13","VOL","","1.1","","","","","","","","0.4","","","","",""\n"[2]","CFB","DECCAN","K-too","14","VOL","","","","","","","","","","0.4","","","","",""\n'
+      + '"[2]","CFB","DECCAN","Ni-only","15","VOL","","","","","","","","","","","","","","","70"\n"[2]","CFB","DECCAN","no-Ca","16","VOL","49","2","14","","","12","","7","","","2.4","","","",""\n') });
+    await page.waitForSelector("#mapGo", { state: "visible" });
+    await page.click("#mapGo");
+    await page.waitForFunction(() => /plotted/.test(document.getElementById("csvReport").textContent));
+    const rep = await page.textContent("#csvReport");
+    assert(/3 plotted \(1 row\(s\) without oxide values left out: Ni-only\), 2 skipped/.test(rep) && /lines 4, 5: the oxides add up to less than 50/.test(rep)
+      && /line 7: no value for CaO, read as 0/.test(rep), rep);
+    assert(await page.inputValue("#colorBy") === "LOCATION", "coloured by " + await page.inputValue("#colorBy"));
+    await page.click('[data-tab="ttab"]');
+    assert(/MB-1[^]*RJ-2/.test(await page.textContent("#tabout")), "sample names");
+  });
+
   await test("a link naming an unknown diagram opens the first preset instead of failing", async (page) => {
     for (const d of [{ pr: "gone" }, { cu: { p: ["Q"], b: ["X"] } }]) {
       await page.goto("about:blank");
@@ -582,9 +601,9 @@ async function projected(page) {
     await page.waitForSelector("#dlgMap[open]");
     assert(await page.locator("#dropOverlay").isHidden(), "overlay left after drop");
     const picks = await page.$$eval("#mapBody select", (els) => Object.fromEntries(els.map((e) => [e.getAttribute("aria-label").replace(/^Read column | as$/g, ""), e.value])));
-    const want = { "Sample ID": "__label", "SiO2 (wt%)": "SiO2", "Al2O3 wt.%": "Al2O3", "MgO_wt": "MgO", "CaO [%]": "CaO", "Na2O %": "Na2O", "Mystery": "__meta" };
+    const want = { "Sample ID": "__label", "Al2O3 wt.%": "Al2O3", "MgO_wt": "MgO", "Na2O %": "Na2O", "Mystery": "__meta" };
     Object.keys(want).forEach((k) => assert(picks[k] === want[k], k + " read as " + picks[k] + ": " + JSON.stringify(picks)));
-    assert(!("FeOT" in picks) && !("Suite" in picks), "recognised columns offered for mapping");
+    assert(!("FeOT" in picks) && !("SiO2 (wt%)" in picks) && !("CaO [%]" in picks) && !("Suite" in picks), "recognised columns offered for mapping");
     // two columns onto one oxide is refused in the dialog
     await page.selectOption('#mapBody select[aria-label="Read column Mystery as"]', "SiO2");
     await page.click("#mapGo");

@@ -334,9 +334,15 @@ they may not, and the difference is informative.</p>
       Laboratory entries for <i>not detected</i> or <i>not analysed</i> (<code>n.d.</code>, <code>bdl</code>, <code>&lt;LOD</code>, <code>tr.</code>, <code>nil</code>, <code>-</code>,
       <code>&lt;0.01</code>, <code>n.a.</code>, <code>NA</code>, <code>NaN</code>) are read as zero and reported. Values of components the model does not use are not read at all.</li>
   <li><b>Each oxide once.</b> The same oxide in two columns (for example <code>SiO2</code> and <code>sio2</code>) is an error rather than
-      being added up; only the water and CO<sub>2</sub> columns (H<sub>2</sub>O<sup>+</sup>, H<sub>2</sub>O<sup>&minus;</sup>, LOI) are summed.</li>
+      being added up; only the water and CO<sub>2</sub> columns (H<sub>2</sub>O<sup>+</sup>, H<sub>2</sub>O<sup>&minus;</sup>, LOI) are summed. They do not enter the calculations,
+      and a negative LOI (a gain on ignition, from the oxidation of iron) is read as zero and reported.</li>
+  <li><b>Database files.</b> GEOROC files can be opened as downloaded: names such as <code>SIO2(WT%)</code> or <code>MgO [wt%]</code> are understood, and
+      the column check asks about the remaining descriptive columns once. Rows without any oxide are left out, and rows whose oxides add up to less than
+      50&nbsp;wt% (K<sub>2</sub>O alone, for example) are skipped as incomplete. A row without a value for SiO<sub>2</sub>, Al<sub>2</sub>O<sub>3</sub>, MgO or CaO is plotted with zero
+      for it, and the import report names it.</li>
   <li><b>Totals</b> outside 97&ndash;102 wt% (anhydrous) are accepted with a warning: all calculations use ratios.</li>
-  <li><b>Iron.</b> With total iron, the Fe<sup>3+</sup>/&Sigma;Fe ratio (atomic, 0&ndash;1; default 0.15) splits it. The choice moves
+  <li><b>Iron.</b> With total iron, the Fe<sup>3+</sup>/&Sigma;Fe ratio (atomic, 0&ndash;1; default 0.15) splits it. Where a table gives total iron beside FeO and Fe<sub>2</sub>O<sub>3</sub>, or as both FeOT and
+      Fe<sub>2</sub>O<sub>3</sub>T, the two must agree within 2&nbsp;%: the measured FeO and Fe<sub>2</sub>O<sub>3</sub> are then used, else the first total. The choice of ratio moves
       points: Fe<sub>2</sub>O<sub>3</sub> goes to A and FeO to M in CMAS, and magnetite in the norm consumes FeO.</li>
   <li><b>Every assumption is listed</b> with the result (e.g. "albite recast as the equivalent weight of anorthite",
       "normative hypersthene recast as olivine + silica").</li>

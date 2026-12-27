@@ -79,6 +79,11 @@ MALFORMED = [
     {"Si02": 50, "MgO": 40},                  # typo: zero for O
     {"SiO2": 50, "MgO": 40, "Colour": 3},     # not an oxide
     {"SiO2": 50, "MgO": 40, "sio2": 1},       # the same oxide twice
+    {"SiO2": 50, "SiO2 (wt%)": 50, "MgO": 40},
+    {"SiO2": 50, "MgO": 40, "H2O": -0.3},     # only LOI may be negative
+    {"SiO2": 50, "MgO": 20, "FeOT": 10, "Fe2O3T": 10},
+    {"SiO2": 50, "MgO": 20, "FeO": 8, "Fe2O3": 3, "FeOT": 11.2},
+    {"SiO2": 50, "MgO": 20, "FeO": 10, "FeOT": 10},   # no Fe2O3 to agree with
     {"SiO2": 50, "MgO": "n.a."},              # not a not-detected token
 ]
 LENIENT_AND_UNUSED = [
@@ -95,6 +100,12 @@ LENIENT_AND_UNUSED = [
                  "TiO2": "tr.", "LOI": 1.2, "H2O+": 0.4}, lenient=False),
     dict(oxides={"SiO2": 48, "MgO": 10, "CaO": 11, "Al2O3": 15, "K2O": "NA", "MnO": "<LOD",
                  "NiO": "n.a.", "Cr2O3": "\u2013", "TiO2": "b.d.", "P2O5": "NaN"}, lenient=False),
+    # as in database exports: units, a gain on ignition, iron given twice
+    dict(oxides={"SIO2(WT%)": 48, "MgO [wt.%]": 10, "CaO (%)": 11, "Al2O3": 15, "LOI(WT%)": "-0.3",
+                 "FEOT (WT%)": 10, "FE2O3T (WT%)": 11.1}, lenient=False),
+    dict(oxides={"SiO2": 48, "MgO": 10, "CaO": 11, "Al2O3": 15, "LOI": "\u22120.3",
+                 "FeO": 8, "Fe2O3": 3, "FeOT": 10.7}, lenient=False),
+    dict(oxides={"SiO2": 48, "MgO": 10, "CaO": 11, "Al2O3": 15, "LOI": -0.3, "FeOT": 10}, lenient=False),
 ]
 
 

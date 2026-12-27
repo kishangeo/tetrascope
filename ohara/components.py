@@ -79,8 +79,19 @@ def _to_number(key, val):
     return v
 
 
+_WT_UNIT_RE = re.compile(r"[\[(](wt\.?%?|mass%|%)[\])]$")
+IRON_AGREES = 0.02      # iron given twice: relative difference taken for rounding
+
+
 def _normkey(key):
-    return str(key).strip().lower().replace(" ", "")
+    """Lower case, no spaces, no weight-per-cent unit: 'SiO2 (wt%)' is sio2."""
+    return _WT_UNIT_RE.sub("", str(key).strip().lower().replace(" ", ""))
+
+
+def _is_gain(val):
+    """A negative number (a published table may use the minus sign U+2212)."""
+    s = str(val).strip().replace("\u2212", "-")
+    return bool(_NUMBER_RE.match(s)) and float(s) < 0
 
 
 def suggest(key):
@@ -122,11 +133,14 @@ def parse_oxides(raw, fe_ratio=0.15, lenient=False):
       * the same oxide may appear only once (e.g. not both 'SiO2' and
         'sio2'); water and CO2 columns (H2O+, H2O-, LOI) are summed;
       * values of unused components are not read at all;
+      * a negative loss on ignition (a gain, from oxidation of iron) is read
+        as 0 and reported; volatiles do not enter the calculations;
       * every other value must be a finite, non-negative number;
       * `fe_ratio` (atomic Fe3+/total Fe, used only for total-iron input)
         must be a finite number between 0 and 1;
-      * total iron (FeO*, FeOT, Fe2O3T) may not be combined with FeO or
-        Fe2O3 in the same analysis;
+      * total iron (FeO*, FeOT, Fe2O3T) may be combined with FeO and Fe2O3, or
+        given in both forms, only where the two agree within 2 %: the measured
+        FeO and Fe2O3 are used, else the first total, and this is reported;
       * an empty analysis is rejected; an anhydrous total outside
         TOTAL_MIN..TOTAL_MAX wt% is accepted with a warning.
 
@@ -167,25 +181,38 @@ def parse_oxides(raw, fe_ratio=0.15, lenient=False):
             notes.append("%s reported as '%s' (not detected or not analysed): taken as 0"
                          % (key, val.strip()))
             v = 0.0
+        elif nk == "loi" and _is_gain(val):
+            notes.append("%s is negative (a gain on ignition): taken as 0" % key)
+            v = 0.0
         else:
             v = _to_number(key, val)
         if k in ("FeO*", "Fe2O3*"):
             if v == 0:                   # an empty total-iron box typed as 0 is not total iron
                 continue
+            v = v if k == "FeO*" else v * (2 * MW["FeO"]) / MW["Fe2O3"]
             if fe_total is not None:
-                raise InputError("total iron was given twice")
-            fe_total = (k, v)
+                if abs(v - fe_total) > IRON_AGREES * fe_total:
+                    raise InputError("total iron was given twice, with "
+                                     "different amounts")
+                notes.append("total iron given twice: '%s' agrees and was not "
+                             "used" % key)
+                continue
+            fe_total = v
             continue
         if k in ("FeO", "Fe2O3") and v > 0:
             split_iron = True
         ox[k] += v
 
-    if fe_total is not None:
-        if split_iron:
+    if fe_total is not None and split_iron:
+        both = ox["FeO"] > 0 and ox["Fe2O3"] > 0
+        split = ox["FeO"] + ox["Fe2O3"] * (2 * MW["FeO"]) / MW["Fe2O3"]
+        if not both or abs(split - fe_total) > IRON_AGREES * fe_total:
             raise InputError("give either total iron (FeO*/FeOT/Fe2O3T) or "
                              "FeO and Fe2O3, not both")
-        kind, v = fe_total
-        feo_tot = v if kind == "FeO*" else v * (2 * MW["FeO"]) / MW["Fe2O3"]
+        notes.append("FeO and Fe2O3 used as given; the total iron agrees with "
+                     "them and was not used")
+    elif fe_total is not None:
+        feo_tot = fe_total
         n_tot = feo_tot / MW["FeO"]
         n_fe3 = n_tot * fe_ratio
         ox["Fe2O3"] += n_fe3 / 2.0 * MW["Fe2O3"]
