@@ -206,7 +206,7 @@ Three panes: input on the left, diagrams in the middle, an inspector on the righ
 * **Projected diagram**: any preset, or a custom projection from one point onto a
   plane (ternary) or from two points onto a join (binary). Faint grid, ticks
   every 10 % on all edges, labels placed without overlaps. Dataset points are
-  coloured by any column (*Colour points by*: group, suite, locality, an oxide)
+  coloured by any column (*Colour points by*: group, suite, locality, an oxide), with a symbol for each group of a text column
   or Mg#, as categories or six equal-width bands, with the legend in exports
   too. Export as SVG, PNG or CSV;
   figure presets set the width for journal columns (85, 120, 175 mm), the PNG
@@ -395,7 +395,7 @@ presets have condition numbers below 20.
 | `test_redox` | Fe<sup>3+</sup>/ΣFe from fO<sub>2</sub> (Kress & Carmichael 1991): reference values, monotonic in fO<sub>2</sub>, identical in both engines, CLI option |
 | `test_liquids` | experimental CMAS liquids: complete rows, the printed norms of Presnall et al. (1979) reproduced, Milholland & Presnall (1998) Table 7 recalculated, the change from quartz- to olivine-normative melts with pressure |
 | `test_curves` | O'Hara's digitised boundaries: each figure tied to its projection, curves meet at his invariant points, Fig. 9 end points on the triangle edges, Fig. 10 olivine apex, tie triangles closed |
-| `test_e2e` | Chromium end-to-end (38 workflows): first load, manual links, CSV upload (quoted comma), strict headers, groups and per-row settings, share-link round trips (with overlays, multi-stage path and zoom, and malformed links), SVG/CSV export, fractionation, FC/AFC paths and their CSV, mixing, 2-D and 3-D zoom with mouse, keys and touch, collection across reloads, theme, sign-in loading under the Content-Security-Policy, offline reload with QR (runs when `npm install` has been done) |
+| `test_e2e` | Chromium end-to-end (50 workflows): first load, manual links, CSV upload (quoted comma), strict headers, groups and per-row settings, share-link round trips (with overlays, multi-stage path and zoom, and malformed links), SVG/CSV export, fractionation, FC/AFC paths and their CSV, mixing, 2-D and 3-D zoom with mouse, keys and touch, collection across reloads, theme, sign-in loading under the Content-Security-Policy, offline reload with QR (runs when `npm install` has been done) |
 | `test_ui_modules_js` | colour scales, PNG resolution chunk, and the fractionation, mixing and FC/AFC mass balance (`petro.js`), in Node |
 | `test_zenodo_metadata` | `.zenodo.json` agrees with `CITATION.cff` (title, description, keywords, licence, ORCID, reference DOIs) |
 
