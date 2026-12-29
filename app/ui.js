@@ -86,10 +86,11 @@ function chemHTML(s) {
 }
 
 // ------------------------------------------------------------------- theme
+var darkSystem = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
 function effectiveTheme() {
   var t = document.documentElement.getAttribute("data-theme");
   if (t === "light" || t === "dark") return t;
-  return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  return darkSystem && darkSystem.matches ? "dark" : "light";
 }
 var SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
 var MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
@@ -472,8 +473,11 @@ function mixEnds() {
   state.dataset.forEach(function (d, i) { out.push({ key: "d" + i, label: d.label, comp: d.comp }); });
   return out;
 }
+var mixNames = null;
 function fillMix() {
-  var ends = mixEnds(), asm = $("stAsm"), was = asm.value;
+  var ends = mixEnds(), asm = $("stAsm"), was = asm.value, names = ends.map(function (e) { return e.key + e.label; }).join("\n");
+  if (names === mixNames && !Object.keys(pendingSelect).length) return;      // the menus are as they were
+  mixNames = names;
   asm.innerHTML = '<option value="">None (FC)</option>' + ends.map(function (e) { return '<option value="' + e.key + '">' + esc(shortLabel(e.label)) + '</option>'; }).join("");
   if (pendingSelect.stAsm !== undefined) { was = pendingSelect.stAsm; delete pendingSelect.stAsm; }
   if (ends.some(function (e) { return e.key === was; })) asm.value = was;
@@ -928,7 +932,10 @@ $("tabout").addEventListener("click", function (e) {
   renderTable();
   [].forEach.call(this.querySelectorAll("[data-sort]"), function (x) { if (x.dataset.sort === c) x.focus(); });
 });
+var tableStale = false;       // a long table is made when its tab is opened, not at every change
 function renderTable() {
+  tableStale = state.dataRes.length > 500 && $("ttab").classList.contains("hidden");
+  if (tableStale) { $("tabout").innerHTML = ""; return; }
   var el = $("tabout"), rows = resultRows(), skipped = state.dataRes.filter(function (d) { return d.err; });
   var note = skipped.length ? '<div class="callout">' + skipped.length
     + ' dataset composition(s) cannot be shown in this projection: ' + esc(skipped[0].err) + '</div>' : "";
@@ -978,7 +985,17 @@ function dataColor(d) {
   var sc = colorScale();
   if (sc) return sc.colorOf(colorValue(d));
   if (state.colorBy === "__color" && d.color) return d.color;
-  return cssVar("--data");
+  var dark = effectiveTheme();             // read once per theme: a computed style for each of 10 000 points is slow
+  if (!plainColor || plainColor.dark !== dark) plainColor = { dark: dark, c: cssVar("--data") };
+  return plainColor.c;
+}
+var plainColor = null;
+/* the dataset in drawing order, as indices: grey points first, so that they do not hide the coloured groups */
+function dataOrder() {
+  var sc = colorScale(), all = state.dataRes.map(function (_, i) { return i; });
+  if (!sc || !sc.rank) return all;
+  var grey = all.map(function (i) { return sc.rank(colorValue(state.dataRes[i])) < 0; });
+  return all.filter(function (i) { return grey[i]; }).concat(all.filter(function (i) { return !grey[i]; }));
 }
 function symbolsOn() { return $("symbols").checked; }
 function dataShape(d) {
@@ -1106,7 +1123,7 @@ var R2D = window.OharaRender2D({
   FX_COLORS: FX_COLORS, MIX_COLOR: MIX_COLOR, fxMax: fxMax, fxStep: fxStep, mixTip: mixTip,
   LIQ_COLORS: LIQ_COLORS, CURVE_STYLE: CURVE_STYLE, curvePressures: curvePressures, curveFigs: curveFigs,
   mixLegend: mixLegend, liqLegend: liqLegend, resultRows: resultRows, dataTag: dataTag,
-  dataColor: dataColor, dataShape: dataShape, legendHTML: legendHTML, ring2D: ring2D, diagramName: diagramName, phaseName: phaseName, subs: subs
+  dataColor: dataColor, dataShape: dataShape, dataOrder: dataOrder, legendHTML: legendHTML, ring2D: ring2D, diagramName: diagramName, phaseName: phaseName, subs: subs
 });
 var draw2D = R2D.draw2D, shortLabel = R2D.shortLabel;
 
@@ -1114,7 +1131,7 @@ var draw2D = R2D.draw2D, shortLabel = R2D.shortLabel;
 var R3D = window.OharaRender3D({
   O: O, LABELS: LABELS, state: state, $: $, cssVar: cssVar, FX_COLORS: FX_COLORS, MIX_COLOR: MIX_COLOR,
   mixTip: mixTip, LIQ_COLORS: LIQ_COLORS, mixLegend: mixLegend, liqLegend: liqLegend, dataTag: dataTag,
-  dataColor: dataColor, dataShape: dataShape, legendHTML: legendHTML, hlIndex: hlIndex, setHover: setHover,
+  dataColor: dataColor, dataShape: dataShape, dataOrder: dataOrder, legendHTML: legendHTML, hlIndex: hlIndex, setHover: setHover,
   togglePin: togglePin, download: download, exportOptions: R2D.exportOptions, phaseName: phaseName, subs: subs
 });
 var draw3D = R3D.draw3D, resize = R3D.resize;
@@ -1165,6 +1182,7 @@ function buildDataset() {
         return "<li>" + esc((s.line ? (records.turned ? "column" : "line") + (s.at.length > 1 ? "s " : " ") : "") + firstOf(s.at) + ": " + s.why) + "</li>"; }).join("")
       + (skipped.length > 8 ? "<li>and " + (skipped.length - 8) + " more reasons</li>" : "") + "</ul>" : "")
     + missingNote(plotted, !!records.turned)
+    + (raw.lost ? "<div>Too large to keep: open the file again after reloading the page.</div>" : "")
     + (records.length ? "" : ' <span class="warn">(no rows below the header line)</span>');
 }
 function firstOf(list) { return list.slice(0, 3).join(", ") + (list.length > 3 ? " and " + (list.length - 3) + " more" : ""); }
@@ -1183,11 +1201,11 @@ function loadRecords(records, name, lenient) {
   if (lenient === undefined) lenient = $("csvLenient").checked;
   state.raw = { records: records, name: name, lenient: lenient };
   state.pin = null; state.hover = null;
-  buildDataset();
   var cols = records.columns || records.reduce(function (acc, r) {
     Object.keys(r.oxides || {}).forEach(function (k) { if (acc.indexOf(k) < 0) acc.push(k); }); return acc; }, []);
+  state.raw.lost = !keepDataset({ name: name, records: records, columns: cols, hasColor: !!records.hasColor, groupKey: records.groupKey || "", turned: !!records.turned, note: records.note || "", lenient: lenient });
+  buildDataset();
   fillColorBy(cols, !!records.hasColor, records.groupKey || "");
-  keepDataset({ name: name, records: records, columns: cols, hasColor: !!records.hasColor, groupKey: records.groupKey || "", turned: !!records.turned, note: records.note || "", lenient: lenient });
   runProjection();
 }
 var METADATA = O.DEFS.metadata_columns.map(function (c) { return c.toLowerCase(); });
@@ -1247,7 +1265,7 @@ function recordsFromCSV(text, map) {
     use.forEach(function (h) { if (r[h] !== undefined && String(r[h]).trim() !== "") {
       var bare = h.replace(/\s*[\[(]\s*(wt\.?\s*%?|mass\s*%|%)\s*[\])]$/i, "");       // "SiO2 (wt%)" is kept as SiO2
       ox[ox.hasOwnProperty(bare) ? h : bare] = dec(r[h]); } });
-    var meta = {}; parsed.header.forEach(function (h) { meta[h] = dec(r[h]); });
+    var meta = {}; parsed.header.forEach(function (h) { var v = dec(r[h]); if (v !== "") meta[h] = v; });
     if (feKey && String(r[feKey]).trim() !== "") {
       var fv = dec(r[feKey]);
       if (NUMBER_RE.test(fv)) opts.feRatio = Number(fv); else err = "fe_ratio '" + fv + "' is not a number";
@@ -1262,7 +1280,7 @@ function recordsFromCSV(text, map) {
     return rec;
   });
   // section headings and footnotes: rows without a value for any oxide
-  var blank = out.filter(function (r) { return !r.error && !use.some(function (h) { return isOxideHeader(h) && String(r.meta[h]).trim() !== ""; }); });
+  var blank = out.filter(function (r) { return !r.error && !use.some(function (h) { return isOxideHeader(h) && r.meta[h] !== undefined; }); });
   if (blank.length < out.length) out = out.filter(function (r) { return blank.indexOf(r) < 0; }); else blank = [];
   out.turned = !!mapped.turned;
   out.note = [out.turned ? "one sample per column" : "", mapped.errors ? mapped.errors + (out.turned ? " column(s)" : " row(s)") + " of uncertainties left out" : "", blank.length ? blank.length + (out.turned ? " column(s)" : " row(s)") + " without oxide values left out"
@@ -1282,7 +1300,7 @@ function recordsFromCSV(text, map) {
    nothing is left on the device once the tab is closed. Too large to keep: simply not brought back. */
 var KEY_DATA = "tetrascope.dataset", KEY_TAB = "tetrascope.tab";
 function keepDataset(d) {
-  try { sessionStorage.removeItem(KEY_DATA); if (d) sessionStorage.setItem(KEY_DATA, JSON.stringify(d)); } catch (e) {}
+  try { sessionStorage.removeItem(KEY_DATA); if (d) sessionStorage.setItem(KEY_DATA, JSON.stringify(d)); return true; } catch (e) { return false; }
 }
 function restoreAfterReload() {
   var nav = performance.getEntriesByType && performance.getEntriesByType("navigation")[0], d, tab, by;
@@ -2245,6 +2263,7 @@ document.querySelectorAll(".tabs [data-tab]").forEach(function (b) {
     document.querySelectorAll(".tabs [data-tab]").forEach(function (x) { x.setAttribute("aria-selected", x === b ? "true" : "false"); });
     ["t3d", "t2d", "ttab", "tval"].forEach(function (t) { $(t).classList.toggle("hidden", t !== b.dataset.tab); });
     if (b.dataset.tab === "t3d") resize();
+    if (b.dataset.tab === "ttab" && tableStale) renderTable();
     if (b.dataset.tab === "tval") runValidation();
   });
 });

@@ -6,6 +6,8 @@
  *                     the rest share a grey "other" entry
  *   numeric values -> "num": 6 equal-width bands between min and max
  *   empty values   -> a grey "no value" entry in both cases
+ * More than 12 groups: the 11 largest and a grey "other"; names in levels ("A / B / C") are then
+ * grouped by the first. rank(value): the group's number, -1 for the grey ones (text columns only).
  * shape: 0 circle, 1 square, 2 triangle, 3 diamond, 4 inverted triangle, so that
  * groups can be told apart without their colour; bands and grey entries are circles.
  * path(shape, x, y, r) gives the outline as SVG path data (also for Path2D).
@@ -52,22 +54,29 @@
       if (anyBlank) entries.push({ label: "no value", color: grey });
       return { type: "num", min: lo, max: hi, entries: entries, colorOf: colorOf, shapeOf: function () { return 0; } };
     }
-    var pal = dark ? CAT_DARK : CAT_LIGHT, order = [], index = Object.create(null);   // "constructor" is a value too
-    present.forEach(function (v) { var k = String(v).trim(); if (!(k in index)) { index[k] = order.length; order.push(k); } });
+    var pal = dark ? CAT_DARK : CAT_LIGHT, order, count, index, name = function (v) { return String(v).trim(); };
+    function group() {
+      order = []; count = Object.create(null);           // "constructor" is a value too
+      present.forEach(function (v) { var k = name(v); if (k in count) count[k]++; else { count[k] = 1; order.push(k); } });
+    }
+    group();
+    if (order.length > MAX_CAT && order.filter(function (k) { return k.indexOf(" / ") > 0; }).length > order.length / 2) {
+      name = function (v) { return String(v).trim().split(" / ")[0]; };       // GEOROC: "HAWAIIAN ISLANDS / HAWAII / MAUNA KEA"
+      group();
+    }
     var keep = order.length > MAX_CAT ? MAX_CAT - 1 : order.length;
+    if (order.length > keep) order = order.map(function (k, i) { return [k, i]; }).sort(function (a, b) { return count[b[0]] - count[a[0]] || a[1] - b[1]; })
+      .map(function (a) { return a[0]; });              // too many for the palette: the largest groups get the colours
+    index = Object.create(null); order.forEach(function (k, i) { index[k] = i; });
     order.slice(0, keep).forEach(function (k, i) { entries.push({ label: k, color: pal[i], shape: CAT_SHAPE[i] }); });
+    var rank = function (v) { var i = blank(v) ? undefined : index[name(v)]; return i !== undefined && i < keep ? i : -1; };    // -1: grey
     if (order.length > keep) entries.push({ label: "other (" + (order.length - keep) + ")" + (anyBlank ? " or no value" : ""), color: grey });
     if (anyBlank && !(order.length > keep)) entries.push({ label: "no value", color: grey });
     colorOf = function (v) {
-      if (blank(v)) return grey;
-      var i = index[String(v).trim()];
-      return i !== undefined && i < keep ? pal[i] : grey;
+      var i = rank(v); return i < 0 ? grey : pal[i];
     };
-    var shapeOf = function (v) {
-      var i = blank(v) ? undefined : index[String(v).trim()];
-      return i !== undefined && i < keep ? CAT_SHAPE[i] : 0;
-    };
-    return { type: "cat", entries: entries, colorOf: colorOf, shapeOf: shapeOf };
+    var shapeOf = function (v) { var i = rank(v); return i < 0 ? 0 : CAT_SHAPE[i]; };
+    return { type: "cat", entries: entries, colorOf: colorOf, shapeOf: shapeOf, rank: rank };
   }
 
   /* the shapes cover about the same area as a circle of radius r */

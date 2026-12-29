@@ -7,7 +7,7 @@
  * U carries:
  *   O, LABELS, state, $, esc, cssVar, download, FX_COLORS, MIX_COLOR, fxMax, fxStep, mixTip,
  *   LIQ_COLORS, CURVE_STYLE, curvePressures, curveFigs, mixLegend, liqLegend, resultRows,
- *   dataTag, dataColor, dataShape, legendHTML, ring2D, diagramName, phaseName, subs */
+ *   dataTag, dataColor, dataShape, dataOrder, legendHTML, ring2D, diagramName, phaseName, subs */
 (function (root) {
 "use strict";
 root.OharaRender2D = function (U) {
@@ -155,6 +155,7 @@ var SVG_W = 640, SVG_H = 650, PAD = 74, TOP = 96;
 /* On a narrow screen the 640-unit diagram is drawn at about half size, which
    leaves 5 px labels; text is scaled up there (labels are placed at that size,
    so they still avoid each other). Exported figures always use FS = 1. */
+var MAX_LABELLED = 300;       // more names than this overlap anyway, and placing them takes seconds
 var FS = 1, exporting = false, exportFS = 1, fsTimer = null;
 window.addEventListener("resize", function () { clearTimeout(fsTimer); fsTimer = setTimeout(draw2D, 200); });  // e.g. a phone turned sideways
 function draw2D() {
@@ -337,9 +338,11 @@ function draw2D() {
     else reserved.push({ x0: p[0] - 4, y0: p[1] - 4, x1: p[0] + 4, y1: p[1] + 4 });
   });
 
-  var showDataLabels = $("showDataLabels").checked;
+  var wanted = $("showDataLabels").checked, showDataLabels = wanted && state.dataRes.filter(function (d) {
+    return d.res && inView(binary ? P(d.res.xy[0], 0) : P(d.res.xy[0], d.res.xy[1])); }).length <= MAX_LABELLED;
   layer("data", "Data");
-  state.dataRes.forEach(function (d, di) {
+  U.dataOrder().forEach(function (di) {
+    var d = state.dataRes[di];
     if (!d.res) return;
     var p = binary ? P(d.res.xy[0], 0) : P(d.res.xy[0], d.res.xy[1]);
     if (!inView(p)) { offDiagram.push(d.label); return; }
@@ -531,6 +534,7 @@ function draw2D() {
     + (beyond.some(function (l) { return !/ \(sample\)$/.test(l); }) ? "; dataset points of this kind are drawn hollow." : ".");
   var hidden = items.filter(function (i) { return !i.placed; }).length;
   if (hidden) cap += " " + hidden + " label(s) omitted to avoid overlaps; hover or tap the points.";
+  if (wanted && !showDataLabels) cap += " More than " + MAX_LABELLED + " dataset points are in view, too many to label; zoom in to see their names.";
   if (Z > 1) cap += " Zoomed ×" + (Math.round(Z * 10) / 10) + " (Ctrl + wheel or + and − to zoom, drag or arrow keys to pan, 0 to reset)"
     + (offDiagram.length ? "; " + offDiagram.length + " point(s) outside the view" : "") + ".";
   else if (offDiagram.length) cap += " Outside the visible diagram: " + offDiagram.slice(0, 6).join(", ")

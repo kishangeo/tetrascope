@@ -374,6 +374,24 @@ async function projected(page) {
     assert(/MB-1[^]*RJ-2/.test(await page.textContent("#tabout")), "sample names");
   });
 
+  await test("a large dataset: the largest groups are coloured and drawn last, too many labels are not tried, the table follows its tab", async (page) => {
+    await ready(page);
+    const rows = Array.from({ length: 620 }, (_, i) => "r" + i + "," + (i < 40 ? "small" + i : i % 2 ? "ARC / a" + i : "PLUME / b" + i) + "," + (45 + i % 9) + "," + (12 + i % 5) + "," + (6 + i % 7) + "," + (9 + i % 4));
+    await page.setInputFiles("#csvFile", { name: "big.csv", mimeType: "text/csv", buffer: Buffer.from("label,location,SiO2,Al2O3,MgO,CaO\n" + rows.join("\n") + "\n") });
+    await page.waitForFunction(() => /620 plotted/.test(document.getElementById("csvReport").textContent));
+    const legend = await page.evaluate(() => [...document.querySelectorAll("#legend2d .lgin")].map((e) => e.textContent).join());
+    assert(/^(PLUME,ARC|ARC,PLUME),small0,.*other \(31\)$/.test(legend), "legend: " + legend);
+    const drawn = await page.evaluate(() => [...document.querySelectorAll("#layer-data [data-i]")].map((e) => +e.dataset.i));
+    assert(drawn.length === 620 && drawn.slice(0, 31).every((i) => i >= 9 && i < 40), "grey points not drawn first: " + drawn.slice(0, 35));
+    await page.evaluate(() => document.getElementById("showDataLabels").click());
+    assert(/More than 300 dataset points are in view/.test(await page.textContent("#cap2d")), "no word on the labels");
+    assert(await page.evaluate(() => document.getElementById("tabout").innerHTML === ""), "table made while hidden");
+    await page.click('[data-tab="ttab"]');
+    assert(await page.locator("#tabout tr[data-i]").count() === 621, "table rows");
+    await page.selectOption("#space", "basalt");
+    assert(/Ol/.test(await page.textContent("#tabout tr")), "table not redrawn in view");
+  });
+
   await test("a link naming an unknown diagram opens the first preset instead of failing", async (page) => {
     for (const d of [{ pr: "gone" }, { cu: { p: ["Q"], b: ["X"] } }]) {
       await page.goto("about:blank");
@@ -977,7 +995,7 @@ async function projected(page) {
     await page.click('[data-tab="t2d"]');
     const leg = await page.textContent("#legend2d");
     assert(/suite:/.test(leg) && /Kilauea/.test(leg) && /Etna/.test(leg) && /no value/.test(leg), "suite legend: " + leg);
-    const fills = await page.$$eval("#svgwrap [data-i]", (els) => els.filter((e) => e.dataset.i !== "-1").map((e) => e.getAttribute("fill")));
+    const fills = await page.$$eval("#svgwrap [data-i]", (els) => els.filter((e) => e.dataset.i !== "-1").sort((a, b) => a.dataset.i - b.dataset.i).map((e) => e.getAttribute("fill")));
     assert(fills[0] === fills[1] && fills[2] === fills[3] && fills[0] !== fills[2] && fills[4] !== fills[0], "suite colours: " + fills);
     await page.selectOption("#colorBy", "__mg");
     assert(/Mg# \(equal bands\):/.test(await page.textContent("#legend2d")), "Mg# legend missing");

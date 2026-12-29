@@ -5,7 +5,7 @@
  * renderer shares with the rest of the workbench, and returns {draw3D, resize}.
  * U carries:
  *   O, LABELS, state, $, cssVar, FX_COLORS, MIX_COLOR, mixTip, LIQ_COLORS, mixLegend,
- *   liqLegend, dataTag, dataColor, dataShape, legendHTML, hlIndex, setHover, togglePin, download, exportOptions, phaseName, subs */
+ *   liqLegend, dataTag, dataColor, dataShape, dataOrder, legendHTML, hlIndex, setHover, togglePin, download, exportOptions, phaseName, subs */
 (function (root) {
 "use strict";
 root.OharaRender3D = function (U) {
@@ -37,16 +37,22 @@ function resize() {
   cv.width = r.width * dpr; cv.height = r.height * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); draw3D();
 }
 window.addEventListener("resize", function () { resize(); });
+/* what the projection of every point shares; set at the start of each drawing */
+var view = null;
+function setView(w, h) {
+  var free = h - inset[0] - inset[1];
+  view = { cx: Math.cos(state.rotX), sx: Math.sin(state.rotX), cy: Math.cos(state.rotY), sy: Math.sin(state.rotY),
+           sc: (fig ? Math.min(w, h) * 0.82 : Math.min(w * 0.62, h * 0.62, free * 0.75)) * state.zoom, x: w / 2, y: inset[0] + free / 2 };
+}
 function rot(p) {
-  var cx = Math.cos(state.rotX), sx = Math.sin(state.rotX), cy = Math.cos(state.rotY), sy = Math.sin(state.rotY);
+  var cx = view.cx, sx = view.sx, cy = view.cy, sy = view.sy;
   var o = pivot ? pivot.p : CENTRE, x = p[0] - o[0], y = p[1] - o[1], z = p[2] - o[2];
   var x1 = x * cy + z * sy, z1 = -x * sy + z * cy;
   return [x1, y * cx - z1 * sx, y * sx + z1 * cx];
 }
 function proj3(p) {
-  var r = rot(p), w = fig ? fig.w : cv.clientWidth, h = fig ? fig.h : cv.clientHeight, free = h - inset[0] - inset[1],
-    sc = (fig ? Math.min(w, h) * 0.82 : Math.min(w * 0.62, h * 0.62, free * 0.75)) * state.zoom, d = EYE / (EYE - r[2]);
-  return [w / 2 + r[0] * sc * d, inset[0] + free / 2 - r[1] * sc * d];
+  var r = rot(p), d = view.sc * EYE / (EYE - r[2]);
+  return [view.x + r[0] * d, view.y - r[1] * d];
 }
 /* text with a halo in the panel colour, so labels stay legible over edges and planes */
 function label(t, x, y) {
@@ -77,6 +83,7 @@ function draw3D() {
   ctx.save(); ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip();      // a zoomed figure must not run over its legend
   hits3d = [];
   if (pivot && pivot.space !== state.space) { pivot = null; state.zoom = 1; }
+  setView(w, h);
   var space = state.space, V = O.TETRA_VERTS;
   var labels = space === "cmas" ? ["C", "M", "A", "S"] : ["Di", "Ol", "Ne", "Qz"];
   var ink = cssVar("--ink"), muted = cssVar("--muted"), ref = cssVar("--ref"), panel = cssVar("--panel");
@@ -164,10 +171,11 @@ function draw3D() {
   });
   var cSample = cssVar("--sample");
   var hl = fig ? null : hlIndex(), ringAt = null;
-  state.dataRes.forEach(function (d, di) {
-    var xyz = space === "cmas" ? d.rep.xyzCmas : d.rep.xyzBasalt; if (!xyz) return;
+  var marks = [0, 1, 2, 3, 4].map(function (k) { return new Path2D(window.OharaColors.path(k, 0, 0, 4)); });
+  U.dataOrder().forEach(function (di) {
+    var d = state.dataRes[di], xyz = space === "cmas" ? d.rep.xyzCmas : d.rep.xyzBasalt; if (!xyz) return;
     var p = proj3(xyz), tag = dataTag(d); ctx.fillStyle = dataColor(d); ctx.globalAlpha = 0.88;
-    ctx.fill(new Path2D(window.OharaColors.path(U.dataShape(d), p[0], p[1], 4))); ctx.globalAlpha = 1;
+    ctx.translate(p[0], p[1]); ctx.fill(marks[U.dataShape(d)]); ctx.translate(-p[0], -p[1]); ctx.globalAlpha = 1;
     hits3d.push({ x: p[0], y: p[1], i: di, text: d.label + (tag ? " [" + tag + "]" : "") });
     if (di === hl) ringAt = [p, 9];
   });

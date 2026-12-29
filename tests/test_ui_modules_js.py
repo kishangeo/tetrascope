@@ -33,6 +33,12 @@ const many = K.scale(Array.from({length: 15}, (_, i) => 's' + i), false);
 check(many.entries.length === 12 && /^other \(4\)/.test(many.entries[11].label), 'more than 12 categories: 11 + other');
 check(many.colorOf('s14') === many.entries[11].color && many.colorOf('s0') !== many.colorOf('s14'), 'overflow shares the grey');
 
+const sized = K.scale(Array.from({length: 40}, (_, i) => 's' + i).concat(['s39', 's39', 's38']), false);
+check(sized.entries[0].label === 's39' && sized.entries[1].label === 's38' && sized.rank('s39') === 0 && sized.rank('s37') === -1 && sized.rank('') === -1, 'largest groups first');
+const place = K.scale(Array.from({length: 20}, (_, i) => (i % 2 ? 'HAWAII / ' : 'ICELAND / ') + 'site ' + i), false);
+check(place.entries.map(e => e.label).join() === 'ICELAND,HAWAII' && place.colorOf('HAWAII / site 3') === place.entries[1].color, 'levels: ' + place.entries.map(e => e.label));
+check(K.scale(['A / 1', 'A / 2'], false).entries.length === 2, 'few names in levels stay apart');
+
 // symbols: five shapes first, alike colours apart, grey entries and bands are circles
 check(many.entries.slice(0, 5).map(e => e.shape).join() === '0,1,2,3,4' && many.shapeOf('s0') === 0 && many.shapeOf('s3') === 3, 'first five shapes');
 check(many.shapeOf('s14') === 0 && cat.shapeOf('') === 0 && cat.shapeOf(' Kilauea ') === 1, 'grey entries are circles');
