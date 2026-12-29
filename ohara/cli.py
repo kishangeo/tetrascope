@@ -25,7 +25,7 @@ import sys
 
 from .api import Composition, available_projections, project, report
 from .components import (_NUMBER_RE, ALIASES, IGNORED, MW, VOLATILES, InputError,
-                         _normkey, fe_ratio_from_fo2, parse_oxides,
+                         _normkey, fe_ratio_from_fo2, parse_oxides, suggest,
                          unknown_columns)
 from .defs import DEFS
 from .geometry import ProjectionError
@@ -94,6 +94,14 @@ def _unit_hint(col):
     return bare if bare and bare != col and not unknown_columns([bare]) else None
 
 
+def _is_oxide(col):
+    """An oxide of the model by its name, unit or likely misspelling (as
+    isOxideHeader in app/ui.js); any other column is the user's own."""
+    k = _normkey(col)
+    k = ALIASES.get(k) or ALIASES.get(_normkey(_unit_hint(col) or "")) or suggest(k)
+    return k not in VOLATILES and (k in MW or k in ("FeO*", "Fe2O3*"))
+
+
 def _check_wt_percent(oxides):
     """An oxide over 100 wt% is a typing error (4916 for 49.16), not something
     to normalise away; the web application refuses it too."""
@@ -133,8 +141,8 @@ def _row_options(row, opt_cols, where):
 
 
 def read_csv(path, patterns, lenient):
-    """Yield (line_no, label, oxides, row_options); oxides is None for a row
-    without any oxide value. Raises UsageError for file/header problems.
+    """Yield (line_no, label, oxides, row_options, own): own holds the
+    descriptive columns; oxides is None for a row without any oxide value. Raises UsageError for file/header problems.
     Leading lines starting with '#' are comments."""
     try:
         with open(path, "rb") as fh:
@@ -170,6 +178,12 @@ def read_csv(path, patterns, lenient):
                          None)
         use = [i for i, h in enumerate(header)
                if h and not _is_ignored(h, patterns)]
+        if not any(map(_is_oxide, header)):
+            raise UsageError(
+                "%s line %d: no oxide column in the header line. The command "
+                "line reads one analysis per row below one header line; the "
+                "workbench also opens tables with titles, or with one sample "
+                "per column" % (path, skip + 1))
         bad = unknown_columns([header[i] for i in use])
         if bad and not lenient:
             # checked once on the header, so a typo is one clear message
@@ -186,6 +200,9 @@ def read_csv(path, patterns, lenient):
         oxides = [i for i in use if header[i] not in unknown
                   and _normkey(header[i]) not in IGNORED
                   and ALIASES.get(_normkey(header[i])) not in VOLATILES]
+        own_cols = [(i, h) for i, h in enumerate(header)
+                    if h and i != label_col and lower[i] not in ("color", "colour")
+                    and not _is_oxide(h)]
         rows = 0
         try:
             for row in reader:
@@ -196,26 +213,28 @@ def read_csv(path, patterns, lenient):
                 if len(row) > len(header):
                     yield line, None, InputError(
                         "%d fields but the header has %d (unquoted comma?)"
-                        % (len(row), len(header))), {}
+                        % (len(row), len(header))), {}, {}
                     continue
                 if any(not h and v.strip() for h, v in zip(header, row)):
                     yield line, None, InputError(
-                        "a value under a column without a name"), {}
+                        "a value under a column without a name"), {}, {}
                     continue
                 label = (row[label_col].strip() if label_col is not None
                          and label_col < len(row) else "") or "line %d" % line
                 if oxides and not any(row[i].strip() for i in oxides
                                       if i < len(row)):
-                    yield line, label, None, {}
+                    yield line, label, None, {}, {}
                     continue
                 row = [_decimal_comma(v) for v in row]
                 ox = {header[i]: row[i] for i in use if i < len(row)}
+                own = {h: row[i].strip() if i < len(row) else ""
+                       for i, h in own_cols}
                 try:
                     opts = _row_options(row, opt_cols, "line %d" % line)
                 except InputError as exc:
-                    yield line, label, exc, {}
+                    yield line, label, exc, {}, {}
                     continue
-                yield line, label, ox, opts
+                yield line, label, ox, opts, own
         except csv.Error as exc:
             raise UsageError("%s line %d: %s" % (path, reader.line_num + skip,
                                                  exc))
@@ -261,22 +280,32 @@ def _csv_text(s):
             and not _NUMBER_RE.match(s) else s)
 
 
-def _print_table(reports):
+def _write_table(head, rows, owns):
+    """CSV on stdout: the results, then the descriptive columns of the file;
+    one of those named like a result gets " (file)"."""
+    names = list(dict.fromkeys(h for own in owns for h in own))
+    taken = {h.lower() for h in head}
+    w = csv.writer(sys.stdout, lineterminator="\n")
+    w.writerow(head + [h + " (file)" if h.lower() in taken else h for h in names])
+    for row, own in zip(rows, owns):
+        w.writerow(row + [_csv_text(own.get(h, "")) for h in names])
+
+
+def _print_table(reports, owns):
     """One row per sample, the columns of the workbench's CSV button."""
-    rows = [(r, p) for r in reports for p in r["projections"]
-            if not p.get("error")]
+    rows = [(r, p, own) for r, own in zip(reports, owns)
+            for p in r["projections"] if not p.get("error")]
     if not rows:
         return
     keys = list(rows[0][1]["components"])
-    w = csv.writer(sys.stdout, lineterminator="\n")
-    w.writerow(["label"] + keys + ["x", "y", "condition_number",
-                                   "yoder_tilley_group", "projection"])
-    for r, p in rows:
-        w.writerow([_csv_text(r["label"])]
-                   + ["%.4f" % (p["components"][k] + 0.0) for k in keys]
-                   + ["%.5f" % (v + 0.0) for v in p["xy"]]
-                   + ["%.2f" % p["condition_number"], r["yoder_tilley_group"],
-                      p["title"]])
+    _write_table(["label"] + keys + ["x", "y", "condition_number",
+                                     "yoder_tilley_group", "projection"],
+                 [[_csv_text(r["label"])]
+                  + ["%.4f" % (p["components"][k] + 0.0) for k in keys]
+                  + ["%.5f" % (v + 0.0) for v in p["xy"]]
+                  + ["%.2f" % p["condition_number"], r["yoder_tilley_group"],
+                     p["title"]] for r, p, _ in rows],
+                 [own for _, _, own in rows])
 
 
 # columns and order as in the workbench's "Norms and components" file
@@ -287,24 +316,25 @@ NORM_COLUMNS = ("quartz", "orthoclase", "albite", "anorthite", "nepheline",
                 "hematite", "apatite", "rutile")
 
 
-def _print_components(reports):
+def _print_components(reports, owns):
     """One row per sample: groups, components, CIPW norm (wt%) and Mg#."""
     if not reports:
         return
-    w = csv.writer(sys.stdout, lineterminator="\n")
     cm, bt = ("C", "M", "A", "S"), ("Di", "Ol", "Ne", "Qz")
-    w.writerow(["label", "yoder_tilley_group", "cmas_subvolume"]
-               + ["CMAS_" + k for k in cm] + ["tetra_" + k for k in bt]
-               + list(NORM_COLUMNS) + ["mg_number"])
+    head = (["label", "yoder_tilley_group", "cmas_subvolume"]
+            + ["CMAS_" + k for k in cm] + ["tetra_" + k for k in bt]
+            + list(NORM_COLUMNS) + ["mg_number"])
+    rows = []
     for r in reports:
         mg = r["oxides"].get("MgO", 0.0) / MW["MgO"]
         fe = r["oxides"].get("FeO", 0.0) / MW["FeO"]
-        w.writerow([_csv_text(r["label"]), r["yoder_tilley_group"],
-                    r["cmas_subspace"]]
-                   + ["%.4f" % (r["cmas_pct"][k] + 0.0) for k in cm]
-                   + ["%.4f" % (r["basalt_pct"][k] + 0.0) for k in bt]
-                   + ["%.4f" % r["norm"].get(k, 0.0) for k in NORM_COLUMNS]
-                   + ["%.2f" % (100 * mg / (mg + fe)) if mg + fe > 0 else ""])
+        rows.append([_csv_text(r["label"]), r["yoder_tilley_group"],
+                     r["cmas_subspace"]]
+                    + ["%.4f" % (r["cmas_pct"][k] + 0.0) for k in cm]
+                    + ["%.4f" % (r["basalt_pct"][k] + 0.0) for k in bt]
+                    + ["%.4f" % r["norm"].get(k, 0.0) for k in NORM_COLUMNS]
+                    + ["%.2f" % (100 * mg / (mg + fe)) if mg + fe > 0 else ""])
+    _write_table(head, rows, owns)
 
 
 def _print_projection(res):
@@ -366,14 +396,15 @@ def main(argv=None):
     ap.add_argument("--table", action="store_true",
                     help="CSV, one row per sample: the coordinates in the "
                          "given --projection, or without one the CIPW norm, "
-                         "components and groups")
+                         "components and groups; then the descriptive columns "
+                         "of the file")
     ap.add_argument("--list", action="store_true", help="list projections")
     args = ap.parse_args(argv)
     for stream in (sys.stdout, sys.stderr):     # a sample name the console cannot show is not an error
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="backslashreplace")
             if not stream.isatty():             # a file or a pipe: not the code page of Windows
-                stream.reconfigure(encoding="utf-8")
+                stream.reconfigure(encoding="utf-8", newline="")    # a line break inside a cell stays as it is
 
     if args.list:
         for p in PROJECTIONS:
@@ -394,7 +425,7 @@ def main(argv=None):
             raise UsageError("give --oxides or --csv")
         samples = []
         if args.oxides:
-            samples.append((None, args.label, _parse_pairs(args.oxides), {}))
+            samples.append((None, args.label, _parse_pairs(args.oxides), {}, {}))
         if args.csv:
             patterns = [p.strip() for p in args.ignore_columns.split(",")
                         if p.strip()]
@@ -404,8 +435,8 @@ def main(argv=None):
         _err(exc)
         return 2
 
-    out, steps, failures, empty = [], [], 0, []
-    for line, label, ox, row_opts in samples:
+    out, steps, owns, failures, empty = [], [], [], 0, []
+    for line, label, ox, row_opts, own in samples:
         if ox is None:
             empty.append(line)
             continue
@@ -461,11 +492,12 @@ def main(argv=None):
             rep["csv_line"] = line
         out.append(rep)
         steps.append(comp.assumption_steps)
+        owns.append(own)
 
     if args.table and not args.projection:
-        _print_components(out)
+        _print_components(out, owns)
     elif args.table:
-        _print_table(out)
+        _print_table(out, owns)
     elif args.json:
         json.dump(out if (args.csv or len(out) > 1) else out[0], sys.stdout,
                   indent=2)

@@ -34,7 +34,7 @@ check(many.entries.length === 12 && /^other \(4\)/.test(many.entries[11].label),
 check(many.colorOf('s14') === many.entries[11].color && many.colorOf('s0') !== many.colorOf('s14'), 'overflow shares the grey');
 
 const sized = K.scale(Array.from({length: 40}, (_, i) => 's' + i).concat(['s39', 's39', 's38']), false);
-check(sized.entries[0].label === 's39' && sized.entries[1].label === 's38' && sized.rank('s39') === 0 && sized.rank('s37') === -1 && sized.rank('') === -1, 'largest groups first');
+check(sized.entries[0].label === 's39' && sized.entries[1].label === 's38' && sized.sizeOf('s39') > 1 && sized.sizeOf('s39') < Infinity && sized.sizeOf('s37') === Infinity && sized.sizeOf('') === Infinity, 'largest groups first');
 const place = K.scale(Array.from({length: 20}, (_, i) => (i % 2 ? 'HAWAII / ' : 'ICELAND / ') + 'site ' + i), false);
 check(place.entries.map(e => e.label).join() === 'ICELAND,HAWAII' && place.colorOf('HAWAII / site 3') === place.entries[1].color, 'levels: ' + place.entries.map(e => e.label));
 check(K.scale(['A / 1', 'A / 2'], false).entries.length === 2, 'few names in levels stay apart');

@@ -372,6 +372,23 @@ async function projected(page) {
     assert(await page.inputValue("#colorBy") === "LOCATION", "coloured by " + await page.inputValue("#colorBy"));
     await page.click('[data-tab="ttab"]');
     assert(/MB-1[^]*RJ-2/.test(await page.textContent("#tabout")), "sample names");
+    // a hundred other columns: folded, unless a major oxide may be among them; import and choices stay reachable on a phone
+    await page.setViewportSize({ width: 390, height: 800 });
+    const traces = Array.from({ length: 14 }, (_, i) => "T" + i + "(PPM)"), zeros = traces.map(() => "1").join();
+    for (const [cao, open] of [["CaO", false], ["Lime", true]]) {
+      await page.setInputFiles("#csvFile", { name: "t.csv", mimeType: "text/csv", buffer: Buffer.from("label," + traces + ",SiO2,Al2O3,MgO," + cao + "\na," + zeros + ",50,14,9,11\n") });
+      await page.waitForSelector("#dlgMap[open]");
+      assert(await page.evaluate(() => document.querySelector("#mapBody details").open) === open, cao + ": other columns " + (open ? "folded" : "open"));
+      assert(/SiO2/.test(await page.textContent("#mapBody > table")) && !/T3/.test(await page.textContent("#mapBody > table")), "oxides not first");
+      if (open) await page.selectOption('#mapBody select[aria-label="Read column Lime as"]', "CaO");
+      await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)).then(() => 1));      // the sheet slides in
+      const box = await page.locator("#mapGo").boundingBox(), sel = await page.locator("#mapBody select").last().evaluate((e) => e.getBoundingClientRect().right);
+      assert(box.y + box.height <= 800 && sel <= 390, "import button or choices off the screen");
+      await page.click("#mapGo");
+      await page.waitForFunction(() => /t\.csv: 1 plotted/.test(document.getElementById("csvReport").textContent));
+      assert(!/no value/.test(await page.textContent("#csvReport")), "CaO not read");
+      await page.evaluate(() => { document.getElementById("csvReport").textContent = ""; });
+    }
   });
 
   await test("a large dataset: the largest groups are coloured and drawn last, too many labels are not tried, the table follows its tab", async (page) => {
@@ -603,6 +620,40 @@ async function projected(page) {
     await page.click("#dropcsv");
     await again();
     assert((await page.$$("#tabout tr[data-i]")).length === 1, "a removed dataset came back");
+    // more than a tab may store as it is: kept compressed
+    const many = "label,suite,SiO2,Al2O3,FeO,MgO,CaO,Na2O,note\n" + Array.from({ length: 1000 }, (_, i) => "L" + i + ",S" + i % 3 + ",49.5,13.5,11,9,10.5,2.3," + "x".repeat(6000)).join("\n");
+    await page.setInputFiles("#csvFile", { name: "many.csv", mimeType: "text/csv", buffer: Buffer.from(many) });
+    if (await page.isVisible("#mapGo")) await page.click("#mapGo");
+    await page.waitForFunction(() => /^data:/.test(sessionStorage.getItem("tetrascope.dataset")));
+    await page.selectOption("#colorBy", "suite");
+    await again();
+    await page.waitForFunction(() => /1000 plotted/.test(document.getElementById("csvReport").textContent));
+    assert(await page.inputValue("#colorBy") === "suite", "colouring of a large dataset lost");
+  });
+
+  await test("a file is added to the loaded dataset: one column per oxide, coloured by file, small groups on top, reports name the file", async (page) => {
+    await ready(page);
+    await page.click('[data-mode="dataset"]');
+    assert(!(await page.locator("#addRow").isVisible()), "nothing to add to yet");
+    const put = (name, text) => page.setInputFiles("#csvFile", { name, mimeType: "text/csv", buffer: Buffer.from(text) });
+    await put("own.csv", "label,Location,SiO2,Al2O3,MgO,CaO\nmine,Koyna,50,14,9,11\nhalf,Koyna,20,1,1,1\n");
+    await page.waitForFunction(() => /1 plotted/.test(document.getElementById("csvReport").textContent));
+    await page.check("#csvAdd", { force: true });
+    await put("db.csv", "SAMPLE NAME,LOCATION,SIO2(WT%),AL2O3(WT%),MGO(WT%),CAO(WT%)\n" + ["d1", "d2", "d3"].map((l, i) => l + ",ETNA," + (48 + i) + ",15,8,10").join("\n") + "\nnoCa,ETNA,52,15,8,\nbad,ETNA,5200,15,8,1\n");
+    await page.waitForFunction(() => /own.csv \+ db.csv: 5 plotted/.test(document.getElementById("csvReport").textContent));
+    const rep = await page.textContent("#csvReport");
+    assert(/2 skipped/.test(rep) && /line 3 of own.csv: the oxides add up/.test(rep) && /line 6 of db.csv/.test(rep) && /line 5 of db.csv: no value for CaO/.test(rep), rep);
+    assert(await page.inputValue("#colorBy") === "source file", "coloured by " + await page.inputValue("#colorBy"));
+    const cols = await page.$$eval("#colorBy option", (els) => els.map((e) => e.value));
+    assert(cols.join() === ",__mg,Location,SiO2,Al2O3,MgO,CaO,source file", "columns: " + cols);
+    assert(await page.evaluate(() => [...document.querySelectorAll("#layer-data [data-i]")].pop().dataset.i) === "0", "the single sample is not on top");
+    const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#dlcsv")]);
+    assert(/mine,.*Koyna,own.csv\r\nd1,.*ETNA,db.csv/.test(fs.readFileSync(await dl.path(), "utf8")), "file names in the CSV");
+    await page.reload(); await page.waitForFunction(() => window.tetrascopeReady && /plotted/.test(document.getElementById("csvReport").textContent));
+    assert(await page.textContent("#csvReport") === rep, "report after a reload");
+    await page.click('[data-mode="dataset"]');
+    await page.click("#dropcsv");
+    assert(!(await page.locator("#addRow").isVisible()) && !(await page.isChecked("#csvAdd")), "add switch left on");
   });
 
   await test("a file dropped anywhere is imported; unit-suffixed headers are mapped in the preview", async (page) => {

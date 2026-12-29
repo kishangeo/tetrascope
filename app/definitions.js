@@ -459,6 +459,7 @@
   "class",
   "mg#",
   "mg_number",
+  "source file",
   "phase",
   "saved_at"
  ],

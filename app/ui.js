@@ -993,12 +993,13 @@ function dataColor(d) {
   return plainColor.c;
 }
 var plainColor = null;
-/* the dataset in drawing order, as indices: grey points first, so that they do not hide the coloured groups */
+/* the dataset in drawing order, as indices: grey points first, then the groups from the largest to the smallest,
+   so that a few samples are not hidden by the thousands of a database */
 function dataOrder() {
   var sc = colorScale(), all = state.dataRes.map(function (_, i) { return i; });
-  if (!sc || !sc.rank) return all;
-  var grey = all.map(function (i) { return sc.rank(colorValue(state.dataRes[i])) < 0; });
-  return all.filter(function (i) { return grey[i]; }).concat(all.filter(function (i) { return !grey[i]; }));
+  if (!sc || !sc.sizeOf) return all;
+  var size = all.map(function (i) { return sc.sizeOf(colorValue(state.dataRes[i])); });
+  return all.sort(function (a, b) { return size[a] === size[b] ? a - b : size[b] - size[a]; });
 }
 function symbolsOn() { return $("symbols").checked; }
 function dataShape(d) {
@@ -1029,9 +1030,10 @@ function fillColorBy(columns, hasColor, groupKey) {
   opts.push(["__mg", "Mg# (molar, Fe\u00b2\u207a)"]);
   columns.forEach(function (c) { opts.push([c, c]); });
   sel.innerHTML = opts.map(function (o) { return '<option value="' + esc(o[0]) + '">' + esc(o[1]) + '</option>'; }).join("");
-  state.colorBy = hasColor ? "__color" : groupKey || "";
+  state.colorBy = hasColor && groupKey !== SOURCE ? "__color" : groupKey || "";
   sel.value = state.colorBy;
   $("colorByRow").classList.toggle("hidden", !state.dataset.length);
+  $("addRow").classList.toggle("hidden", !state.dataset.length);
 }
 
 // ------------------------------------------------------- linked selection
@@ -1173,8 +1175,8 @@ function buildDataset() {
                            meta: rec.meta || rec.oxides || {} });
     } catch (e) {
       if (e.name !== "InputError") throw e;
-      var same = skipped.filter(function (s) { return s.why === e.message; })[0];
-      if (!same) skipped.push(same = { why: e.message, at: [] });
+      var same = skipped.filter(function (s) { return s.why === e.message && s.from === rec.from; })[0];
+      if (!same) skipped.push(same = { why: e.message, at: [], from: rec.from, turned: rec.from ? rec.turned : records.turned });
       same.at.push(rec.line ? String(rec.line) : label); same.line = !!rec.line; bad++;
     }
   });
@@ -1182,31 +1184,62 @@ function buildDataset() {
   $("csvReport").innerHTML = esc(raw.name) + ": " + state.dataset.length + " plotted" + (records.note ? " (" + esc(records.note) + ")" : "")
     + (skipped.length ? ', <span class="warn">' + bad + " skipped</span><ul>"
       + skipped.slice(0, 8).map(function (s) {
-        return "<li>" + esc((s.line ? (records.turned ? "column" : "line") + (s.at.length > 1 ? "s " : " ") : "") + firstOf(s.at) + ": " + s.why) + "</li>"; }).join("")
+        return "<li>" + esc((s.line ? (s.turned ? "column" : "line") + (s.at.length > 1 ? "s " : " ") : "") + firstOf(s.at) + (s.from ? " of " + s.from : "") + ": " + s.why) + "</li>"; }).join("")
       + (skipped.length > 8 ? "<li>and " + (skipped.length - 8) + " more reasons</li>" : "") + "</ul>" : "")
-    + missingNote(plotted, !!records.turned)
-    + (raw.lost ? "<div>Too large to keep: open the file again after reloading the page.</div>" : "")
+    + plotted.map(function (r) { return r.from; }).filter(function (f, i, all) { return all.indexOf(f) === i; }).map(function (f) {
+        var part = plotted.filter(function (r) { return r.from === f; }); return missingNote(part, f ? part[0].turned : !!records.turned, f); }).join("")
+    + (raw.lost ? TOO_LARGE : "")
     + (records.length ? "" : ' <span class="warn">(no rows below the header line)</span>');
 }
+var TOO_LARGE = "<div>Too large to keep: open the file again after reloading the page.</div>";
 function firstOf(list) { return list.slice(0, 3).join(", ") + (list.length > 3 ? " and " + (list.length - 3) + " more" : ""); }
 /* rows without a value for a major oxide that the file does have: read as 0, which moves their points */
-function missingNote(recs, turned) {
+function missingNote(recs, turned, from) {
   var names = {}, has = recs.map(function (r) {
     var o = {}; Object.keys(r.oxides).forEach(function (h) { o[names[h] = names[h] || O.DEFS.aliases[O.normKey(h)] || h] = 1; }); return o; });
   var major = ["SiO2", "Al2O3", "MgO", "CaO"].filter(function (k) { return has.some(function (o) { return o[k]; }); }), lack = {}, at = [];
   has.forEach(function (o, i) {
     var m = major.filter(function (k) { return !o[k]; }); m.forEach(function (k) { lack[k] = 1; });
     if (m.length) at.push(recs[i].line); });
-  return at.length ? '<div class="warn">' + esc((turned ? "column" : "line") + (at.length > 1 ? "s " : " ") + firstOf(at) + ": no value for "
+  return at.length ? '<div class="warn">' + esc((turned ? "column" : "line") + (at.length > 1 ? "s " : " ") + firstOf(at) + (from ? " of " + from : "") + ": no value for "
     + major.filter(function (k) { return lack[k]; }).join(" or ") + ", read as 0; check where " + (at.length > 1 ? "these points plot" : "this point plots")) + '</div>' : "";
 }
-function loadRecords(records, name, lenient) {
-  if (lenient === undefined) lenient = $("csvLenient").checked;
-  state.raw = { records: records, name: name, lenient: lenient };
-  state.pin = null; state.hover = null;
-  var cols = records.columns || records.reduce(function (acc, r) {
+/* "Add to the loaded dataset": the rows of both, told apart by the column "source file". Columns of the same oxide or
+   the same name (LOCATION, Location) become one. */
+var SOURCE = "source file";
+function openRecords(records, name) {
+  var old = state.raw;
+  if (!$("csvAdd").checked || !old || !state.dataset.length) { loadRecords(records, name); return; }
+  var names = old.records.map(function (r) { return r.from; }).concat(old.name), base = name, n = 2, have = {};
+  while (names.indexOf(name) >= 0) name = base + " (" + n++ + ")";
+  var key = function (h) { var a = O.DEFS.aliases[O.normKey(h)]; return typeof a === "string" && a !== "H2O" && a !== "CO2" ? a : h.toLowerCase(); };
+  old.columns.forEach(function (c) { have[key(c)] = c; });
+  function part(list, from) {
+    return list.map(function (r) {
+      var o = {}, meta = {}, was = r.meta || r.oxides;
+      Object.keys(r).forEach(function (k) { o[k] = r[k]; });
+      Object.keys(was).forEach(function (h) { meta[have[key(h)] || h] = was[h]; });
+      o.from = r.from || from; o.turned = r.from ? r.turned : !!list.turned; meta[SOURCE] = meta[SOURCE] || o.from; o.meta = meta;
+      return o;
+    });
+  }
+  var note = function (list, from) { return list.note ? (list.groupKey === SOURCE ? "" : from + ": ") + list.note : ""; };
+  var both = part(old.records, old.name).concat(part(records, name));
+  both.columns = old.columns.concat(columnsOf(records).filter(function (c) { return !have[key(c)]; })).filter(function (c) { return c !== SOURCE; }).concat(SOURCE);
+  both.hasColor = old.records.hasColor || records.hasColor; both.groupKey = SOURCE;
+  both.note = [note(old.records, old.name), note(records, name)].filter(Boolean).join("; ");
+  loadRecords(both, old.name + " + " + name, old.lenient || $("csvLenient").checked);
+}
+function columnsOf(records) {
+  return records.columns || records.reduce(function (acc, r) {
     Object.keys(r.oxides || {}).forEach(function (k) { if (acc.indexOf(k) < 0) acc.push(k); }); return acc; }, []);
-  state.raw.lost = !keepDataset({ name: name, records: records, columns: cols, hasColor: !!records.hasColor, groupKey: records.groupKey || "", turned: !!records.turned, note: records.note || "", lenient: lenient });
+}
+function loadRecords(records, name, lenient, kept) {
+  if (lenient === undefined) lenient = $("csvLenient").checked;
+  var cols = columnsOf(records);
+  state.raw = { records: records, name: name, lenient: lenient, columns: cols };
+  state.pin = null; state.hover = null;
+  if (!kept) keepDataset({ name: name, records: records, columns: cols, hasColor: !!records.hasColor, groupKey: records.groupKey || "", turned: !!records.turned, note: records.note || "", lenient: lenient });
   buildDataset();
   fillColorBy(cols, !!records.hasColor, records.groupKey || "");
   runProjection();
@@ -1243,8 +1276,8 @@ function mapColumns(parsed, map) {
 /* Same column rules as the command line: metadata columns are skipped; any
  * other unknown column opens the mapping preview (error.unknown) unless
  * "lenient" is ticked or a mapping is given. */
-function recordsFromCSV(text, map) {
-  var mapped = mapColumns(readTable(text), map), parsed = mapped.parsed, lenient = $("csvLenient").checked;
+function recordsFromCSV(table, map) {
+  var mapped = mapColumns(table, map), parsed = mapped.parsed, lenient = $("csvLenient").checked;
   var lower = parsed.header.map(function (h) { return h.toLowerCase(); });
   function col(names) {
     for (var i = 0; i < names.length; i++) { var j = lower.indexOf(names[i]); if (j >= 0) return parsed.header[j]; }
@@ -1283,8 +1316,9 @@ function recordsFromCSV(text, map) {
     return rec;
   });
   // section headings and footnotes: rows without a value for any oxide
-  var blank = out.filter(function (r) { return !r.error && !use.some(function (h) { return isOxideHeader(h) && r.meta[h] !== undefined; }); });
-  if (blank.length < out.length) out = out.filter(function (r) { return blank.indexOf(r) < 0; }); else blank = [];
+  var ox = use.filter(isOxideHeader), blank = [], full = out.filter(function (r) {
+    return r.error || ox.some(function (h) { return r.meta[h] !== undefined; }) || !blank.push(r); });
+  if (full.length) out = full; else blank = [];
   out.turned = !!mapped.turned;
   out.note = [out.turned ? "one sample per column" : "", mapped.errors ? mapped.errors + (out.turned ? " column(s)" : " row(s)") + " of uncertainties left out" : "", blank.length ? blank.length + (out.turned ? " column(s)" : " row(s)") + " without oxide values left out"
     + (function (n) { return n.length ? ": " + n.slice(0, 3).join(", ") + (n.length > 3 ? ", \u2026" : "") : ""; })(blank.map(function (r) { return String(r.label || "").trim(); }).filter(Boolean)) : ""].filter(Boolean).join("; ");
@@ -1300,21 +1334,41 @@ function recordsFromCSV(text, map) {
   return out;
 }
 /* a reload (F5, or a phone dropping the page) brings the dataset and the open tab back; sessionStorage, so
-   nothing is left on the device once the tab is closed. Too large to keep: simply not brought back. */
-var KEY_DATA = "tetrascope.dataset", KEY_TAB = "tetrascope.tab";
+   nothing is left on the device once the tab is closed. A few thousand analyses exceed what a tab may store
+   (5 MB): those are kept compressed, about a fifth of the size. */
+var KEY_DATA = "tetrascope.dataset", KEY_VIEW = "tetrascope.view", KEY_TAB = "tetrascope.tab";
 function keepDataset(d) {
-  try { sessionStorage.removeItem(KEY_DATA); if (d) sessionStorage.setItem(KEY_DATA, JSON.stringify(d)); return true; } catch (e) { return false; }
+  var raw = state.raw, text = JSON.stringify(d);
+  try { sessionStorage.removeItem(KEY_DATA); sessionStorage.removeItem(KEY_VIEW); if (d) sessionStorage.setItem(KEY_DATA, text); return; } catch (e) {}
+  if (!d) return;
+  new Promise(function (done) { done(new Response(new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"))).blob()); })
+    .then(function (gz) { return new Promise(function (done, fail) {
+      var f = new FileReader(); f.onload = function () { done(f.result); }; f.onerror = fail; f.readAsDataURL(gz); }); })
+    .then(function (url) { if (state.raw === raw) sessionStorage.setItem(KEY_DATA, url); })
+    .catch(function () { raw.lost = true; if (state.raw === raw) $("csvReport").insertAdjacentHTML("beforeend", TOO_LARGE); });
+}
+function keptDataset() {
+  var s = sessionStorage.getItem(KEY_DATA);
+  if (!s || s.slice(0, 5) !== "data:") return Promise.resolve(JSON.parse(s));
+  var bin = atob(s.slice(s.indexOf(",") + 1)), b = new Uint8Array(bin.length);
+  for (var i = 0; i < b.length; i++) b[i] = bin.charCodeAt(i);
+  return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).json();
+}
+function keepView(name, value) {
+  try { var v = JSON.parse(sessionStorage.getItem(KEY_VIEW)) || {}; v[name] = value; sessionStorage.setItem(KEY_VIEW, JSON.stringify(v)); } catch (e) {}
 }
 function restoreAfterReload() {
-  var nav = performance.getEntriesByType && performance.getEntriesByType("navigation")[0], d, tab, by;
+  var nav = performance.getEntriesByType && performance.getEntriesByType("navigation")[0], tab;
   if (!nav || (nav.type !== "reload" && nav.type !== "back_forward")) return;
-  try { d = JSON.parse(sessionStorage.getItem(KEY_DATA)); tab = sessionStorage.getItem(KEY_TAB); } catch (e) {}
-  if (d && Array.isArray(d.records)) {
-    var r = d.records; r.columns = d.columns; r.hasColor = d.hasColor; r.groupKey = d.groupKey; r.turned = d.turned; r.note = d.note; by = d.colorBy;
-    loadRecords(r, d.name, !!d.lenient);
-    if (d.plain) { $("symbols").checked = false; $("symbols").dispatchEvent(new Event("change")); }
-    if (by !== undefined) { $("colorBy").value = by; $("colorBy").dispatchEvent(new Event("change")); }
-  }
+  try { tab = sessionStorage.getItem(KEY_TAB); } catch (e) {}
+  new Promise(function (done) { done(keptDataset()); }).then(function (d) {
+    if (!d || !Array.isArray(d.records) || state.raw) return;      // or a file was opened in the meantime
+    var r = d.records, view = JSON.parse(sessionStorage.getItem(KEY_VIEW)) || {};
+    r.columns = d.columns; r.hasColor = d.hasColor; r.groupKey = d.groupKey; r.turned = d.turned; r.note = d.note;
+    loadRecords(r, d.name, !!d.lenient, true);
+    if (view.plain) { $("symbols").checked = false; $("symbols").dispatchEvent(new Event("change")); }
+    if (view.colorBy !== undefined) { $("colorBy").value = view.colorBy; $("colorBy").dispatchEvent(new Event("change")); }
+  }).catch(function (e) { if (window.console) console.warn("dataset not restored", e); });
   var b = tab && [].filter.call(document.querySelectorAll("[data-tab]"), function (x) { return x.dataset.tab === tab; })[0];
   if (b) b.click();
 }
@@ -1323,9 +1377,10 @@ document.addEventListener("click", function (e) {
   if (b) try { sessionStorage.setItem(KEY_TAB, b.dataset.tab); } catch (err) {}
 });
 function importText(text, name) {
-  try { loadRecords(recordsFromCSV(text), name); }
+  var table;
+  try { table = readTable(text); openRecords(recordsFromCSV(table), name); }
   catch (e) {
-    if (e.unknown) { openMapDialog(text, name); return; }
+    if (e.unknown) { openMapDialog(table, name); return; }
     $("csvReport").innerHTML = '<span class="bad">' + esc(e.message) + '</span>';
   }
 }
@@ -1362,8 +1417,7 @@ function roleText(h) {
   return "not used by the model";
 }
 var pendingImport = null;
-function openMapDialog(text, name) {
-  var parsed = readTable(text);
+function openMapDialog(parsed, name) {
   var unknown = O.unknownColumns(parsed.header.filter(function (h) { return METADATA.indexOf(h.toLowerCase()) < 0; }))
     .map(function (b) { return b[0]; });
   var opts = function (sel) {
@@ -1381,30 +1435,37 @@ function openMapDialog(text, name) {
     if (once[g]) return "__meta";
     once[g] = 1; return g;
   }
-  var h = '<table class="maptable"><tr><th>Column</th><th>First values</th><th>Read as</th></tr>';
-  parsed.header.forEach(function (c, j) {
-    var ex = parsed.records.map(function (r) { return String(r[c] === undefined ? "" : r[c]).trim(); })
-      .filter(Boolean).slice(0, 3).join(", ");
-    var unk = unknown.indexOf(c) >= 0;
-    h += '<tr' + (unk ? ' class="unk"' : "") + '><td><code>' + esc(c) + '</code></td><td class="muted">' + esc(ex) + '</td><td>'
-      + (unk ? '<select data-col="' + j + '" aria-label="Read column ' + esc(c) + ' as">' + opts(guess(c)) + '</select>' : roleText(c))
+  var found = {}, used = [], rest = [];
+  var rows = parsed.header.map(function (c, j) {
+    var first = [];
+    parsed.records.some(function (r) { var v = String(r[c] === undefined ? "" : r[c]).trim(); if (v) first.push(v); return first.length === 3; });
+    var unk = unknown.indexOf(c) >= 0, g = unk ? guess(c) : "", a = unk ? g : O.DEFS.aliases[O.normKey(c)];
+    if (a) found[a] = 1;
+    var row = '<tr' + (unk ? ' class="unk"' : "") + '><td><code>' + esc(c) + '</code></td><td class="muted">' + esc(first.join(", ")) + '</td><td>'
+      + (unk ? '<select data-col="' + j + '" aria-label="Read column ' + esc(c) + ' as">' + opts(g) + '</select>' : roleText(c))
       + '</td></tr>';
+    (unk ? g === "__meta" : /^(descriptive|not used)/.test(roleText(c))) ? rest.push(row) : used.push(row);
+    return row;
   });
-  $("mapBody").innerHTML = h + '</table>';
-  $("mapIntro").textContent = name + ": " + parsed.records.length + (parsed.turned ? " sample(s), one per column. " : " row(s). ") + unknown.length + " column(s) are not recognised"
-    + " (highlighted). Choose how to read them; the guesses ignore units such as (wt%).";
+  var table = function (r) { return '<table class="maptable"><tr><th>Column</th><th>First values</th><th>Read as</th></tr>' + r.join("") + '</table>'; };
+  // a database file has a hundred columns the model does not use: folded, unless a major oxide may be among them
+  var fold = rest.length > 12, whole = ["SiO2", "Al2O3", "MgO", "CaO"].every(function (k) { return found[k]; });
+  $("mapBody").innerHTML = fold ? table(used) + '<details' + (whole ? "" : " open") + '><summary>' + rest.length + ' other columns, kept as descriptive</summary>' + table(rest) + '</details>' : table(rows);
+  $("mapIntro").textContent = name + ": " + parsed.records.length + (parsed.turned ? " sample(s), one per column. " : " row(s). ")
+    + (fold ? "Check how the columns are read. " + (whole ? "" : "Not every major oxide was found; look for it among the other columns. ")
+            : unknown.length + " column(s) are not recognised (highlighted). Choose how to read them; the guesses ignore units such as (wt%).");
   $("mapErr").textContent = "";
-  pendingImport = { text: text, name: name, header: parsed.header };
+  pendingImport = { table: parsed, name: name };
   openDialog("dlgMap");
 }
 $("mapGo").addEventListener("click", function () {
   if (!pendingImport) return;
   var map = {};
-  $("mapBody").querySelectorAll("select[data-col]").forEach(function (s) { map[pendingImport.header[+s.dataset.col]] = s.value; });
+  $("mapBody").querySelectorAll("select[data-col]").forEach(function (s) { map[pendingImport.table.header[+s.dataset.col]] = s.value; });
   try {
-    var recs = recordsFromCSV(pendingImport.text, map);
+    var recs = recordsFromCSV(pendingImport.table, map);
     $("dlgMap").close();
-    loadRecords(recs, pendingImport.name);
+    openRecords(recs, pendingImport.name);
     pendingImport = null;
   } catch (e) { $("mapErr").textContent = e.message; }
 });
@@ -1464,24 +1525,16 @@ $("csvFile").addEventListener("change", function () { importFile(this.files && t
 })();
 $("dropcsv").addEventListener("click", function () {
   state.dataset = []; state.raw = null; state.pin = null; state.hover = null; $("csvReport").textContent = ""; keepDataset(null);
-  $("colorByRow").classList.add("hidden"); runProjection(); renderInspector();
+  $("colorByRow").classList.add("hidden"); $("addRow").classList.add("hidden"); $("csvAdd").checked = false; runProjection(); renderInspector();
 });
 $("symbols").addEventListener("change", function () {
-  renderAll();
-  try {
-    var d = JSON.parse(sessionStorage.getItem(KEY_DATA));
-    if (d) { d.plain = !this.checked; keepDataset(d); }
-  } catch (e) {}
+  renderAll(); keepView("plain", !this.checked);
 });
 $("colorBy").addEventListener("change", function () {
-  state.colorBy = this.value; renderAll();
-  try {
-    var d = JSON.parse(sessionStorage.getItem(KEY_DATA));
-    if (d) { d.colorBy = this.value; keepDataset(d); }
-  } catch (e) {}
+  state.colorBy = this.value; renderAll(); keepView("colorBy", this.value);
 });
 $("loadYT").addEventListener("click", function () {
-  loadRecords(DATA.yoder_tilley_1962.rows.map(function (r) { return { label: r.label, oxides: r.oxides }; }),
+  openRecords(DATA.yoder_tilley_1962.rows.map(function (r) { return { label: r.label, oxides: r.oxides }; }),
               "Yoder & Tilley (1962) Table 2");
 });
 $("showDataLabels").addEventListener("change", draw2D);

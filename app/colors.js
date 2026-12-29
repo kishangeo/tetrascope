@@ -7,7 +7,7 @@
  *   numeric values -> "num": 6 equal-width bands between min and max
  *   empty values   -> a grey "no value" entry in both cases
  * More than 12 groups: the 11 largest and a grey "other"; names in levels ("A / B / C") are then
- * grouped by the first. rank(value): the group's number, -1 for the grey ones (text columns only).
+ * grouped by the first. sizeOf(value): how many values its group has, Infinity for the grey ones (text columns only).
  * shape: 0 circle, 1 square, 2 triangle, 3 diamond, 4 inverted triangle, so that
  * groups can be told apart without their colour; bands and grey entries are circles.
  * path(shape, x, y, r) gives the outline as SVG path data (also for Path2D).
@@ -76,7 +76,8 @@
       var i = rank(v); return i < 0 ? grey : pal[i];
     };
     var shapeOf = function (v) { var i = rank(v); return i < 0 ? 0 : CAT_SHAPE[i]; };
-    return { type: "cat", entries: entries, colorOf: colorOf, shapeOf: shapeOf, rank: rank };
+    return { type: "cat", entries: entries, colorOf: colorOf, shapeOf: shapeOf,
+             sizeOf: function (v) { return rank(v) < 0 ? Infinity : count[name(v)]; } };
   }
 
   /* the shapes cover about the same area as a circle of radius r */

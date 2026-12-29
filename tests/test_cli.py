@@ -225,6 +225,13 @@ def test_assumptions_grouped_by_step():
     assert _components(_csv("label,SiO2,Al2O3,MgO,CaO,fe_ratio,saved_at\na,49.5,13.5,11,10.5,0.15,2026-12-19T17:17:14Z\n"))["label"] == "a"
 
 
+def test_a_table_with_samples_in_columns_is_one_clear_message():
+    for text in ("Oxide,B1,B2\nSiO2,50,51\nAl2O3,14,15\nMgO,9,8\n", "Table 1. Glasses\nlabel,SiO2,MgO\na,50,50\n"):
+        for extra in ((), ("--lenient",)):
+            rc, _, err = cli("--csv", _csv(text), *extra)
+            assert rc == 2 and "no oxide column" in err and err.count("\n") == 1, err
+
+
 def test_table_output():
     import csv as _c
     from ohara.cli import _csv_text
@@ -236,6 +243,11 @@ def test_table_output():
     assert rows[0][1:6] == ["CS", "MS", "A", "x", "y"]
     assert abs(sum(map(float, rows[1][1:4])) - 100) < 1e-3
     assert cli("--csv", path, "--table", "--json")[0] == 2
+    # the descriptive columns of the file follow, whatever their cells hold; one named like a result is marked
+    path2 = _csv('label,suite,SiO2 (wt%),Al2O3,MgO,CaO,x,LOI,color\na,"K, 1\r\n2",49.5,13.5,11,10.5,7,"1,2",red\nb,=E,50,14,9,11\n')
+    p = subprocess.run([sys.executable, "-m", "ohara.cli", "--csv", path2, "--lenient", "--projection", "cmas_ol_CS_MS_A", "--table"], cwd=ROOT, capture_output=True)
+    rows = list(_c.reader(p.stdout.decode("utf-8").splitlines(True)))
+    assert [r[9:] for r in rows] == [["suite", "x (file)", "LOI"], ["K, 1\r\n2", "7", "1.2"], ["'=E", "", ""]], (rows, p.stderr)
     # without a projection: norm and components, in the columns of the workbench's file
     rc, out, err = cli("--csv", path, "--table")
     rows = list(_c.reader(out.splitlines()))
