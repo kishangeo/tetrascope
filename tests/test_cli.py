@@ -16,6 +16,23 @@ def cli(*args):
     return p.returncode, p.stdout, p.stderr
 
 
+def test_rows_without_oxides_and_utf8_output():
+    path = _csv("label,SiO2,MgO,CaO,Sr(PPM)\nKr\u00fdsuv\u00edk,49,9,11,\nB,,,,350\nC,,,,\n")
+    try:
+        p = subprocess.run([sys.executable, "-m", "ohara.cli", "--csv", path, "--lenient", "--table"],
+                           cwd=ROOT, capture_output=True)
+        assert p.returncode == 0, p.stderr
+        assert len(p.stdout.splitlines()) == 2 and "Kr\u00fdsuv\u00edk" in p.stdout.decode("utf-8")
+        assert b"2 row(s) without oxide values left out (lines 3, 4)" in p.stderr
+    finally:
+        os.remove(path)
+    path = _csv("label,SiO2,MgO\nB,,\n")
+    try:
+        assert cli("--csv", path)[0] == 1        # nothing calculated is not a success
+    finally:
+        os.remove(path)
+
+
 def _csv(text):
     fd, path = tempfile.mkstemp(suffix=".csv")
     with os.fdopen(fd, "w", newline="") as fh:

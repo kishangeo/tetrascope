@@ -56,7 +56,7 @@ _NUMBER_RE = re.compile(r"^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$")
 # laboratory tokens for "not detected / below detection / trace", read as 0
 _NOT_DETECTED_RE = re.compile(
     r"^(n\.?d\.?|n\.?/?a\.?|nan|b\.?d\.?(l\.?)?"
-    r"|<\s*(d\.?l\.?|b\.?d\.?l\.?|lod|loq|lld|mdl)|tr\.?|trace|nil|-{1,3}"
+    r"|<\s*(d\.?l\.?|b\.?d\.?l\.?|lod|loq|lld|mdl)|tr\.?|trace|nil|-9999?(\.0*)?|-{1,3}"
     r"|[\u2013\u2014]|<\s*(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?)$", re.I)
 
 

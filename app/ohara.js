@@ -43,7 +43,7 @@
   var COND_FAIL = 1e10, COND_WARN = 1e3, REL_TOL = 1e-9;
   var NUMBER_RE = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
   // laboratory tokens for "not detected / below detection / trace", read as 0
-  var NOT_DETECTED_RE = /^(n\.?d\.?|n\.?\/?a\.?|nan|b\.?d\.?(l\.?)?|<\s*(d\.?l\.?|b\.?d\.?l\.?|lod|loq|lld|mdl)|tr\.?|trace|nil|-{1,3}|[\u2013\u2014]|<\s*(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?)$/i;
+  var NOT_DETECTED_RE = /^(n\.?d\.?|n\.?\/?a\.?|nan|b\.?d\.?(l\.?)?|<\s*(d\.?l\.?|b\.?d\.?l\.?|lod|loq|lld|mdl)|tr\.?|trace|nil|-9999?(\.0*)?|-{1,3}|[\u2013\u2014]|<\s*(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?)$/i;
 
   var NORM_MW = {};
   Object.keys(DEFS.norm_recipes).forEach(function (k) {

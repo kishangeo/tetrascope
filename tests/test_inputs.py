@@ -180,7 +180,7 @@ def test_unused_component_values_are_not_read():
 
 
 def test_not_detected_tokens_read_as_zero():
-    for tok in ("n.d.", "nd", "b.d.l.", "bdl", "tr.", "nil", "-", "<0.01",
+    for tok in ("-9999", "-999.0", "n.d.", "nd", "b.d.l.", "bdl", "tr.", "nil", "-", "<0.01",
                 "< 0.005", "<1e-4", "< 2.5E-3", "n.a.", "NA", "N/A", "NaN",
                 "b.d.", "<LOD", "< d.l.", "--", "\u2013"):
         ox, notes = parse_oxides(dict(BASALT, MnO=tok))

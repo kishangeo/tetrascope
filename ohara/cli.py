@@ -24,7 +24,7 @@ import re
 import sys
 
 from .api import Composition, available_projections, project, report
-from .components import (_NUMBER_RE, ALIASES, MW, VOLATILES, InputError,
+from .components import (_NUMBER_RE, ALIASES, IGNORED, MW, VOLATILES, InputError,
                          _normkey, fe_ratio_from_fo2, parse_oxides,
                          unknown_columns)
 from .defs import DEFS
@@ -133,8 +133,9 @@ def _row_options(row, opt_cols, where):
 
 
 def read_csv(path, patterns, lenient):
-    """Yield (line_no, label, oxides, row_options). Raises UsageError for
-    file/header problems. Leading lines starting with '#' are comments."""
+    """Yield (line_no, label, oxides, row_options); oxides is None for a row
+    without any oxide value. Raises UsageError for file/header problems.
+    Leading lines starting with '#' are comments."""
     try:
         with open(path, "rb") as fh:
             text = _decode(fh.read())
@@ -181,6 +182,10 @@ def read_csv(path, patterns, lenient):
                                           else "")
                               for c, h in ((c, _unit_hint(c) or h)
                                            for c, h in bad))))
+        unknown = {c for c, _ in bad}
+        oxides = [i for i in use if header[i] not in unknown
+                  and _normkey(header[i]) not in IGNORED
+                  and ALIASES.get(_normkey(header[i])) not in VOLATILES]
         rows = 0
         try:
             for row in reader:
@@ -199,6 +204,10 @@ def read_csv(path, patterns, lenient):
                     continue
                 label = (row[label_col].strip() if label_col is not None
                          and label_col < len(row) else "") or "line %d" % line
+                if oxides and not any(row[i].strip() for i in oxides
+                                      if i < len(row)):
+                    yield line, label, None, {}
+                    continue
                 row = [_decimal_comma(v) for v in row]
                 ox = {header[i]: row[i] for i in use if i < len(row)}
                 try:
@@ -363,6 +372,8 @@ def main(argv=None):
     for stream in (sys.stdout, sys.stderr):     # a sample name the console cannot show is not an error
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="backslashreplace")
+            if not stream.isatty():             # a file or a pipe: not the code page of Windows
+                stream.reconfigure(encoding="utf-8")
 
     if args.list:
         for p in PROJECTIONS:
@@ -393,8 +404,11 @@ def main(argv=None):
         _err(exc)
         return 2
 
-    out, steps, failures = [], [], 0
+    out, steps, failures, empty = [], [], 0, []
     for line, label, ox, row_opts in samples:
+        if ox is None:
+            empty.append(line)
+            continue
         where = ("%s line %d" % (args.csv, line)) if line else "--oxides"
         try:
             if isinstance(ox, InputError):
@@ -429,8 +443,9 @@ def main(argv=None):
             failures += 1
             continue
         rep = report(comp)
-        ids = args.projection or [p["id"] for p in available_projections(comp)
-                                  if p["valid"]]
+        ids = args.projection
+        if not ids and not args.table:      # the table without a projection shows none
+            ids = [p["id"] for p in available_projections(comp) if p["valid"]]
         rep["projections"] = []
         for pid in ids:
             try:
@@ -462,10 +477,15 @@ def main(argv=None):
             for res in rep["projections"]:
                 _print_projection(res)
             print()
+    if empty:       # database files: rows with trace elements or isotopes alone
+        sys.stderr.write("ohara: %d row(s) without oxide values left out "
+                         "(line%s %s%s)\n" % (len(empty), "s" if len(empty) > 1 else "",
+                                              ", ".join(map(str, empty[:3])),
+                                            ", ..." if len(empty) > 3 else ""))
     if failures:
         sys.stderr.write("ohara: %d problem(s) reported above; %d sample(s) "
                          "computed\n" % (failures, len(out)))
-    return 1 if failures else 0
+    return 1 if failures or not out else 0
 
 
 if __name__ == "__main__":

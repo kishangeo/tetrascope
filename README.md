@@ -2,8 +2,8 @@
 
 **O'Hara projection workbench** - live at <https://tetrascope.vercel.app/app/>
 
-[![Release](https://img.shields.io/badge/release-v0.21.0-blue)](https://github.com/kishangeo/tetrascope/releases/tag/v0.21.0)
-[![DOI v0.21.0](https://zenodo.org/badge/DOI/10.5281/zenodo.25681502.svg)](https://doi.org/10.5281/zenodo.25681502)
+[![Release](https://img.shields.io/badge/release-v0.22.0-blue)](https://github.com/kishangeo/tetrascope/releases/tag/v0.22.0)
+[![DOI v0.22.0](https://zenodo.org/badge/DOI/10.5281/zenodo.25762598.svg)](https://doi.org/10.5281/zenodo.25762598)
 [![DOI all versions](https://zenodo.org/badge/DOI/10.5281/zenodo.24820778.svg)](https://doi.org/10.5281/zenodo.24820778)
 
 Created by [Kishan Tiwari](https://kishangeo.github.io/) ([ORCID 0000-0003-0014-914X](https://orcid.org/0000-0003-0014-914X)).
@@ -296,7 +296,7 @@ how it will be read, and a guess for each unknown one (units such as `(wt%)`,
 oxide, the sample label, or descriptive.
 
 Blank values are ignored, and the laboratory tokens for "not detected" or
-"not analysed" (`n.d.`, `bdl`, `<LOD`, `tr.`, `nil`, `-`, `<0.01`, `n.a.`, `NA`, `NaN`) are read as zero and reported.
+"not analysed" (`n.d.`, `bdl`, `<LOD`, `tr.`, `nil`, `-`, `<0.01`, `n.a.`, `NA`, `NaN`) and the database codes `-999` and `-9999` are read as zero and reported.
 Values of components the model does not use are not read at all. The same
 oxide may appear only once (two columns that both mean SiO2 are an error,
 not a sum); water and CO2 columns (H2O+, H2O-, LOI) are summed,
@@ -567,8 +567,8 @@ run `python tools/build_definitions.py` and commit the regenerated
 Please cite the original sources of the method (O'Hara 1968; Yoder & Tilley
 1962) and this implementation:
 
-> Tiwari, K. (2026). TetraScope: O'Hara projection workbench (version 0.21.0)
-> [Software]. Zenodo. <https://doi.org/10.5281/zenodo.25681502>
+> Tiwari, K. (2026). TetraScope: O'Hara projection workbench (version 0.22.0)
+> [Software]. Zenodo. <https://doi.org/10.5281/zenodo.25762598>
 
 To cite all versions, use the concept DOI
 [10.5281/zenodo.24820778](https://doi.org/10.5281/zenodo.24820778), which
