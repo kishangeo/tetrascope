@@ -376,18 +376,20 @@ async function projected(page) {
 
   await test("a large dataset: the largest groups are coloured and drawn last, too many labels are not tried, the table follows its tab", async (page) => {
     await ready(page);
-    const rows = Array.from({ length: 620 }, (_, i) => "r" + i + "," + (i < 40 ? "small" + i : i % 2 ? "ARC / a" + i : "PLUME / b" + i) + "," + (45 + i % 9) + "," + (12 + i % 5) + "," + (6 + i % 7) + "," + (9 + i % 4));
+    const rows = Array.from({ length: 1120 }, (_, i) => "r" + i + "," + (i < 40 ? "small" + i : i % 2 ? "ARC / a" + i : "PLUME / b" + i) + "," + (45 + i % 9) + "," + (12 + i % 5) + "," + (6 + i % 7) + "," + (9 + i % 4));
     await page.setInputFiles("#csvFile", { name: "big.csv", mimeType: "text/csv", buffer: Buffer.from("label,location,SiO2,Al2O3,MgO,CaO\n" + rows.join("\n") + "\n") });
-    await page.waitForFunction(() => /620 plotted/.test(document.getElementById("csvReport").textContent));
+    await page.waitForFunction(() => /1120 plotted/.test(document.getElementById("csvReport").textContent));
     const legend = await page.evaluate(() => [...document.querySelectorAll("#legend2d .lgin")].map((e) => e.textContent).join());
     assert(/^(PLUME,ARC|ARC,PLUME),small0,.*other \(31\)$/.test(legend), "legend: " + legend);
     const drawn = await page.evaluate(() => [...document.querySelectorAll("#layer-data [data-i]")].map((e) => +e.dataset.i));
-    assert(drawn.length === 620 && drawn.slice(0, 31).every((i) => i >= 9 && i < 40), "grey points not drawn first: " + drawn.slice(0, 35));
+    assert(drawn.length === 1120 && drawn.slice(0, 31).every((i) => i >= 9 && i < 40), "grey points not drawn first: " + drawn.slice(0, 35));
     await page.evaluate(() => document.getElementById("showDataLabels").click());
     assert(/More than 300 dataset points are in view/.test(await page.textContent("#cap2d")), "no word on the labels");
     assert(await page.evaluate(() => document.getElementById("tabout").innerHTML === ""), "table made while hidden");
     await page.click('[data-tab="ttab"]');
-    assert(await page.locator("#tabout tr[data-i]").count() === 621, "table rows");
+    assert(await page.locator("#tabout tr[data-i]").count() === 1000 && /First 1000 of 1121 rows/.test(await page.textContent("#tabout")), "long table not shortened");
+    await page.click("#tableAll");
+    assert(await page.locator("#tabout tr[data-i]").count() === 1121 && !(await page.locator("#tableAll").count()), "show all");
     await page.selectOption("#space", "basalt");
     assert(/Ol/.test(await page.textContent("#tabout tr")), "table not redrawn in view");
   });

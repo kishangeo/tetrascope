@@ -925,7 +925,9 @@ function sortHead(c, html, cls) {
   return '<th' + (cls ? ' class="' + cls + '"' : "") + ' aria-sort="' + (on ? (tableSort.d > 0 ? "ascending" : "descending") : "none")
     + '"><button type="button" class="sortb" data-sort="' + esc(c) + '" title="Sort by this column">' + html + '</button></th>';
 }
+var TABLE_ROWS = 1000, tableAll = false;       // ten thousand rows take seconds to lay out
 $("tabout").addEventListener("click", function (e) {
+  if (e.target.id === "tableAll") { tableAll = true; renderTable(); $("tabout").querySelector("[data-sort]").focus(); return; }
   var b = e.target.closest("[data-sort]"); if (!b) return;
   var c = b.dataset.sort, s = tableSort;
   tableSort = !s || s.c !== c ? { c: c, d: 1 } : s.d > 0 ? { c: c, d: -1 } : null;
@@ -943,13 +945,14 @@ function renderTable() {
   var keys = Object.keys(rows[0].res.components), groups = rows.some(function (r) { return r.group; });
   var h = '<table><tr>' + sortHead("label", "Sample") + (groups ? sortHead("group", esc(colorLabel())) : "") + keys.map(function (k) { return sortHead(k, chemHTML(k), "n"); }).join("")
     + sortHead("x", "x", "n xy") + sortHead("y", "y", "n xy") + sortHead("yt", "Yoder &amp; Tilley group") + '</tr>';
-  sortRows(rows).forEach(function (r) {
+  var more = !tableAll && rows.length > TABLE_ROWS;
+  sortRows(rows).slice(0, more ? TABLE_ROWS : rows.length).forEach(function (r) {
     h += '<tr data-i="' + r.i + '" tabindex="0"><td>' + esc(r.label) + '</td>'
       + (groups ? '<td>' + (r.i >= 0 ? '<span class="sw" data-shape="' + r.shape + '" style="background:' + esc(r.color) + '"></span>' : "") + esc(r.group) + '</td>' : "")
       + keys.map(function (k) { return '<td class="n">' + fmt(r.res.components[k], 2) + '</td>'; }).join("")
       + '<td class="n xy">' + fmt(r.res.xy[0], 4) + '</td><td class="n xy">' + fmt(r.res.xy[1], 4) + '</td><td>' + esc(r.rep.ytGroup.split(" (")[0]) + '</td></tr>';
   });
-  el.innerHTML = h + '</table>' + note;
+  el.innerHTML = (more ? '<div class="callout">First ' + TABLE_ROWS + ' of ' + rows.length + ' rows, in the order chosen. The CSV has them all. <button type="button" class="btn ghost sm" id="tableAll">Show all</button></div>' : "") + h + '</table>' + note;
   markTable();
 }
 

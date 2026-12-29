@@ -661,9 +661,10 @@
       basaltVector: { Di: comp.basaltVec[0], Ol: comp.basaltVec[1], Ne: comp.basaltVec[2], Qz: comp.basaltVec[3] },
       basaltPct: pct(comp.basaltVec, ["Di", "Ol", "Ne", "Qz"]),
       ytGroup: comp.ytGroup,
-      cmasSubspace: subspace(comp, "cmas"),
-      cmasPlanes: classify(comp, "cmas"),
-      basaltPlanes: classify(comp, "basalt"),
+      // worked out when read: a dataset of 10 000 points needs them for the selected one only
+      get cmasSubspace() { return subspace(comp, "cmas"); },
+      get cmasPlanes() { return classify(comp, "cmas"); },
+      get basaltPlanes() { return classify(comp, "basalt"); },
       assumptions: comp.assumptions,
       xyzCmas: tetraXYZ(comp.cmasVec),
       xyzBasalt: tetraXYZ(comp.basaltVec)
