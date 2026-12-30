@@ -40,7 +40,7 @@
   }
   var TOTAL_MIN = DEFS.validation.total_min, TOTAL_MAX = DEFS.validation.total_max;
   var VOLATILES = { H2O: 1, CO2: 1 };
-  var COND_FAIL = 1e10, COND_WARN = 1e3, REL_TOL = 1e-9;
+  var COND_FAIL = 1e10, COND_WARN = 1e3, LEFT_WARN = 0.1, REL_TOL = 1e-9;
   var NUMBER_RE = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
   // laboratory tokens for "not detected / below detection / trace", read as 0
   var NOT_DETECTED_RE = /^(n\.?d\.?|n\.?\/?a\.?|nan|b\.?d\.?(l\.?)?|<\s*(d\.?l\.?|b\.?d\.?l\.?|lod|loq|lld|mdl)|tr\.?|trace|nil|-9999?(\.0*)?|-{1,3}|[\u2013\u2014]|<\s*(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?)$/i;
@@ -605,8 +605,12 @@
     var neg = spec.basis.filter(function (k, i) { return coords[i] < -1e-9; });
     if (neg.length) warnings.push("the projected point falls outside the triangle (negative "
       + neg.join(", ") + "); it is a valid projection but plots beyond the edge of the diagram");
-    if (absSum(b) / Math.max(absSum(x), 1e-300) < 1e-3)
+    var left = absSum(b) / Math.max(absSum(x), 1e-300);        // the part of the composition that the plotted point stands for
+    if (left < 1e-3)
       warnings.push("the composition is (within rounding) the projection point itself, so its projected position is indeterminate");
+    else if (left < LEFT_WARN)
+      warnings.push("the composition is almost the projection point itself: only " + (100 * left).toFixed(1)
+        + "% of it is left in the projection, so an analytical error of 1% can move the plotted point across much of the diagram");
 
     var res = {
       id: spec.id || "custom",
@@ -618,7 +622,7 @@
       }),
       onto: spec.basis.map(function (k) { return { key: k, name: endmemberName(space, k) }; }),
       components: {}, rawCoefficients: {}, formulaUnits: {}, conditionNumber: s.cond,
-      warnings: warnings,
+      warnings: warnings, left: left,
       projectionLine: spec.points.map(function (k, i) {
         return k + ": coefficient " + s.a[i].toFixed(4) + " (" + (s.a[i] > 0 ? "subtract " : "add ")
           + endmemberName(space, k).split(" (")[0] + " to reach the plane)";
@@ -675,7 +679,7 @@
     NOT_DETECTED_RE: NOT_DETECTED_RE, DEFS: DEFS, MW: MW, OXIDES: OXIDES, PROJECTIONS: PROJECTIONS, NORM_MW: NORM_MW,
     CMAS_ENDMEMBERS: CMAS_ENDMEMBERS, BASALT_ENDMEMBERS: BASALT_ENDMEMBERS,
     CMAS_PLANES: CMAS_PLANES, BASALT_PLANES: BASALT_PLANES, TETRA_VERTS: TETRA_VERTS,
-    COND_WARN: COND_WARN, COND_FAIL: COND_FAIL,
+    COND_WARN: COND_WARN, LEFT_WARN: LEFT_WARN, COND_FAIL: COND_FAIL,
     Composition: Composition, project: project, projectSpec: projectSpec,
     classify: classify, subspace: subspace, report: report, vec: vec,
     tetraXYZ: tetraXYZ, ternaryXY: ternaryXY, availableProjections: availableProjections,

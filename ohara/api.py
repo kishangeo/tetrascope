@@ -158,6 +158,11 @@ def project_spec(comp, spec, basis="weight"):
         warnings.append("the composition is (within rounding) the projection "
                         "point itself, so its projected position is "
                         "indeterminate")
+    elif scale < geo.LEFT_WARN:
+        warnings.append("the composition is almost the projection point "
+                        "itself: only %.1f%% of it is left in the projection, "
+                        "so an analytical error of 1%% can move the plotted "
+                        "point across much of the diagram" % (100 * scale))
     names = spaces.endmembers(space)
     directions = [
         "%s: coefficient %.4f (%s %s to reach the plane)"
@@ -179,7 +184,7 @@ def project_spec(comp, spec, basis="weight"):
         raw_coefficients={k: float(v) for k, v in zip(labels, b)},
         formula_units={k: float(v) for k, v in zip(labels, b_units)},
         condition_number=cond,
-        warnings=warnings, projection_line=directions,
+        warnings=warnings, left=scale, projection_line=directions,
         assumptions=list(comp.assumptions),
     )
     if len(labels) == 3:

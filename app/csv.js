@@ -183,7 +183,7 @@
   function turn(rows, j, isOxide, isLabel) {
     var w = Math.max.apply(null, rows.map(function (r) { return r.length; })), starts = [j], k;
     for (k = j + 1; k < w; k++) if (namesIn(rows, k, isOxide) > 2) starts.push(k);
-    var names = [], at = {}, errors = 0, blocks = [], out = [], line = 0;
+    var names = [], at = {}, errors = 0, blocks = [], out = [], line = 0, groups = {};
     starts.forEach(function (start, b) {
       var end = starts[b + 1] || w, body = rows.filter(function (r) { return r.slice(start + 1, end).some(function (c) {      // no title, no row of "wt%"
         return c.trim() !== "" && !/^\W?(wt|mass|weight)?[. -]*%\W?$/i.test(c.trim()); }); });
@@ -202,14 +202,18 @@
           var s = []; part.forEach(function (r, i) { s[to[i]] = r[k] === undefined ? "" : r[k]; });
           s.line = k + 1; list.push(s); labels.push(lab < 0 ? "" : part[lab][k]);
         }
-        var no = statistics(labels, list, names, isOxide), last = "", n = 1, block = [];
+        var no = statistics(labels, list, names, isOxide), last = "", n = 1, block = [], filled = false;
+        // the group of the samples: the name they share, or what stands above the oxides ("Olivine | 1 | 2")
+        var head = lab < 0 ? "" : plain(part[lab][start]); if (isLabel(head) || isNumber(head) || /^oxides?$/i.test(head)) head = "";
         block.full = list.some(function (s) { return names.reduce(function (t, h, i) { return t + (isOxide(h) && number(s[i]) || 0); }, 0) >= 50; });
         list.forEach(function (s, i) {
           var l = String(labels[i] || "").trim(), some = s.some(function (c) { return c && c.trim(); });
           if (l) { last = no[i] ? "" : l; n = 1; }
-          else if (last && some) s[at["label\n1"]] = last + " " + ++n;
+          else if (last && some) { s[at["label\n1"]] = last + " " + ++n; filled = true; }
+          s.group = last;
           if (no[i]) errors++; else if (some) block.push(s);
         });
+        if (!filled) block.forEach(function (s) { s.group = head; });
         if (block.length) blocks.push(block);
       });
     });
@@ -217,7 +221,11 @@
     var full = blocks.filter(function (b) { return b.full; });       // the others give cations or moles
     if (!full.length) full = blocks;
     full.forEach(function (b) { b.forEach(function (s) {
-      var r = names.map(function (_, i) { return s[i] === undefined ? "" : s[i]; }); r.line = s.line; out.push(r); }); });
+      var r = names.map(function (_, i) { return s[i] === undefined ? "" : s[i]; }); r.line = s.line; out.push(r); if (s.group) groups["=" + s.group] = 1; r.group = s.group || ""; }); });
+    var k2 = Object.keys(groups).length;
+    if (k2 > 1 && k2 <= out.length / 2 && !names.some(function (h) { return /^group$/i.test(h); })) {
+      names.push("group"); out.forEach(function (r) { r.push(r.group); });
+    }
     names.line = line;
     return { rows: [names].concat(out), errors: errors, blocks: blocks.length - full.length };
   }

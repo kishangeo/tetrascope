@@ -15,7 +15,8 @@
   function unzip(buf) {
     var v = new DataView(buf), n = buf.byteLength, e = n - 22, out = {};
     while (e >= 0 && e > n - 65558 && v.getUint32(e, true) !== 0x06054b50) e--;
-    if (e < 0 || e <= n - 65558) throw new Error("not an Excel workbook");
+    if (e < 0 || e <= n - 65558) throw new Error(n > 3 && v.getUint32(0, true) === 0x04034b50
+      ? "the workbook is incomplete, the end of the file is missing" : "not an Excel workbook");
     var count = v.getUint16(e + 10, true), p = v.getUint32(e + 16, true), i;
     for (i = 0; i < count; i++) {
       if (v.getUint32(p, true) !== 0x02014b50) throw new Error("the workbook is damaged");
@@ -36,6 +37,9 @@
   }
   function xml(t) { return new DOMParser().parseFromString(t, "application/xml"); }
   function all(el, tag) { return Array.prototype.slice.call(el.getElementsByTagNameNS("*", tag)); }
+  function child(el, tag) {                  // the first child of that name; all() is slow for a hundred thousand cells
+    for (var n = el.firstElementChild; n; n = n.nextElementSibling) if (n.localName === tag) return n;
+  }
   /* text of a string item: its runs joined (SiO + subscript 2), without phonetic guides */
   function str(el) { return all(el, "t").filter(function (t) { return t.parentNode.localName !== "rPh"; }).map(function (t) { return t.textContent; }).join(""); }
   function column(ref) {                     // "AB12" -> 27
@@ -50,7 +54,7 @@
       var cells = [], j = -1;
       all(r, "c").forEach(function (c) {
         var k = column(c.getAttribute("r")); j = k >= 0 ? k : j + 1;
-        var t = c.getAttribute("t"), v = all(c, "v")[0], s = v ? v.textContent : "";
+        var t = c.getAttribute("t"), v = child(c, "v"), s = v ? v.textContent : "";
         if (t === "s") s = strings[Number(s)] || "";
         else if (t === "inlineStr") s = str(c);
         else if (t === "b") s = s === "1" ? "TRUE" : "FALSE";

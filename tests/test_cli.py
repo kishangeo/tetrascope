@@ -243,6 +243,16 @@ def test_samples_in_columns():
         os.remove(path)
 
 
+def test_groups_of_samples_become_a_column():
+    text = ",Olivine,,Glass,\nSiO2,40,41,50,51\nMgO,50,49,9,10\nCaO,1,2,11,12\nAl2O3,1,1,14,14\n"
+    sys.path.insert(0, ROOT)
+    from ohara import cli as ohara_cli
+    rows, _ = ohara_cli._arrange(ohara_cli._table("x", text.splitlines(True), 0))
+    assert rows[0][1][-1] == "group"
+    assert [(c[0], c[-1]) for _, c in rows[1:]] == [
+        ("Olivine", "Olivine"), ("Olivine 2", "Olivine"), ("Glass", "Glass"), ("Glass 2", "Glass")]
+
+
 def test_several_sets_of_oxides_and_summary_rows():
     path = _csv(",,Melt,,,,,Feldspar,,,\nRun,T,SiO2,Al2O3,MgO,CaO,Total,SiO2,Al2O3,MgO,CaO\n"
                 "r1,1200,50,14,20,15,99,45,35,0,19\nr2,1250,52,12,20,15,99,46,34,0,19\n"

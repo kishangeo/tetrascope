@@ -180,7 +180,7 @@ _ERROR = re.compile(r"\(?(\u00b1 ?|\+/- ?)?([12] ?(s|\u03c3|sigma|sd|s\.d\.|se|s
 _MINIMUM, _MAXIMUM, _AVERAGE = (re.compile(x, re.I) for x in (
     r"min(\.|imum)?$", r"max(\.|imum)?$", r"(average|avg?\.?|ave\.?|mean)$"))
 _NUMBER = re.compile(r"[<~]?\s*[-+\u2212]?[0-9]*[.,]?[0-9]+$")
-_LABEL = re.compile(r"(sample|name|label|id|analysis|spot|run|exp|expt|experiment"
+_LABEL = re.compile(r"(sample|name|label|id|analysis|spot|run|exp|expt|experiment|[a-z]id"
                     r"|(dataset/)?point)"
                     r"([_\-.#]?(id|no\.?|nr|name|number|#))?$")
 
@@ -380,27 +380,37 @@ def _turn(rows, j):
                       for k in range(start + 1, end)]
             ox = [i for i, h in enumerate(names) if _is_oxide(h)]
             full = any(sum(_num(c[i]) for i in ox) >= 50 for _, c in table)
-            block, last, n = [], "", 1
+            block, last, n, filled = [], "", 1, False
+            head = "" if lab is None else _plain(_get(part[lab][1], start))
+            if (_is_label(head) or _is_number(head)
+                    or head.lower() in ("oxide", "oxides")):
+                head = ""
             for no, name, row in zip(_statistics(
                     labels, [c for _, c in table], names), labels, table):
                 some = any(c.strip() for c in row[1])
                 if name.strip():
                     last, n = "" if no else name.strip(), 1
                 elif last and some:                      # merged cells
-                    n += 1
+                    n, filled = n + 1, True
                     row[1][at["label", 1]] = "%s %d" % (last, n)
                 if no:
                     errors += 1
                 elif some:
-                    block.append(row)
+                    block.append(row + (last,))
             if block:
-                blocks.append((full, block))
+                blocks.append((full, block if filled else
+                               [(n, c, head) for n, c, _ in block]))
     if not blocks:
         return None
     kept = [b for full, b in blocks if full] or [b for _, b in blocks]
-    return ([(line, names)] + [
-        (n, c + [""] * (len(names) - len(c))) for b in kept for n, c in b],
-        errors, len(blocks) - len(kept))
+    out = [(n, c + [""] * (len(names) - len(c)), g) for b in kept
+           for n, c, g in b]
+    groups = {g for _, _, g in out if g}
+    if 1 < len(groups) <= len(out) / 2 and "group" not in map(str.lower, names):
+        names.append("group")
+        out = [(n, c + [g], g) for n, c, g in out]
+    return ([(line, names)] + [(n, c) for n, c, _ in out],
+            errors, len(blocks) - len(kept))
 
 
 def _arrange(rows, choice=None):

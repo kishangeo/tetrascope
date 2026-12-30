@@ -271,6 +271,12 @@ async function projected(page) {
     await page.waitForSelector("#mapGo", { state: "visible" }); await page.click("#mapGo");
     let t = await report("plotted");
     assert(/2 plotted \(4 row\(s\) of uncertainties or statistics left out/.test(t), t);
+    // the mineral noted with each point colours the points; olivine projected from olivine is said to be uncertain
+    await load("probe.csv", "Point,Comment,SiO2(Mass%),Al2O3(Mass%),FeO(Mass%),MgO(Mass%),CaO(Mass%)\n1,Ol,37.59,0,22.6,39,0.03\n2,Ol,37.6,0,22.5,39.1,0.03\n3,Px,52,3,8,20,16\n4,Px,52,3,8,20,16\n");
+    await page.waitForSelector("#mapGo", { state: "visible" }); await page.click("#mapGo");
+    await report("probe.csv");
+    assert(await page.inputValue("#colorBy") === "Comment", "colour by: " + await page.inputValue("#colorBy"));
+    assert(/2 dataset points are almost the projection point itself/.test(await page.textContent("#cap2d")), "caption: " + await page.textContent("#cap2d"));
     await load("runs.csv", ",,,Melt,,,,,Feldspar,,,,\nRun,T,,SiO2,Al2O3,MgO,CaO,,SiO2,Al2O3,MgO,CaO\nr1,1200,,50,14,20,15,,45,35,0.1,19\nr2,1250,,51,14,20,14,,46,34,0.1,19\n");
     await page.waitForSelector("#mapSet", { state: "visible" });
     assert(await page.$$eval("#mapSet option", (o) => o.map((x) => x.textContent).join()) === "Melt (2 analyses),Feldspar (2 analyses)", "sets");
@@ -281,6 +287,16 @@ async function projected(page) {
     await page.click("#mapGo");
     t = await report("runs.csv");
     assert(/2 plotted \(of 2 sets of oxides, Feldspar is read/.test(t), t);
+    // a workbook cut off in the middle says so; a cancelled import leaves the report as it was
+    await page.setInputFiles("#csvFile", { name: "cut.xlsx", mimeType: "application/zip", buffer: zip({ "xl/workbook.xml": "<workbook/>" }).subarray(0, 40) });
+    t = await report("cut.xlsx");
+    assert(/the end of the file is missing/.test(t), t);
+    await load("x.csv", "XID,Zz,SiO2,Al2O3,MgO,CaO\nX1,1,50,14,20,15\n");
+    await page.waitForSelector("#mapGo", { state: "visible" });
+    assert(/^Reading x\.csv/.test(await page.textContent("#csvReport")), "no progress: " + await page.textContent("#csvReport"));
+    assert(await page.$$eval("#mapBody tr", (r) => r.filter((x) => x.cells[0].textContent === "XID").map((x) => x.querySelector("select").value).join()) === "__label", "XID");
+    await page.keyboard.press("Escape");
+    t = await report("cut.xlsx");
     // two sheets with a table and one without
     const sheet = (rows) => '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' + rows.map((r) => "<row>" + r.map((c) => '<c t="inlineStr"><is><t>' + c + "</t></is></c>").join("") + "</row>").join("") + "</sheetData></worksheet>";
     const head = ["label", "SiO2", "Al2O3", "MgO", "CaO"], names = ["Read me", "Ol", "Px"];

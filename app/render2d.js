@@ -532,6 +532,10 @@ function draw2D() {
     + (beyond.length === 1 ? " plots" : " plot") + " beyond the edge of the diagram, outside the volume this projection covers"
     + (beyond.length > 1 ? " (" + beyond.slice(0, 6).join(", ") + (beyond.length > 6 ? " and " + (beyond.length - 6) + " more" : "") + ")" : "")
     + (beyond.some(function (l) { return !/ \(sample\)$/.test(l); }) ? "; dataset points of this kind are drawn hollow." : ".");
+  var near = state.dataRes.filter(function (d) { return d.res && d.res.left < O.LEFT_WARN; }), n1 = near.length === 1;
+  if (near.length) cap += " " + near.length + " dataset point" + (n1 ? " is" : "s are") + " almost the projection point itself, with less than 10 % of the composition left in the diagram"
+    + " (" + near.slice(0, 3).map(function (d) { return d.label; }).join(", ") + (near.length > 3 ? " and " + (near.length - 3) + " more" : "") + "): "
+    + (n1 ? "its position is" : "their positions are") + " uncertain, choose another projection for " + (n1 ? "it." : "them.");
   var hidden = items.filter(function (i) { return !i.placed; }).length;
   if (hidden) cap += " " + hidden + " label(s) omitted to avoid overlaps; hover or tap the points.";
   if (wanted && !showDataLabels) cap += " More than " + MAX_LABELLED + " dataset points are in view, too many to label; zoom in to see their names.";

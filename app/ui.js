@@ -960,10 +960,10 @@ function renderTable() {
   var keys = Object.keys(rows[0].res.components), groups = rows.some(function (r) { return r.group; });
   var h = '<table><tr>' + sortHead("label", "Sample") + (groups ? sortHead("group", esc(colorLabel())) : "") + keys.map(function (k) { return sortHead(k, chemHTML(k), "n"); }).join("")
     + sortHead("x", "x", "n xy") + sortHead("y", "y", "n xy") + sortHead("yt", "Yoder &amp; Tilley group") + '</tr>';
-  var more = !tableAll && rows.length > TABLE_ROWS;
+  var more = !tableAll && rows.length > TABLE_ROWS, short = shortNames(rows.filter(function (r) { return r.i >= 0; }).map(function (r) { return r.group; }));
   sortRows(rows).slice(0, more ? TABLE_ROWS : rows.length).forEach(function (r) {
     h += '<tr data-i="' + r.i + '" tabindex="0"><td>' + esc(r.label) + '</td>'
-      + (groups ? '<td>' + (r.i >= 0 ? '<span class="sw" data-shape="' + r.shape + '" style="background:' + esc(r.color) + '"></span>' : "") + esc(r.group) + '</td>' : "")
+      + (groups ? '<td>' + (r.i >= 0 ? '<span class="sw" data-shape="' + r.shape + '" style="background:' + esc(r.color) + '"></span>' : "") + esc(short(r.group || "")) + '</td>' : "")
       + keys.map(function (k) { return '<td class="n">' + fmt(r.res.components[k], 2) + '</td>'; }).join("")
       + '<td class="n xy">' + fmt(r.res.xy[0], 4) + '</td><td class="n xy">' + fmt(r.res.xy[1], 4) + '</td><td>' + esc(r.rep.ytGroup.split(" (")[0]) + '</td></tr>';
   });
@@ -1024,6 +1024,13 @@ function dataShape(d) {
 /* data-shape: drawn as this shape on the page (apple.css) and in exported legends. state.names holds the texts
    changed under "Figure...", by the text they replace ("title:" and the column for the heading). */
 state.names = {};
+/* names of source files as short as they stay clear: no file extension, and of the sheets of one workbook the sheet alone */
+function shortNames(labels) {
+  if (state.colorBy !== SOURCE) return String;
+  var book = /^.*, sheet /.exec(labels[0] || "");
+  if (book && !labels.every(function (l) { return !l || l.indexOf(book[0]) === 0; })) book = null;
+  return function (l) { return (book ? l.slice(book[0].length) : l).replace(/\.(csv|tsv|txt|xlsx|xlsm)\b/i, ""); };
+}
 var legendTexts = [];                      // [key, text] of the last legend, for the fields under "Figure..."
 function legendHTML() {
   var count = $("expCount").checked && {}, h = "";
@@ -1041,10 +1048,9 @@ function legendHTML() {
     if (sc) {
       var title = named("title:" + state.colorBy, colorLabel() + (sc.type === "num" ? " (equal bands)" : ""));
       if (title) h += '<span class="lgtitle">' + esc(title) + ':</span>';
-      var book = /^.*, sheet /.exec(sc.entries.length ? sc.entries[0].label : "");       // sheets of one workbook: its name says nothing
-      if (book && !sc.entries.every(function (e) { return e.label.indexOf(book[0]) === 0; })) book = null;
+      var short = shortNames(sc.entries.map(function (e) { return e.label; }));
       sc.entries.forEach(function (e) {
-        item(e.label, e.color, symbolsOn() && e.shape || 0, "lgin", state.colorBy === SOURCE ? (book ? e.label.slice(book[0].length) : e.label).replace(/\.(csv|tsv|txt|xlsx|xlsm)\b/i, "") : ""); });
+        item(e.label, e.color, symbolsOn() && e.shape || 0, "lgin", short(e.label)); });
     } else if (state.colorBy === "__color") {
       var seen = {};
       state.dataRes.forEach(function (d) { var c = dataColor(d); if (!seen[c]) { seen[c] = 1; item(d.group || "Dataset", c, 0); } });
@@ -1421,8 +1427,12 @@ function recordsFromCSV(table, map) {
   // (one that has more than one value, if there is any)
   var like = ["suite", "series", "unit", "formation", "rock type", "rock", "lithology", "type",
               "locality", "location", "region", "province", "volcano", "site", "rock name", "tectonic setting"].map(function (n) { return col([n]); }).filter(Boolean);
+  // or the mineral a microprobe file notes with each point ("Comment": Ol, Opx), where the notes repeat
+  var noted = ["phase", "mineral", "comment", "comments"].map(function (n) { return col([n]); }).filter(function (h) {
+    var n = {}, k = 0; if (h) out.forEach(function (r) { var v = r.meta[h]; if (v && !n["=" + v]) { n["=" + v] = 1; k++; } });
+    return k > 1 && k <= 12 && k <= out.length / 2; });
   out.groupKey = groupKey || like.filter(function (h) {
-    return out.some(function (r) { return r.meta[h] && r.meta[h] !== out[0].meta[h]; }); })[0] || like[0] || "";
+    return out.some(function (r) { return r.meta[h] && r.meta[h] !== out[0].meta[h]; }); })[0] || noted[0] || like[0] || "";
   return out;
 }
 /* a reload (F5, or a phone dropping the page) brings the dataset and the open tab back; sessionStorage, so
@@ -1477,10 +1487,11 @@ function importAll(sources) {
   if (!sources.length) return;
   if (importing) { toast("Finish the import that is still open first"); return; }
   importing = true; setMode("dataset");
-  var old = $("csvAdd").checked && state.dataset.length ? state.raw : null, got = old, failed = [], answers = {};
+  var old = $("csvAdd").checked && state.dataset.length ? state.raw : null, got = old, failed = [], answers = {}, before = $("csvReport").innerHTML;
   var each = function (list, run) { return list.reduce(function (before, x) {
     return before.then(function () { return run(x); }).catch(function (e) { failed.push(x.name + ": " + e.message); }); }, Promise.resolve()); };
   each(sources, function (f) {
+    $("csvReport").textContent = "Reading " + f.name + (sources.length > 1 ? " (" + (sources.indexOf(f) + 1) + " of " + sources.length + ")" : "") + " \u2026";
     return Promise.resolve(f.csv !== undefined ? [f] : readFile(f)).then(function (tables) { return each(tables, function (d) {
       var table = readTable(d.csv), key = table.header.join("\n"), add = function (r) {
         got = got ? joined(got, r, d.name) : { records: r, name: d.name, columns: columnsOf(r) }; };
@@ -1498,7 +1509,7 @@ function importAll(sources) {
     importing = false;
     if (got !== old) loadRecords(got.records, got.name, $("csvLenient").checked || !!old && old.lenient);
     var h = failed.map(function (m) { return '<div class="bad">' + esc(m) + '</div>'; }).join("");
-    if (got !== old) $("csvReport").insertAdjacentHTML("beforeend", h); else if (h) $("csvReport").innerHTML = h;
+    if (got !== old) $("csvReport").insertAdjacentHTML("beforeend", h); else $("csvReport").innerHTML = h || before;
   });
 }
 function readFile(f) {
@@ -1545,7 +1556,7 @@ function guessColumn(h) {
   if (Object.prototype.hasOwnProperty.call(O.DEFS.aliases, k)) return O.DEFS.aliases[k];
   var s = O.suggest(k);
   if (s) return s;
-  if (/^(sample|name|label|id|analysis|spot|run|exp|expt|experiment|(dataset\/)?point)([_\-.#]?(id|no\.?|nr|name|number|#))?$/.test(k)) return "__label";
+  if (/^(sample|name|label|id|analysis|spot|run|exp|expt|experiment|[a-z]id|(dataset\/)?point)([_\-.#]?(id|no\.?|nr|name|number|#))?$/.test(k)) return "__label";
   return "__meta";
 }
 function readTable(text) {

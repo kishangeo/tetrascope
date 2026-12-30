@@ -20,6 +20,7 @@ from __future__ import annotations
 import numpy as np
 
 COND_FAIL = 1e10      # numerically singular: refuse
+LEFT_WARN = 0.1       # less of the composition than this left: a 1% error moves the point by about 0.2 of the side or more
 COND_WARN = 1e3       # errors amplified >1000x: warn (presets are all < 20)
 REL_TOL = 1e-9
 

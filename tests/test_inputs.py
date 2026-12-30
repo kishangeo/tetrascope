@@ -155,6 +155,15 @@ def test_coplanar_projection_refused():
                    [cmas_vector(k) for k in ("CS", "MS", "A")])
 
 
+def test_composition_near_the_projection_point_warns():
+    near = lambda c: any("almost the projection point" in w for w in c["warnings"])
+    olivine = Composition(dict(SiO2=37.59, FeO=22.6, MgO=39.0, MnO=0.4, CaO=0.03))
+    r = project(olivine, "cmas_ol_CS_MS_A")
+    assert near(r) and r["left"] < 0.1
+    r = project(Composition(BASALT), "cmas_ol_CS_MS_A")
+    assert not near(r) and r["left"] > 0.1
+
+
 def test_near_coplanar_projection_warns():
     c = Composition(BASALT)
     nearly_ms = cmas_vector("MS") + 1e-5 * cmas_vector("M2S")

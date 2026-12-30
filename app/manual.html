@@ -242,6 +242,9 @@ b<sub>i</sub> themselves would give molecular coordinates, which is a different 
   <li><b>Negative coordinates</b> mean the point lies outside the triangle. This is legitimate: spinel projected from olivine,
       for instance, lies beyond the MS corner (MA = M<sub>2</sub>S &minus; MS + A). The 2-D diagram draws such a point as an
       open circle beyond the edge and names it in the caption; a point too far out to show is listed in the caption and in the results table.</li>
+  <li><b>Compositions close to P.</b> Olivine projected from olivine leaves almost nothing to plot, and what is left is mostly analytical error. Where less than 10&nbsp;% of the
+      composition remains, TetraScope says so: in a test with 791 GEOROC analyses (dunites, shoshonites, lamproites), a 1&nbsp;% error in each oxide moved the points with 5&ndash;10&nbsp;% left by a fifth of the
+      side of the triangle (median), and those with 2&ndash;5&nbsp;% left by more than its full length. Choose a projection from another phase for them.</li>
   <li><b>Validity.</b> The system has a unique solution unless P lies in the target plane (then the whole plane is seen edge-on and
       the projection is undefined). TetraScope judges this with the condition number of the column-normalised system: above
       10<sup>10</sup> the projection is refused; above 10<sup>3</sup> (analytical errors amplified more than 1000-fold) it is
@@ -473,6 +476,7 @@ collection, offline use) are tested in Chromium.</p>
       computer like everything else: where several sheets hold a table you choose which to plot, titles above the header are skipped, and formulas
       give their stored results. <b>Tables as published</b> are read too, from Excel and text files alike: samples in columns instead of rows, titles above the
       header, a row of units, section headings, groups side by side or below each other with oxide names of their own, and columns or rows of uncertainties (1s, 2&sigma;, sd, &plusmn;).
+      Groups named above their samples (merged cells) or beside them become a column <code>group</code> that colours the points, as does a <code>Comment</code> that names the mineral of each point.
       The <i>Minimum</i>, <i>Maximum</i>, <i>Average</i> and <i>Sigma</i> a microprobe writes below its analyses are not plotted; an average is kept where the analyses behind it are not in the table.
       Where each row gives <b>several sets of oxides</b> (melt, feldspar, cations), the column check asks which one to plot. What was left out is stated with the number of points plotted; an oxide
       whose unit is ppm is not read as wt%. The command line reads the same tables from CSV files, with <code>--set</code> for the set of oxides. Older .xls and .ods files need saving as .xlsx or CSV first.</li>
