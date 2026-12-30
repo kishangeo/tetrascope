@@ -59,6 +59,19 @@ async function test(name, fn) {
   }
 }
 
+/* {name: text} as a zip archive without compression, the outer form of an .xlsx file */
+function zip(files) {
+  const local = [], central = []; let at = 0;
+  for (const [name, text] of Object.entries(files)) {
+    const n = Buffer.from(name), d = Buffer.from(text), l = Buffer.alloc(30), c = Buffer.alloc(46);
+    l.writeUInt32LE(0x04034b50); l.writeUInt32LE(d.length, 18); l.writeUInt32LE(d.length, 22); l.writeUInt16LE(n.length, 26);
+    c.writeUInt32LE(0x02014b50); c.writeUInt32LE(d.length, 20); c.writeUInt32LE(d.length, 24); c.writeUInt16LE(n.length, 28); c.writeUInt32LE(at, 42);
+    local.push(l, n, d); central.push(c, n); at += 30 + n.length + d.length;
+  }
+  const dir = Buffer.concat(central), end = Buffer.alloc(22), count = Object.keys(files).length;
+  end.writeUInt32LE(0x06054b50); end.writeUInt16LE(count, 8); end.writeUInt16LE(count, 10); end.writeUInt32LE(dir.length, 12); end.writeUInt32LE(at, 16);
+  return Buffer.concat([...local, dir, end]);
+}
 function assert(cond, msg) { if (!cond) throw new Error(msg); }
 
 async function ready(page, url) {
@@ -238,7 +251,7 @@ async function projected(page) {
     await page.setInputFiles("#csvFile", { name: "t2.txt", mimeType: "text/plain", buffer: Buffer.from(text) });
     await page.waitForFunction(() => /plotted/.test(document.getElementById("csvReport").textContent));
     const t = await page.textContent("#csvReport");
-    assert(/2 plotted \(one sample per column; 1 column\(s\) of uncertainties left out/.test(t), t);
+    assert(/2 plotted \(one sample per column; 1 column\(s\) of uncertainties or statistics left out/.test(t), t);
     await page.click('[data-tab="ttab"]');
     assert(/B-1[^]*B-2/.test(await page.textContent("#tabout")), "names lost");
     await page.evaluate((s) => {
@@ -248,6 +261,40 @@ async function projected(page) {
     }, text);
     const got = await page.evaluate(() => [document.getElementById("label").value, document.querySelector('input[data-ox="SiO2"]').value, document.querySelector('input[data-ox="Na2O"]').value]);
     assert(got.join() === "B-1,49.2,2.1", "pasted: " + got);
+  });
+
+  await test("tables of the laboratory: summary rows left out, one of several sets of oxides chosen, sheets of a workbook chosen", async (page) => {
+    await ready(page);
+    const load = async (name, text) => page.setInputFiles("#csvFile", { name, mimeType: "text/plain", buffer: Buffer.from(text) });
+    const report = (re) => page.waitForFunction((r) => new RegExp(r).test(document.getElementById("csvReport").textContent), re).then(() => page.textContent("#csvReport"));
+    await load("epma.csv", "Point,Comment,SiO2(Mass%),Al2O3(Mass%),MgO(Mass%),CaO(Mass%)\n1,g,50,14,20,15\n2,g,52,12,22,13\n\nMinimum,,50,12,20,13\nMaximum,,52,14,22,15\nAverage,,51,13,21,14\nSigma,,30,20,1,1\nNo. of data 2,,,,,\n");
+    await page.waitForSelector("#mapGo", { state: "visible" }); await page.click("#mapGo");
+    let t = await report("plotted");
+    assert(/2 plotted \(4 row\(s\) of uncertainties or statistics left out/.test(t), t);
+    await load("runs.csv", ",,,Melt,,,,,Feldspar,,,,\nRun,T,,SiO2,Al2O3,MgO,CaO,,SiO2,Al2O3,MgO,CaO\nr1,1200,,50,14,20,15,,45,35,0.1,19\nr2,1250,,51,14,20,14,,46,34,0.1,19\n");
+    await page.waitForSelector("#mapSet", { state: "visible" });
+    assert(await page.$$eval("#mapSet option", (o) => o.map((x) => x.textContent).join()) === "Melt (2 analyses),Feldspar (2 analyses)", "sets");
+    const first = () => page.evaluate(() => [...document.querySelectorAll("#mapBody tr")].filter((r) => r.cells[0].textContent === "SiO2")[0].cells[1].textContent);
+    assert(await first() === "50, 51", "melt: " + await first());
+    await page.selectOption("#mapSet", "1");
+    assert(await first() === "45, 46", "feldspar: " + await first());
+    await page.click("#mapGo");
+    t = await report("runs.csv");
+    assert(/2 plotted \(of 2 sets of oxides, Feldspar is read/.test(t), t);
+    // two sheets with a table and one without
+    const sheet = (rows) => '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' + rows.map((r) => "<row>" + r.map((c) => '<c t="inlineStr"><is><t>' + c + "</t></is></c>").join("") + "</row>").join("") + "</sheetData></worksheet>";
+    const head = ["label", "SiO2", "Al2O3", "MgO", "CaO"], names = ["Read me", "Ol", "Px"];
+    await page.setInputFiles("#csvFile", { name: "b.xlsx", mimeType: "application/zip", buffer: zip({
+      "xl/workbook.xml": '<workbook xmlns:r="r"><sheets>' + names.map((n, i) => '<sheet name="' + n + '" r:id="r' + i + '"/>').join("") + "</sheets></workbook>",
+      "xl/_rels/workbook.xml.rels": "<Relationships>" + names.map((n, i) => '<Relationship Id="r' + i + '" Target="s' + i + '.xml"/>').join("") + "</Relationships>",
+      "xl/s0.xml": sheet([["notes"]]), "xl/s1.xml": sheet([head, ["o", 40, 1, 50, 1]]), "xl/s2.xml": sheet([head, ["p", 52, 3, 25, 18], ["q", 53, 2, 25, 18]]) }) });
+    await page.waitForSelector("#sheetGo", { state: "visible" });
+    assert(await page.$$eval("#sheetList label", (l) => l.map((x) => x.textContent.trim() + x.firstChild.checked).join()) === "Ol (1)true,Px (2)false", "sheets");
+    await page.check('#sheetList input[value="1"]');
+    await page.click("#sheetGo");
+    t = await report("b.xlsx");
+    assert(/3 plotted/.test(t), t);
+    assert(/Ol[^]*Px/.test(await page.textContent("#legend2d")) && !/xlsx/.test(await page.textContent("#legend2d")), "legend: " + await page.textContent("#legend2d"));
   });
 
   await test("a row of the dataset opens as the single sample with the same result; Undo brings the last one back", async (page) => {
@@ -728,7 +775,7 @@ async function projected(page) {
     // the collection joins the dataset
     await page.click('[data-mode="sample"]'); await page.click("#saveSample");
     await page.click('[data-mode="collection"]'); await page.click("#addCollection");
-    assert(/^a.csv and 3 more files: 4 plotted/.test(await page.textContent("#csvReport")), await page.textContent("#csvReport"));
+    assert(/^a.csv and 3 more: 4 plotted/.test(await page.textContent("#csvReport")), await page.textContent("#csvReport"));
     await page.click('[data-mode="dataset"]');
     await page.click("#dropcsv");
     assert(!(await page.locator("#addRow").isVisible()) && !(await page.isChecked("#csvAdd")), "add switch left on");

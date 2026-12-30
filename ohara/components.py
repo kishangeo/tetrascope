@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import math
 import re
+from functools import lru_cache
 
 from .defs import DEFS
 
@@ -83,6 +84,7 @@ _WT_UNIT_RE = re.compile(r"[\[(](wt\.?%?|mass%|%)[\])]$")
 IRON_AGREES = 0.02      # iron given twice: relative difference taken for rounding
 
 
+@lru_cache(4096)
 def _normkey(key):
     """Lower case, no spaces, no weight-per-cent unit: 'SiO2 (wt%)' is sio2."""
     return _WT_UNIT_RE.sub("", str(key).strip().lower().replace(" ", ""))
@@ -94,6 +96,7 @@ def _is_gain(val):
     return bool(_NUMBER_RE.match(s)) and float(s) < 0
 
 
+@lru_cache(4096)
 def suggest(key):
     """Deterministic spelling hint (same rule in ohara.js): compare after
     lower-casing and reading the digit 0 as the letter O."""

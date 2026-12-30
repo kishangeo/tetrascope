@@ -225,8 +225,43 @@ def test_assumptions_grouped_by_step():
     assert _components(_csv("label,SiO2,Al2O3,MgO,CaO,fe_ratio,saved_at\na,49.5,13.5,11,10.5,0.15,2026-12-19T17:17:14Z\n"))["label"] == "a"
 
 
-def test_a_table_with_samples_in_columns_is_one_clear_message():
-    for text in ("Oxide,B1,B2\nSiO2,50,51\nAl2O3,14,15\nMgO,9,8\n", "Table 1. Glasses\na,50,50\n"):
+def test_samples_in_columns():
+    text = "Table 1, glasses\nSample;B1;1s;B2;half;none\nRock;x;;y;z;z\nMajors\nSiO\u2082;50,1;0,1;51;20;\nAl2O3;14;0,2;15;;\nMgO;9;0,1;8;;\nCaO;11;;;;\n"
+    fd, path = tempfile.mkstemp(suffix=".csv")
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    try:
+        rc, out, err = cli("--csv", path, "--json")
+        rep = json.loads(out)
+        assert rc == 1 and [(r["label"], r["csv_column"]) for r in rep] == [("B1", 2), ("B2", 4)], (out[:300], err)
+        for note in (path + " column 5: the oxides add up", "1 column(s) of uncertainties or statistics", "1 column(s) without oxide values left out (column 6)",
+                     "1 column(s) without a value for a major oxide read as 0 (column 4)"):
+            assert note in err, err
+        rows = _csv("label,Rock,SiO2,Al2O3,MgO,CaO\nB1,x,50.1,14,9,11\nB2,y,51,15,8,\n")
+        assert cli("--csv", rows, "--table")[1] == cli("--csv", path, "--table")[1]
+    finally:
+        os.remove(path)
+
+
+def test_several_sets_of_oxides_and_summary_rows():
+    path = _csv(",,Melt,,,,,Feldspar,,,\nRun,T,SiO2,Al2O3,MgO,CaO,Total,SiO2,Al2O3,MgO,CaO\n"
+                "r1,1200,50,14,20,15,99,45,35,0,19\nr2,1250,52,12,20,15,99,46,34,0,19\n"
+                "Average,,51,13,20,15,99,,,,\nMean,,48,16,20,15,99,,,,\n")
+    try:
+        first = lambda out: [(r["label"], r["oxides"]["SiO2"]) for r in json.loads(out)]
+        rc, out, err = cli("--csv", path, "--lenient", "--json")
+        assert rc == 0 and first(out) == [("r1", 50), ("r2", 52), ("Mean", 48)], (out[:200], err)    # not the mean of r1 and r2
+        assert "'Melt' is read (--set chooses another: 2 'Feldspar')" in err and "1 row(s) of uncertainties or statistics left out" in err, err
+        for name in ("2", "feldspar"):
+            assert first(cli("--csv", path, "--lenient", "--json", "--set", name)[1])[:2] == [("r1", 45), ("r2", 46)]
+        rc, _, err = cli("--csv", path, "--lenient", "--set", "olivine")
+        assert rc == 2 and "1 'Melt', 2 'Feldspar'" in err, err
+    finally:
+        os.remove(path)
+
+
+def test_no_table_is_one_clear_message():
+    for text in ("Table 1. Glasses\na,50,50\n",):
         for extra in ((), ("--lenient",)):
             rc, _, err = cli("--csv", _csv(text), *extra)
             assert rc == 2 and "no oxide column" in err and err.count("\n") == 1, err

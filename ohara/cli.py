@@ -25,6 +25,7 @@ import json
 import os
 import re
 import sys
+from functools import lru_cache
 
 from .api import Composition, available_projections, project, report
 from .components import (_NUMBER_RE, ALIASES, IGNORED, MW, VOLATILES, InputError,
@@ -90,18 +91,26 @@ def _decimal_comma(value):
     return v.replace(",", ".") if re.match(r"^\d*,\d+$", v) else value
 
 
+def _bare(col):
+    """'Si02 (wt%)' -> 'Si02'."""
+    bare = re.sub(r"\s+|\[.*?\]|\((wt\.?%?|mass%|m%|%|pct)\)", "", col, flags=re.I)
+    return re.sub(r"[_\-.]?(wt\.?%?|mass%|pct|percent|%)$", "", bare, flags=re.I)
+
+
 def _unit_hint(col):
     """'SiO2 (wt%)' -> 'SiO2', or None."""
-    bare = re.sub(r"\s+|\[.*?\]|\((wt\.?%?|mass%|m%|%|pct)\)", "", col, flags=re.I)
-    bare = re.sub(r"[_\-.]?(wt\.?%?|mass%|pct|percent|%)$", "", bare, flags=re.I)
+    bare = _bare(col)
     return bare if bare and bare != col and not unknown_columns([bare]) else None
 
 
+@lru_cache(4096)
 def _is_oxide(col):
     """An oxide of the model by its name, unit or likely misspelling (as
     isOxideHeader in app/ui.js); any other column is the user's own."""
+    col = col.translate(_SUBSCRIPTS)
     k = _normkey(col)
-    k = ALIASES.get(k) or ALIASES.get(_normkey(_unit_hint(col) or "")) or suggest(k)
+    k = (ALIASES.get(k) or ALIASES.get(_normkey(_unit_hint(col) or ""))
+         or suggest(k) or suggest(_bare(col)))
     return k not in VOLATILES and (k in MW or k in ("FeO*", "Fe2O3*"))
 
 
@@ -143,7 +152,7 @@ def _row_options(row, opt_cols, where):
     return out
 
 
-def read_csv(path, patterns, lenient):
+def read_csv(path, patterns, lenient, choice=None):
     """Yield (line_no, label, oxides, row_options, own): own holds the
     descriptive columns; oxides is None for a row without any oxide value. Raises UsageError for file/header problems.
     Leading lines starting with '#' are comments."""
@@ -159,112 +168,419 @@ def read_csv(path, patterns, lenient):
     skip = 0
     while skip < len(lines) and lines[skip].lstrip().startswith("#"):
         skip += 1
-    yield from _rows(path, lines, skip, patterns, lenient)
+    yield from _rows(path, lines, skip, patterns, lenient, choice)
 
 
-_PERCENT = re.compile(r"\s*\W?(wt|mass|weight)?[. -]*%\W?\s*$", re.I)
+_UNIT = re.compile(r"[(\[]?(wt\.?[ -]?%|wt\.? ?percent|(mass|weight) ?%|%|ppm|ppb"
+                   r"|[\u00b5\u03bc]g/g|mg/kg)[)\]]?$", re.I)
+_PERCENT = re.compile(r"\W?(wt|mass|weight)?[. -]*%\W?$", re.I)
+_ERROR = re.compile(r"\(?(\u00b1 ?|\+/- ?)?([12] ?(s|\u03c3|sigma|sd|s\.d\.|se|s\.e\.)"
+                    r"|\u03c3|sigma|sd|s\.d\.|st\.? ?dev\.?|stdev|std|error|err\.?)\)?$"
+                    r"|(\u00b1|\+/-)$", re.I)
+_MINIMUM, _MAXIMUM, _AVERAGE = (re.compile(x, re.I) for x in (
+    r"min(\.|imum)?$", r"max(\.|imum)?$", r"(average|avg?\.?|ave\.?|mean)$"))
+_NUMBER = re.compile(r"[<~]?\s*[-+\u2212]?[0-9]*[.,]?[0-9]+$")
+_LABEL = re.compile(r"(sample|name|label|id|analysis|spot|run|exp|expt|experiment"
+                    r"|(dataset/)?point)"
+                    r"([_\-.#]?(id|no\.?|nr|name|number|#))?$")
 
 
-def _names_oxides(line):
-    cells = next(csv.reader([line], delimiter=_delimiter(line)), [])
-    return sum(map(_is_oxide, cells)) > 1
+class _Column(int):
+    """The place of a sample in a table with one sample per column."""
 
 
-def _rows(path, lines, skip, patterns, lenient):
-    """The rows of read_csv, with the header in lines[skip] or, below titles,
-    in the first line with two oxide names."""
-    with io.StringIO("".join(lines[skip:]), newline="") as fh:
-        delimiter = _delimiter(lines[skip]) if skip < len(lines) else ","
-        reader = csv.reader(fh, delimiter=delimiter)
+def _at(line):
+    return "%s %d" % ("column" if isinstance(line, _Column) else "line", line)
+
+
+def _is_label(name):
+    k = re.sub(r"[_\-.:]+$", "", re.sub(r"\s+", "", name.lower()))
+    return name.lower() in LABEL_COLUMNS or bool(_LABEL.match(k))
+
+
+def _num(cell):
+    """The number a cell starts with, else 0 (parseFloat in app/csv.js)."""
+    m = re.match(r"\s*[-+]?([0-9]+\.?[0-9]*|\.[0-9]+)(e[-+]?[0-9]+)?", cell.replace(",", ".", 1),
+                 re.I)
+    return float(m.group()) if m else 0.0
+
+
+def _is_number(cell):
+    return bool(_NUMBER.match(cell.strip()))
+
+
+def _plain(cell):
+    return cell.strip().translate(_SUBSCRIPTS)
+
+
+def _get(cells, i):
+    return cells[i] if i < len(cells) else ""
+
+
+def _names_in(rows, j):
+    return sum(len(c) > j and _is_oxide(c[j]) for _, c in rows[:200])
+
+
+def _layout(rows):
+    """("row", i) for a header row, ("col", j) for a table with one sample per
+    column, or None; as layout() in app/csv.js."""
+    for i, (_, cells) in enumerate(rows[:60]):
+        n = len({_plain(c).lower() for c in cells if _is_oxide(c)})
+        if n > 1 and sum(map(_is_number, cells)) <= n:
+            return "row", i
+    for j in range(3):
+        if _names_in(rows, j) > 2:
+            return "col", j
+    return None
+
+
+def _statistics(labels, table, names):
+    """Which analyses are statistics of the others, by their labels:
+    uncertainties (too little in sum for an analysis), minimum and maximum
+    (where a table has both) with their average, and an average that is the
+    mean of the analyses before it. One of analyses not listed is kept."""
+    ox = [i for i, h in enumerate(names) if _is_oxide(h)]
+    labels = [v.strip() for v in labels]
+    span = any(map(_MINIMUM.match, labels)) and any(map(_MAXIMUM.match, labels))
+    run, closed, out = [], False, []
+
+    def is_mean(r):
+        same = 0
+        for k in ox:
+            if all(_is_number(_get(q, k)) for q in run + [r]):
+                same += 1
+                if abs(sum(_num(_get(q, k)) for q in run) / len(run)
+                       - _num(_get(r, k))) >= 0.02:
+                    return False
+        return same > 1
+
+    for name, r in zip(labels, table):
+        total = sum(_num(_get(r, k)) for k in ox)
+        average = _AVERAGE.match(name)
+        no = bool(_ERROR.match(name) and (span or total < 50)
+                  or span and (_MINIMUM.match(name) or _MAXIMUM.match(name))
+                  or average and (span and run or len(run) > 1 and is_mean(r)))
+        if no:
+            closed = True
+        elif total and not average:
+            if closed:
+                run, closed = [], False
+            run.append(r)
+        out.append(no)
+    return out
+
+
+def _sets(rows, i):
+    """[(name, columns, number of full analyses)] of the oxides given more
+    than once in the header rows[i], as melt | feldspar | cations; or []."""
+    head, sets, seen = [_plain(c) for c in rows[i][1]], [], set()
+    for j, h in enumerate(head):
+        if _is_oxide(h):
+            if not sets or h.lower() in seen:
+                sets.append([])
+                seen = set()
+            seen.add(h.lower())
+            sets[-1].append(j)
+    if len(sets) < 2 or len(sets[0]) < 3:
+        return []
+    out, used = [], set()
+    for n, at in enumerate(sets):
+        name, start = "", sets[n - 1][-1] + 1 if n else 1
+        for _, cells in reversed(rows[:i]):
+            name = name or next((c for c in map(_plain, cells[start:at[-1] + 1])
+                                 if c and not _UNIT.match(c)), "")
+        name = name[:40]
+        if not name or name.lower() in used or _is_oxide("SiO2 (%s)" % name):
+            name = "set %d" % (n + 1)
+        used.add(name.lower())
+        out.append((name, at, sum(
+            sum(_num(_get(c, j)) for j in at) >= 50 for _, c in rows[i + 1:])))
+    return out
+
+
+def _words(cells, start, end):
+    return len({c.strip() for c in cells[start:end]
+                if c.strip() and not _is_number(c)})
+
+
+def _sections(body, j, end):
+    """The rows of a turned table with its names in column j and its samples
+    up to column end, cut where the oxides begin again: after the nearest gap,
+    or at a row of words just above."""
+    keys = [_plain(_get(c, j)).lower() for _, c in body]
+    line = [n for n, _ in body]
+    cuts, seen, last = [0], set(), 0
+
+    def count(start):
+        n = set()
+        for h in keys[start:]:
+            if _is_oxide(h):
+                if h in n:
+                    break
+                n.add(h)
+        return len(n)
+
+    for i, h in enumerate(keys):
+        if not _is_oxide(h):
+            continue
+        if h in seen and count(i) > 2:
+            cut = i
+            while cut > last + 1 and line[cut] == line[cut - 1] + 1:
+                cut -= 1
+            if cut == last + 1 and line[cut] == line[last] + 1:
+                cut = i - 1 if i - 1 > last and _words(
+                    body[i - 1][1], j + 1, end) else i
+            cuts.append(cut)
+            seen = set()
+        seen.add(h)
+        last = i
+    return [body[a:b] for a, b in zip(cuts, cuts[1:] + [len(body)])]
+
+
+def _turn(rows, j):
+    """(rows, statistics left out, groups left out): a table with one sample
+    per column as one with a sample per row; as turn() in app/csv.js."""
+    width = max(len(c) for _, c in rows)
+    starts = [j] + [k for k in range(j + 1, width) if _names_in(rows, k) > 2]
+    names, at, errors, blocks, line = [], {}, 0, [], None
+    for start, end in zip(starts, starts[1:] + [width]):
+        body = [(n, c) for n, c in rows if any(          # no title, no units
+            v.strip() and not _PERCENT.match(v.strip())
+            for v in c[start + 1:end])]
+        if not _names_in(body, start):
+            continue
+        line = line or body[0][0]
+        for part in _sections(body, start, end):
+            heads = [_plain(_get(c, start)) or _plain(_get(c, j))
+                     for _, c in part]
+            first = next(i for i, (_, c) in enumerate(part)
+                         if _is_oxide(_get(c, start)))
+            lab = next((i for i, h in enumerate(heads) if h and _is_label(h)),
+                       None)
+            if lab is None and first:
+                lab = max(range(first),
+                          key=lambda i: _words(part[i][1], start + 1, end))
+            count, to = {}, []
+            for i, (n, c) in enumerate(part):
+                h = "label" if i == lab else _plain(_get(c, start)) or "row %d" % n
+                key = h.lower()
+                count[key] = count.get(key, 0) + 1
+                key = key, count[key]
+                if key not in at:
+                    at[key] = len(names)
+                    names.append(h)
+                to.append(at[key])
+            table = []
+            for k in range(start + 1, end):
+                cells = [""] * len(names)
+                for i, (_, c) in zip(to, part):
+                    cells[i] = _get(c, k)
+                table.append((_Column(k + 1), cells))
+            labels = ["" if lab is None else _get(part[lab][1], k)
+                      for k in range(start + 1, end)]
+            ox = [i for i, h in enumerate(names) if _is_oxide(h)]
+            full = any(sum(_num(c[i]) for i in ox) >= 50 for _, c in table)
+            block, last, n = [], "", 1
+            for no, name, row in zip(_statistics(
+                    labels, [c for _, c in table], names), labels, table):
+                some = any(c.strip() for c in row[1])
+                if name.strip():
+                    last, n = "" if no else name.strip(), 1
+                elif last and some:                      # merged cells
+                    n += 1
+                    row[1][at["label", 1]] = "%s %d" % (last, n)
+                if no:
+                    errors += 1
+                elif some:
+                    block.append(row)
+            if block:
+                blocks.append((full, block))
+    if not blocks:
+        return None
+    kept = [b for full, b in blocks if full] or [b for _, b in blocks]
+    return ([(line, names)] + [
+        (n, c + [""] * (len(names) - len(c))) for b in kept for n, c in b],
+        errors, len(blocks) - len(kept))
+
+
+def _arrange(rows, choice=None):
+    """[(place, cells)] of a table as published -> the same with one header
+    row above the analyses, and notes on what was left out. As arrange() in
+    app/csv.js: titles, samples in columns, a row of units, error columns with
+    the same name, statistics, several sets of oxides (choice: the name or
+    number of the one to read)."""
+    at, notes, errors = _layout(rows), [], 0
+    turned = at and at[0] == "col" and _turn(rows, at[1])
+    if not at or at[0] == "col" and not turned:
+        return rows, []
+    if turned:
+        out, errors, blocks = turned
+        if blocks:
+            notes.append("%d group(s) without a full analysis (cations, "
+                         "moles) left out" % blocks)
+    else:
+        out, sets = rows[at[1]:], _sets(rows, at[1])
+        if sets:
+            keys = [k for n, s in enumerate(sets, 1)
+                    for k in (str(n), s[0].lower())]
+            if choice and choice.lower() not in keys:
+                raise UsageError("--set: the sets of oxides are " + ", ".join(
+                    "%d '%s'" % (n, s[0]) for n, s in enumerate(sets, 1)))
+            use = keys.index(choice.lower()) // 2 if choice else next(
+                (n for n, s in enumerate(sets) if s[2]), 0)
+            head = [_plain(c) for c in out[0][1]]
+            for n, (name, cols, _) in enumerate(sets):
+                for j in cols if n != use else ():
+                    head[j] += " (%s)" % name
+            out = [(out[0][0], head)] + out[1:]
+            notes.append("of %d sets of oxides, '%s' is read (--set chooses "
+                         "another: %s)" % (len(sets), sets[use][0], ", ".join(
+                             "%d '%s'" % (n, s[0]) for n, s in
+                             enumerate(sets, 1) if s[2] and n != use + 1) or "-"))
+    line, head = out[0]
+    head = [_plain(h) for h in head]
+    first = list(head)
+    ox = [_is_oxide(h) for h in head]
+    units = [c.strip() for c in out[1][1]] if len(out) > 1 else []
+    if any(u and o for u, o in zip(units, ox)) and all(
+            not u or _UNIT.match(u) for u, o in zip(units, ox) if o):
+        # an oxide in ppm must not be read as wt%
+        head = [h if not (o and u) or re.search("%|percent", u, re.I)
+                else "%s (%s)" % (h, u.strip("()[]"))
+                for h, o, u in zip(head, ox, units + [""] * len(head))]
+        del out[1]
+    if not turned:
+        lab = next((i for i, h in enumerate(first) if h and _is_label(h)),
+                   None if ox[0] else 0)
+        if lab is not None:
+            no = _statistics([_get(c, lab) for _, c in out[1:]],
+                             [c for _, c in out[1:]], first)
+            out = out[:1] + [r for r, n in zip(out[1:], no) if not n]
+            errors = sum(no)
+    if errors:
+        notes.append("%d %s(s) of uncertainties or statistics left out" % (
+            errors, "column" if turned else "row"))
+    lower, seen, last = [h.lower() for h in first], set(), ""
+    for i, h in enumerate(head):
+        name, n = h, 2
+        if ox[i]:                           # an oxide given twice is an error
+            last = h
+        else:
+            if h and last and lower.count(h.lower()) > 1:
+                name = "%s (%s)" % (h, last)
+            while name and name.lower() in seen:
+                name, n = "%s (%d)" % (h, n), n + 1
+        head[i] = name
+        seen.add(name.lower())
+    out[0] = (line, head)
+    return out, notes
+
+
+def _table(path, lines, skip):
+    """[(line number, cells)] without blank lines. The delimiter is that of
+    the first line, unless it is a title and another one gives a table."""
+    text, found = "".join(lines[skip:]), None
+    for d in [_delimiter(lines[skip]) if skip < len(lines) else ","] + list(",;\t"):
+        reader, rows = csv.reader(io.StringIO(text, newline=""), delimiter=d), []
         try:
-            header = next(reader)
-        except StopIteration:
-            raise UsageError("%s is empty" % path)
+            for cells in reader:
+                if any(c.strip() for c in cells):
+                    rows.append((reader.line_num + skip, cells))
         except csv.Error as exc:
-            raise UsageError("%s line %d: %s" % (path, skip + 1, exc))
-        header = [h.strip().translate(_SUBSCRIPTS) for h in header]
-        lower = [h.lower() for h in header]
-        dup = sorted({h for h in lower if h and lower.count(h) > 1})
-        if dup:
-            raise UsageError("%s: column%s %s appear%s more than once" % (
-                path, "s" if len(dup) > 1 else "", ", ".join(dup),
-                "" if len(dup) > 1 else "s"))
-        opt_cols = [(i, ROW_OPTIONS[h]) for i, h in enumerate(lower)
-                    if h in ROW_OPTIONS]
-        label_col = next((lower.index(c) for c in LABEL_COLUMNS if c in lower),
-                         None)
-        use = [i for i, h in enumerate(header)
-               if h and not _is_ignored(h, patterns)]
-        below = [] if sum(map(_is_oxide, header)) > 1 else [
-            n for n in range(skip + 1, min(len(lines), skip + 60))
-            if _names_oxides(lines[n])]
-        if below:
-            yield from _rows(path, lines, below[0], patterns, lenient)
-            return
-        if not any(map(_is_oxide, header)):
-            raise UsageError(
-                "%s line %d: no oxide column in the header line. The command "
-                "line reads one analysis per row; the workbench also opens "
-                "tables with one sample per column" % (path, skip + 1))
-        bad = unknown_columns([header[i] for i in use])
-        if bad and not lenient:
-            # checked once on the header, so a typo is one clear message
-            # rather than the same error on every row
-            raise UsageError(
-                "%s: unrecognised column%s %s. Rename, list in "
-                "--ignore-columns, or use --lenient." % (
-                    path, "s" if len(bad) > 1 else "",
-                    ", ".join("'%s'%s" % (c, " (did you mean %s?)" % h if h
-                                          else "")
-                              for c, h in ((c, _unit_hint(c) or h)
-                                           for c, h in bad))))
-        unknown = {c for c, _ in bad}
-        oxides = [i for i in use if header[i] not in unknown
-                  and _normkey(header[i]) not in IGNORED
-                  and ALIASES.get(_normkey(header[i])) not in VOLATILES]
-        own_cols = [(i, h) for i, h in enumerate(header)
-                    if h and i != label_col and lower[i] not in ("color", "colour")
-                    and not _is_oxide(h)]
-        rows = 0
+            if found is None:
+                raise UsageError("%s line %d: %s" % (
+                    path, reader.line_num + skip, exc))
+            continue
+        if found is None:
+            found = rows
+        if _layout(rows):
+            return rows
+    return found
+
+
+def _rows(path, lines, skip, patterns, lenient, choice):
+    """The rows of read_csv, from a table that starts at lines[skip]."""
+    table = _table(path, lines, skip)
+    if not table:
+        raise UsageError("%s is empty" % path)
+    table, notes = _arrange(table, choice)
+    for note in notes:
+        sys.stderr.write("ohara: %s: %s\n" % (path, note))
+    header, table, unnamed = [_plain(c) for c in table[0][1]], table[1:], 0
+    filled = {i for _, c in table for i, v in enumerate(c) if v.strip()}
+    for i, h in enumerate(header):              # as parseObjects() in app/csv.js
+        if not h and i in filled:
+            unnamed += 1
+            header[i] = "unnamed %d" % unnamed if unnamed > 1 else ""
+    lower = [h.lower() for h in header]
+    dup = sorted({h for h in lower if h and lower.count(h) > 1})
+    if dup:
+        raise UsageError("%s: column%s %s appear%s more than once" % (
+            path, "s" if len(dup) > 1 else "", ", ".join(dup),
+            "" if len(dup) > 1 else "s"))
+    opt_cols = [(i, ROW_OPTIONS[h]) for i, h in enumerate(lower)
+                if h in ROW_OPTIONS]
+    label_col = next((lower.index(c) for c in LABEL_COLUMNS if c in lower),
+                     None)
+    if label_col is None:
+        label_col = next((i for i, h in enumerate(header)
+                          if h and _is_label(h)), None)
+    if label_col is None and unnamed and not header[0]:
+        label_col = 0                           # sample names without a heading
+    use = [i for i, h in enumerate(header)
+           if h and i != label_col and not _is_ignored(h, patterns)]
+    if not any(map(_is_oxide, header)):
+        raise UsageError("%s line %d: no oxide column in the header line, and "
+                         "no table with one sample per column"
+                         % (path, skip + 1))
+    bad = unknown_columns([header[i] for i in use])
+    if bad and not lenient:
+        # checked once on the header, so a typo is one clear message
+        # rather than the same error on every row
+        raise UsageError(
+            "%s: unrecognised column%s %s. Rename, list in "
+            "--ignore-columns, or use --lenient." % (
+                path, "s" if len(bad) > 1 else "",
+                ", ".join("'%s'%s" % (c, " (did you mean %s?)" % h if h
+                                      else "")
+                          for c, h in ((c, _unit_hint(c) or h)
+                                       for c, h in bad))))
+    unknown = {c for c, _ in bad}
+    oxides = [i for i in use if header[i] not in unknown
+              and _normkey(header[i]) not in IGNORED
+              and ALIASES.get(_normkey(header[i])) not in VOLATILES]
+    own_cols = [(i, h) for i, h in enumerate(header)
+                if h and i != label_col and lower[i] not in ("color", "colour")
+                and not _is_oxide(h)]
+    if not table:
+        raise UsageError("%s has a header but no analyses" % path)
+    for line, row in table:
+        if len(row) > len(header):
+            yield line, None, InputError(
+                "%d fields but the header has %d (unquoted comma?)"
+                % (len(row), len(header))), {}, {}
+            continue
+        if any(not h and v.strip() for i, (h, v) in enumerate(zip(header, row))
+               if i != label_col):
+            yield line, None, InputError(
+                "a value under a column without a name"), {}, {}
+            continue
+        label = (row[label_col].strip() if label_col is not None
+                 and label_col < len(row) else "") or _at(line)
+        if oxides and not any(row[i].strip() for i in oxides
+                              if i < len(row)):
+            yield line, label, None, {}, {}
+            continue
+        row = [_decimal_comma(v) for v in row]
+        ox = {header[i]: row[i] for i in use if i < len(row)}
+        own = {h: row[i].strip() if i < len(row) else ""
+               for i, h in own_cols}
         try:
-            for row in reader:
-                line = reader.line_num + skip
-                if not any(c.strip() for c in row):
-                    continue
-                if not rows and oxides and all(
-                        _PERCENT.match(row[i]) for i in oxides if i < len(row)):
-                    continue                    # a row of units
-                rows += 1
-                if len(row) > len(header):
-                    yield line, None, InputError(
-                        "%d fields but the header has %d (unquoted comma?)"
-                        % (len(row), len(header))), {}, {}
-                    continue
-                if any(not h and v.strip() for h, v in zip(header, row)):
-                    yield line, None, InputError(
-                        "a value under a column without a name"), {}, {}
-                    continue
-                label = (row[label_col].strip() if label_col is not None
-                         and label_col < len(row) else "") or "line %d" % line
-                if oxides and not any(row[i].strip() for i in oxides
-                                      if i < len(row)):
-                    yield line, label, None, {}, {}
-                    continue
-                row = [_decimal_comma(v) for v in row]
-                ox = {header[i]: row[i] for i in use if i < len(row)}
-                own = {h: row[i].strip() if i < len(row) else ""
-                       for i, h in own_cols}
-                try:
-                    opts = _row_options(row, opt_cols, "line %d" % line)
-                except InputError as exc:
-                    yield line, label, exc, {}, {}
-                    continue
-                yield line, label, ox, opts, own
-        except csv.Error as exc:
-            raise UsageError("%s line %d: %s" % (path, reader.line_num + skip,
-                                                 exc))
-        if not rows:
-            raise UsageError("%s has a header but no analyses" % path)
+            opts = _row_options(row, opt_cols, _at(line))
+        except InputError as exc:
+            yield line, label, exc, {}, {}
+            continue
+        yield line, label, ox, opts, own
 
 
 STEP_HEADINGS = {"input": "reading the analysis",
@@ -396,8 +712,9 @@ def _given(ox):
 
 
 def _lines(text, at):
-    sys.stderr.write("ohara: %d row(s) %s (%s%s)\n" % (
-        len(at), text, ", ".join(at[:3]), ", ..." if len(at) > 3 else ""))
+    sys.stderr.write("ohara: %d %s(s) %s (%s%s)\n" % (
+        len(at), "column" if at[0].split()[-2] == "column" else "row", text,
+        ", ".join(at[:3]), ", ..." if len(at) > 3 else ""))
 
 
 def _err(msg):
@@ -409,7 +726,8 @@ def main(argv=None):
                                  "tetrahedron projection calculator")
     ap.add_argument("--oxides", help="comma-separated OXIDE=wt%% pairs")
     ap.add_argument("--csv", nargs="+", action="extend", metavar="FILE",
-                    help="CSV file(s), one analysis per row; *.csv works too")
+                    help="CSV file(s), one analysis per row or "
+                         "per column; *.csv works too")
     ap.add_argument("--label", default="sample")
     ap.add_argument("--projection", action="append", default=[],
                     help="projection id (repeatable); default: all valid ones")
@@ -435,6 +753,10 @@ def main(argv=None):
     ap.add_argument("--lenient", action="store_true",
                     help="ignore (and report) unrecognised oxide columns "
                          "instead of stopping")
+    ap.add_argument("--set", metavar="NAME",
+                    help="with --csv: which set of oxides to read, by name or "
+                         "number, in a table that gives several per row (melt "
+                         "and feldspar, say)")
     ap.add_argument("--complete", action="store_true",
                     help="with --csv: leave out rows without a value for "
                          "SiO2, Al2O3, MgO or CaO (otherwise read as 0)")
@@ -480,7 +802,7 @@ def main(argv=None):
                       else []) or [name]]       # Windows shells leave *.csv
             for path in files:
                 samples.extend(row + (path,) for row in
-                               read_csv(path, patterns, args.lenient))
+                               read_csv(path, patterns, args.lenient, args.set))
     except UsageError as exc:
         _err(exc)
         return 2
@@ -492,9 +814,9 @@ def main(argv=None):
         if line and isinstance(ox, dict):
             has.setdefault(path, set()).update(_given(ox))
     for line, label, ox, row_opts, own, path in samples:
-        where = ("%s line %d" % (path, line)) if line else "--oxides"
+        where = ("%s %s" % (path, _at(line))) if line else "--oxides"
         if ox is None:
-            empty.append(where if several else "line %d" % line)
+            empty.append(where if several else _at(line))
             continue
         try:
             if isinstance(ox, InputError):
@@ -506,7 +828,7 @@ def main(argv=None):
                 raise InputError("the oxides add up to less than 50 wt%: "
                                  "not a full analysis")
             if line and _given(ox) != has[path]:
-                partial.append(where if several else "line %d" % line)
+                partial.append(where if several else _at(line))
                 if args.complete:
                     continue
             settings = dict(fe_ratio=args.fe_ratio, plag_mode=args.plag_mode,
@@ -548,7 +870,7 @@ def main(argv=None):
                     id=pid, error=str(exc), title=PROJECTION_BY_ID[pid]["title"],
                     source="", warnings=[str(exc)], components={}))
         if line:
-            rep["csv_line"] = line
+            rep["csv_%s" % _at(line).split()[0]] = line
             if several:
                 rep["csv_file"] = path
                 own = dict(own)

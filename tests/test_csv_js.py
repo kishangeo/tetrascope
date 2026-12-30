@@ -107,6 +107,48 @@ assert.deepStrictEqual(p.records.map(r => [r.label, r.__line]), [['a\nb', 5], ['
     subprocess.run(["node", "-e", script, os.path.join(ROOT, "app", "csv.js")], check=True)
 
 
+def test_command_line_reads_tables_as_the_workbench_does():
+    if not shutil.which("node"):
+        return
+    sys.path.insert(0, ROOT)
+    from ohara import cli
+    texts = [
+        "Table 1; data\nSample\tB1\t1s\tS\nRock\tx\t\ty\nMajors\nSiO\u2082\t50\t0.1\t51\nAl2O3\t14\t0.2\t15\nMgO\t9\t0.1\t8\nTotal\t99\t\t98\n",
+        "Oxide,B1,B2\nSiO2,50,51\nAl2O3,14,15\nMgO,9,8\n",
+        "Table 1, in wt%\n,,B1,B2\n,Suite,E,W\nmajor,SiO2,50,51\n,Al2O3,14,15\n,,1,2\n,MgO,9,8\n,,wt%,wt%\n",
+        "Table 1\n\nSample,SiO2,1s,MgO,1s,NiO\n,wt%,,(wt.%),,ppm\na,50,0.1,9,0.2,300\n",
+        "Sample no.,SiO2,MgO\na,50,9\n1\u03c3,0.3,0.1\nS,51,8\n\u00b1 2sd,0.2,0.1\nSD,49,7\n",
+        'label;note;note;SiO2;note;MgO\n"a\nb";x;y;50,1;z;9\n;;;;;\nc;;;51;;8\n',
+        "SiO2,MgO,CaO\n50,9,11\n",
+        # groups side by side and below each other, each with its own order of names; statistics; moles
+        ",Olivine,,Avg,1s,,,Glass,\nSiO2,40,41,40.5,0.7,,MgO,9,10\nMgO,50,49,49.5,0.7,,SiO2,50,51\nCaO,1,2,1.5,0.7,,CaO,11,12\nTotal,91,92,,,,,,\n"
+        "\nPyroxene,p1,p2,Min,Max\nSiO2,52,53,52,53\nCaO,20,21,20,21\nMgO,20,19,19,20\n\nMoles,p1,p2\nSiO2,1,1\nCaO,1,1\nMgO,1,1\n",
+        "No.,SiO2,MgO,\n1,50,9,x\n2,51,8,y\nMinimum,50,8,\nMaximum,51,9,\nAverage,50.5,8.5,\nSigma,40,40,\n",
+        "Run,SiO2,MgO,CaO,SiO2,MgO,CaO\na,1,1,1,50,20,20\n",
+    ]
+    script = ("const C=require(process.argv[1]);let t='';process.stdin.on('data',d=>t+=d).on('end',()=>{"
+              "const a=JSON.parse(t);process.stdout.write(JSON.stringify(a.map(([x,ox,lab])=>{"
+              "const p=C.parseObjects(x,null,h=>ox.includes(h),h=>lab.includes(h));"
+              "return [p.header,p.records.map(r=>[r.__line,p.header.map(h=>r[h])]),p.errors];})))})")
+    jobs, expected = [], []
+    for t in texts:
+        rows = cli._table("x", t.splitlines(True), 0)
+        cells = {c.strip().translate(cli._SUBSCRIPTS) for d in ",;\t" for _, r in cli_rows(t, d) for c in r}
+        jobs.append([t, [x for c in cells if cli._is_oxide(c) for x in (c, c.lower())], [c for c in cells if c and cli._is_label(c)]])
+        out, notes = cli._arrange(rows)
+        errors = sum(int(n.split()[0]) for n in notes if "statistics" in n)
+        head = [c.strip().translate(cli._SUBSCRIPTS) for c in out[0][1]]
+        expected.append([head, [[int(n), r + [""] * (len(head) - len(r))] for n, r in out[1:] if any(c.strip() for c in r)], errors])
+    got = json.loads(subprocess.run(["node", "-e", script, os.path.join(ROOT, "app", "csv.js")], check=True,
+                                    input=json.dumps(jobs).encode(), capture_output=True).stdout)
+    for t, a, b in zip(texts, got, expected):
+        assert a == b, (t, a, b)
+
+
+def cli_rows(text, delimiter):
+    return enumerate(csv.reader(io.StringIO(text, newline=""), delimiter=delimiter))
+
+
 if __name__ == "__main__":
     test_decode_and_empty_columns()
     sys.exit(run())

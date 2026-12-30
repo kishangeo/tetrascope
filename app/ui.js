@@ -1041,8 +1041,10 @@ function legendHTML() {
     if (sc) {
       var title = named("title:" + state.colorBy, colorLabel() + (sc.type === "num" ? " (equal bands)" : ""));
       if (title) h += '<span class="lgtitle">' + esc(title) + ':</span>';
+      var book = /^.*, sheet /.exec(sc.entries.length ? sc.entries[0].label : "");       // sheets of one workbook: its name says nothing
+      if (book && !sc.entries.every(function (e) { return e.label.indexOf(book[0]) === 0; })) book = null;
       sc.entries.forEach(function (e) {
-        item(e.label, e.color, symbolsOn() && e.shape || 0, "lgin", state.colorBy === SOURCE ? e.label.replace(/\.(csv|tsv|txt|xlsx|xlsm)\b/i, "") : ""); });
+        item(e.label, e.color, symbolsOn() && e.shape || 0, "lgin", state.colorBy === SOURCE ? (book ? e.label.slice(book[0].length) : e.label).replace(/\.(csv|tsv|txt|xlsx|xlsm)\b/i, "") : ""); });
     } else if (state.colorBy === "__color") {
       var seen = {};
       state.dataRes.forEach(function (d) { var c = dataColor(d); if (!seen[c]) { seen[c] = 1; item(d.group || "Dataset", c, 0); } });
@@ -1307,7 +1309,7 @@ function joined(old, records, name) {
   both.hasColor = old.records.hasColor || records.hasColor; both.groupKey = SOURCE; both.whole = !!(old.records.whole || records.whole);
   both.sameNames = old === state.raw || !!old.records.sameNames;       // added to what is on the screen
   both.note = [note(old.records, old.name), note(records, name)].filter(Boolean).join("; ");
-  return { records: both, columns: both.columns, name: all.length > 3 ? all[0] + " and " + (all.length - 1) + " more files" : all.join(" + ") };
+  return { records: both, columns: both.columns, name: all.length > 3 ? all[0] + " and " + (all.length - 1) + " more" : all.join(" + ") };
 }
 /* plot the rows, on their own or with the dataset that is loaded */
 function openRecords(records, name, add) {
@@ -1338,7 +1340,7 @@ var COLOR_RE = /^(#[0-9a-f]{3}|#[0-9a-f]{6}|[a-z]{3,20})$/i;
  * name, "__label", or "__meta" (descriptive: left out of the chemistry,
  * kept for Colour points by). Returns the renamed table. */
 function mapColumns(parsed, map) {
-  if (!map) return { parsed: parsed, extraMeta: [], turned: parsed.turned, errors: parsed.errors };
+  if (!map) return { parsed: parsed, extraMeta: [] };
   var names = {}, extra = [], header = [], seen = {};
   parsed.header.forEach(function (h) {
     var t = map[h], n = h;
@@ -1358,7 +1360,7 @@ function mapColumns(parsed, map) {
     parsed.header.forEach(function (h) { o[names[h]] = r[h]; });
     return o;
   });
-  return { parsed: { header: header, records: records }, extraMeta: extra, turned: parsed.turned, errors: parsed.errors };
+  return { parsed: { header: header, records: records }, extraMeta: extra };
 }
 /* Same column rules as the command line: metadata columns are skipped; any
  * other unknown column opens the mapping preview (error.unknown) unless
@@ -1406,8 +1408,11 @@ function recordsFromCSV(table, map) {
   var ox = use.filter(isOxideHeader), blank = [], full = out.filter(function (r) {
     return r.error || ox.some(function (h) { return r.meta[h] !== undefined; }) || !blank.push(r); });
   if (full.length) out = full; else blank = [];
-  out.turned = !!mapped.turned;
-  out.note = [out.turned ? "one sample per column" : "", mapped.errors ? mapped.errors + (out.turned ? " column(s)" : " row(s)") + " of uncertainties left out" : "", blank.length ? blank.length + (out.turned ? " column(s)" : " row(s)") + " without oxide values left out"
+  out.turned = !!table.turned;
+  var sets = table.sets || [];
+  out.note = [out.turned ? "one sample per column" : "", sets.length ? "of " + sets.length + " sets of oxides, " + sets[table.set].name + " is read" : "",
+    table.errors ? table.errors + (out.turned ? " column(s)" : " row(s)") + " of uncertainties or statistics left out" : "",
+    table.blocks ? table.blocks + " group(s) without a full analysis (cations, moles) left out" : "", blank.length ? blank.length + (out.turned ? " column(s)" : " row(s)") + " without oxide values left out"
     + (function (n) { return n.length ? ": " + n.slice(0, 3).join(", ") + (n.length > 3 ? ", \u2026" : "") : ""; })(blank.map(function (r) { return String(r.label || "").trim(); }).filter(Boolean)) : ""].filter(Boolean).join("; ");
   // every column can colour the points, except the label and the colour itself
   out.columns = parsed.header.filter(function (h) { return h !== labelKey && h !== colorKey; });
@@ -1473,20 +1478,23 @@ function importAll(sources) {
   if (importing) { toast("Finish the import that is still open first"); return; }
   importing = true; setMode("dataset");
   var old = $("csvAdd").checked && state.dataset.length ? state.raw : null, got = old, failed = [], answers = {};
-  sources.reduce(function (before, f) {
-    return before.then(function () { return f.csv !== undefined ? f : readFile(f); }).then(function (d) {
+  var each = function (list, run) { return list.reduce(function (before, x) {
+    return before.then(function () { return run(x); }).catch(function (e) { failed.push(x.name + ": " + e.message); }); }, Promise.resolve()); };
+  each(sources, function (f) {
+    return Promise.resolve(f.csv !== undefined ? [f] : readFile(f)).then(function (tables) { return each(tables, function (d) {
       var table = readTable(d.csv), key = table.header.join("\n"), add = function (r) {
         got = got ? joined(got, r, d.name) : { records: r, name: d.name, columns: columnsOf(r) }; };
-      try { add(recordsFromCSV(table, answers[key])); }
+      var known = answers[key];
+      try { add(known ? recordsFromCSV(table.again(known.set), known.map) : recordsFromCSV(table)); }
       catch (e) {
         if (!e.unknown) throw e;
         return checkColumns(table, d.name).then(function (a) {
-          if (a) { answers[key] = a.map; add(a.records); }
-          else if (sources.length > 1) failed.push(d.name + ": left out");
+          if (a) { answers[key] = a; add(a.records); }
+          else if (sources.length > 1 || tables.length > 1) failed.push(d.name + ": left out");
         });
       }
-    }).catch(function (e) { failed.push(f.name + ": " + e.message); });
-  }, Promise.resolve()).then(function () {
+    }); });
+  }).then(function () {
     importing = false;
     if (got !== old) loadRecords(got.records, got.name, $("csvLenient").checked || !!old && old.lenient);
     var h = failed.map(function (m) { return '<div class="bad">' + esc(m) + '</div>'; }).join("");
@@ -1498,12 +1506,29 @@ function readFile(f) {
   return f.arrayBuffer().then(function (buf) {
     if (/^PK\u0003\u0004/.test(String.fromCharCode.apply(null, new Uint8Array(buf, 0, Math.min(4, buf.byteLength)))))    // a zip archive: .xlsx
       return window.OharaXLSX.toCSV(buf, function (rows) { return !!CSV.layout(rows, isOxideHeader); }).then(function (x) {
-        return { csv: x.text, name: f.name + (x.sheets > 1 ? ", sheet " + x.sheet : "") }; });
+        return chooseSheets(f.name, x.tables.map(function (t) { return { csv: t.text, sheet: t.sheet, name: f.name + (x.sheets > 1 ? ", sheet " + t.sheet : "") }; })); });
     var text = CSV.decode(buf);
     if (text.indexOf("\u0000") >= 0) throw new Error("not a text file; save the table as CSV first");
-    return { csv: text, name: f.name };
+    return [{ csv: text, name: f.name }];
   });
 }
+/* the sheets of a workbook to plot, where more than one holds a table; none when the dialog is cancelled */
+function chooseSheets(name, tables) {
+  if (tables.length < 2) return tables;
+  $("sheetIntro").textContent = name + " has " + tables.length + " sheets with a table of oxides. Choose those to plot; the points can be coloured by sheet.";
+  $("sheetList").innerHTML = tables.map(function (t, i) {
+    var n = 0; try { n = readTable(t.csv).records.length; } catch (e) {}       // said when it is imported
+    return '<label class="check"><input type="checkbox" value="' + i + '"' + (i ? "" : " checked") + '> ' + esc(t.sheet) + (n ? ' <span class="muted">(' + n + ')</span>' : "") + '</label>'; }).join("");
+  $("sheetGo").disabled = false; openDialog("dlgSheets");
+  return new Promise(function (done) {
+    var chosen = [];
+    $("sheetGo").onclick = function () {
+      chosen = [].filter.call($("sheetList").querySelectorAll("input"), function (b) { return b.checked; }).map(function (b) { return tables[+b.value]; });
+      $("dlgSheets").close(); };
+    $("dlgSheets").addEventListener("close", function () { done(chosen); }, { once: true });
+  });
+}
+$("sheetList").addEventListener("change", function () { $("sheetGo").disabled = !this.querySelector("input:checked"); });
 
 // --------------------------------------------------- column mapping preview
 var OXIDE_TARGETS = [];
@@ -1516,15 +1541,19 @@ Object.keys(O.DEFS.aliases).forEach(function (k) {
 function guessColumn(h) {
   var k = String(h).toLowerCase().replace(/\s+/g, "")
     .replace(/\[[^\]]*\]/g, "").replace(/\((wt\.?%?|mass%|m%|%|pct)\)/g, "")
-    .replace(/[_\-.]?(wt\.?%?|mass%|pct|percent|%)$/, "").replace(/[_\-.]+$/, "");
+    .replace(/[_\-.]?(wt\.?%?|mass%|pct|percent|%)$/, "").replace(/[_\-.:]+$/, "");
   if (Object.prototype.hasOwnProperty.call(O.DEFS.aliases, k)) return O.DEFS.aliases[k];
   var s = O.suggest(k);
   if (s) return s;
-  if (/^(sample|name|label|id|analysis|spot|(dataset\/)?point)([_\-.#]?(id|no\.?|nr|name|number|#))?$/.test(k)) return "__label";
+  if (/^(sample|name|label|id|analysis|spot|run|exp|expt|experiment|(dataset\/)?point)([_\-.#]?(id|no\.?|nr|name|number|#))?$/.test(k)) return "__label";
   return "__meta";
 }
 function readTable(text) {
-  return CSV.parseObjects(text, null, isOxideHeader, function (h) { return LABEL_COLS.indexOf(h.toLowerCase()) >= 0 || guessColumn(h) === "__label"; });
+  function read(set) {                     // set: which of several sets of oxides, melt or feldspar
+    var t = CSV.parseObjects(text, null, isOxideHeader, function (h) { return LABEL_COLS.indexOf(h.toLowerCase()) >= 0 || guessColumn(h) === "__label"; }, set);
+    t.again = read; return t;
+  }
+  return read();
 }
 function isOxideHeader(h) { var k = guessColumn(h); return OXIDE_FIELDS.indexOf(k) >= 0 || k === "Fe2O3*"; }
 function roleText(h) {
@@ -1546,12 +1575,12 @@ function checkColumns(parsed, name) {
       .concat(OXIDE_TARGETS.map(function (o) { return [o, (TOTAL_IRON[o] || o) + " (wt %)"]; }))
       .map(function (o) { return '<option value="' + esc(o[0]) + '"' + (o[0] === sel ? " selected" : "") + '>' + esc(o[1]) + '</option>'; }).join("");
   };
-  // a first column without a name holds the sample names, as a rule
+  // a column without a name before the oxides holds the sample names, as a rule
   var labelled = parsed.header.some(function (h) { return LABEL_COLS.indexOf(h.toLowerCase()) >= 0 || (h && guessColumn(h) === "__label"); });
   // one sample label is enough; water and CO2 are not used, so a second column of them (LOI beside H2O) need not be asked about
   var once = {}; parsed.header.forEach(function (h) { if (unknown.indexOf(h) < 0) once[LABEL_COLS.indexOf(h.toLowerCase()) >= 0 ? "__label" : O.DEFS.aliases[O.normKey(h)]] = 1; });
   function guess(c) {
-    var g = c === "" && !labelled ? "__label" : guessColumn(c);
+    var g = c === "" && !labelled && parsed.header.indexOf("") < parsed.header.findIndex(isOxideHeader) ? "__label" : guessColumn(c);
     if (g !== "__label" && g !== "H2O" && g !== "CO2") return g;
     if (once[g]) return "__meta";
     once[g] = 1; return g;
@@ -1576,9 +1605,14 @@ function checkColumns(parsed, name) {
     + (fold ? "Check how the columns are read. " + (whole ? "" : "Not every major oxide was found; look for it among the other columns. ")
             : unknown.length + " column(s) are not recognised (highlighted). Choose how to read them; the guesses ignore units such as (wt%).");
   $("mapErr").textContent = "";
+  $("mapSet").innerHTML = (parsed.sets || []).map(function (s, i) {
+    return s.full || i === parsed.set ? '<option value="' + i + '"' + (i === parsed.set ? " selected" : "") + '>' + esc(s.name + " (" + s.full + " analyses)") + '</option>' : ""; }).join("");
+  $("mapSetRow").classList.toggle("hidden", $("mapSet").options.length < 2);
+  if (pendingImport) { pendingImport.table = parsed; return; }       // another set of the same table
   openDialog("dlgMap");
-  return new Promise(function (done) { pendingImport = { table: parsed, done: done, answer: null }; });
+  return new Promise(function (done) { pendingImport = { table: parsed, name: name, done: done, answer: null }; });
 }
+$("mapSet").addEventListener("change", function () { checkColumns(pendingImport.table.again(+this.value), pendingImport.name); });
 $("dlgMap").addEventListener("close", function () {
   var p = pendingImport; pendingImport = null; if (p) p.done(p.answer);
 });
@@ -1587,7 +1621,7 @@ $("mapGo").addEventListener("click", function () {
   var map = {};
   $("mapBody").querySelectorAll("select[data-col]").forEach(function (s) { map[pendingImport.table.header[+s.dataset.col]] = s.value; });
   try {
-    pendingImport.answer = { records: recordsFromCSV(pendingImport.table, map), map: map };
+    pendingImport.answer = { records: recordsFromCSV(pendingImport.table, map), map: map, set: pendingImport.table.set };
     $("dlgMap").close();
   } catch (e) { $("mapErr").textContent = e.message; }
 });

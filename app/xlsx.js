@@ -1,8 +1,8 @@
 /* TetraScope - reads the cells of an Excel workbook (.xlsx, .xlsm) as CSV text.
  * Author: Kishan Tiwari
  *
- * toCSV(arrayBuffer, isTable) -> Promise of {text, sheet, sheets}: the first
- *   sheet for which isTable(rows) holds; without one, the first sheet with
+ * toCSV(arrayBuffer, isTable) -> Promise of {sheets, tables: [{text, sheet}]}:
+ *   the sheets for which isTable(rows) holds; without one, the first sheet with
  *   cells. Empty rows are written as empty lines, so line numbers in messages
  *   are the row numbers of the sheet. Formulas give their stored results.
  * An .xlsx file is a zip archive of XML files; the browser inflates them
@@ -46,7 +46,7 @@
   function rowsOf(doc, strings) {
     var rows = [], at = -1;
     all(doc, "row").forEach(function (r) {
-      at = Number(r.getAttribute("r")) - 1 || (r.getAttribute("r") === "1" ? 0 : at + 1);
+      at = Number(r.getAttribute("r")) ? Number(r.getAttribute("r")) - 1 : at + 1;
       var cells = [], j = -1;
       all(r, "c").forEach(function (c) {
         var k = column(c.getAttribute("r")); j = k >= 0 ? k : j + 1;
@@ -67,8 +67,9 @@
   }
   function quote(s) { return /[",;\t]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
   function csv(rows) {
-    return rows.map(function (r) {
-      return r.some(Boolean) ? r.map(quote).join(",") : "";
+    var w = rows.reduce(function (n, r) { return Math.max(n, r.length); }, 0);      // notes to the right of the last heading are a column without a name
+    return rows.map(function (r, i) {
+      return r.some(Boolean) ? r.concat(i < 60 && w < 1000 ? new Array(w - r.length).fill("") : []).map(quote).join(",") : "";
     }).join("\n");
   }
 
@@ -89,16 +90,19 @@
         var id = Array.prototype.filter.call(s.attributes, function (a) { return a.localName === "id" && a.name !== "id"; })[0];
         return { name: s.getAttribute("name"), file: "xl/" + (id ? target[id.value] : "") };
       }).filter(function (s) { return zip[s.file]; });
-      var first = null;
+      var first = null, tables = [];
       function next(i) {
         if (i >= sheets.length) {
           if (!first) throw new Error("the workbook has no cells with values");
-          return first;
+          return { sheets: sheets.length, tables: tables.length ? tables : [first] };
         }
         return read(sheets[i].file).then(function (doc) {
           var rows = rowsOf(doc, strings);
-          if (isTable(rows)) return { text: csv(rows), sheet: sheets[i].name, sheets: sheets.length };
-          if (!first && rows.some(function (r) { return r.some(Boolean); })) first = { text: csv(rows), sheet: sheets[i].name, sheets: sheets.length };
+          var table = isTable(rows);
+          if (table || !first && rows.some(function (r) { return r.some(Boolean); })) {
+            var t = { text: csv(rows), sheet: sheets[i].name };
+            first = first || t; if (table) tables.push(t);
+          }
           return next(i + 1);
         });
       }

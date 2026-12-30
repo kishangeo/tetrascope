@@ -82,45 +82,163 @@
   function plain(h) {                      // SiO\u2082 is SiO2
     return String(h === undefined ? "" : h).trim().replace(/[\u2080-\u2089]/g, function (d) { return d.charCodeAt(0) - 0x2080; });
   }
-  /* Where the oxide names of a table are: {row: i} for a header row (two or more names), {col: j} for a
-     table with one sample per column (three or more names down one of the first columns), or null. */
+  /* isOxide with each text looked up once: a sheet can have a million cells, most of them empty */
+  function once(isOxide) {
+    if (isOxide.known) return isOxide;
+    var known = new Map(), f = function (h) {
+      if (!h) return false;
+      if (!known.has(h)) known.set(h, !!isOxide(h));
+      return known.get(h); };
+    f.known = known; return f;
+  }
+  function number(v) { return parseFloat(String(v).replace(",", ".")); }
+  function isNumber(v) { return /^[<~]?\s*[-+\u2212]?\d*[.,]?\d+$/.test(String(v).trim()); }
+  /* Where the oxide names of a table are: {row: i} for a header row (two or more different names, and not more
+     numbers than names), {col: j} for a table with one sample per column (three or more names down one of the
+     first columns), or null. */
   function layout(rows, isOxide) {
-    var i, j, n;
-    for (i = 0; i < Math.min(rows.length, 60); i++) if (rows[i].filter(function (c) { return isOxide(plain(c)); }).length > 1) return { row: i };
-    for (j = 0; j < 3; j++) {
-      n = rows.slice(0, 200).filter(function (r) { return r.length > j + 1 && isOxide(plain(r[j])); }).length;
-      if (n > 2) return { col: j };
+    var i, j; isOxide = once(isOxide);
+    for (i = 0; i < Math.min(rows.length, 60); i++) {
+      var names = {}; rows[i].forEach(function (c) { if (isOxide(plain(c))) names[plain(c).toLowerCase()] = 1; });
+      var n = Object.keys(names).length;
+      if (n > 1 && rows[i].filter(isNumber).length <= n) return { row: i };
     }
+    for (j = 0; j < 3; j++) if (namesIn(rows, j, isOxide) > 2) return { col: j };
     return null;
   }
+  function namesIn(rows, j, isOxide) {
+    return rows.slice(0, 200).filter(function (r) { return r.length > j && isOxide(plain(r[j])); }).length;
+  }
   var UNIT = /^[(\[]?(wt\.?[ -]?%|wt\.? ?percent|mass ?%|weight ?%|%|ppm|ppb|\u00b5g\/g|\u03bcg\/g|mg\/kg)[)\]]?$/i;
-  var ERROR_NAME = /^\(?(\u00b1 ?|\+\/- ?)?([12] ?(s|\u03c3|sigma|sd|s\.d\.|se|s\.e\.)|\u03c3|sd|s\.d\.|st\.? ?dev\.?|stdev|std|error|err\.?)\)?$|^(\u00b1|\+\/-)$/i;
-  /* named like an uncertainty, and the oxides (names[i] of r[i]) add up to too little for an analysis */
-  function isError(name, r, names, isOxide) {
-    return ERROR_NAME.test(String(name || "").trim()) && r.reduce(function (s, v, i) {
-      return s + (isOxide(plain(names[i])) && parseFloat(String(v).replace(",", ".")) || 0); }, 0) < 20;
+  var ERROR_NAME = /^\(?(\u00b1 ?|\+\/- ?)?([12] ?(s|\u03c3|sigma|sd|s\.d\.|se|s\.e\.)|\u03c3|sigma|sd|s\.d\.|st\.? ?dev\.?|stdev|std|error|err\.?)\)?$|^(\u00b1|\+\/-)$/i;
+  var MINIMUM = /^min(\.|imum)?$/i, MAXIMUM = /^max(\.|imum)?$/i, AVERAGE = /^(average|avg?\.?|ave\.?|mean)$/i;
+  /* Which of the analyses (cells under names) are no analyses but statistics of the others, by their labels:
+     uncertainties (with too little in sum for an analysis), minimum and maximum (where a table has both) with their
+     average, and an average that is the mean of the analyses before it. One of analyses not listed is kept. */
+  function statistics(labels, table, names, isOxide) {
+    var ox = [], run = [], closed = false;
+    names.forEach(function (h, i) { if (isOxide(plain(h))) ox.push(i); });
+    labels = labels.map(function (l) { return String(l || "").trim(); });
+    var range = labels.some(function (l) { return MINIMUM.test(l); }) && labels.some(function (l) { return MAXIMUM.test(l); });
+    return table.map(function (r, i) {
+      var l = labels[i], sum = ox.reduce(function (s, k) { return s + (number(r[k]) || 0); }, 0);
+      var no = ERROR_NAME.test(l) && (range || sum < 50) || range && (MINIMUM.test(l) || MAXIMUM.test(l)) || AVERAGE.test(l) && (range && run.length > 0 || isMean(r));
+      if (no) closed = true;
+      else if (sum && !AVERAGE.test(l)) { if (closed) { run = []; closed = false; } run.push(r); }
+      return no;
+    });
+    function isMean(r) {
+      var same = 0;
+      return run.length > 1 && ox.every(function (k) {
+        if (!run.every(function (q) { return isNumber(q[k]); }) || !isNumber(r[k])) return true;
+        same++;
+        return Math.abs(run.reduce(function (s, q) { return s + number(q[k]); }, 0) / run.length - number(r[k])) < 0.02;
+      }) && same > 1;
+    }
+  }
+  /* The oxides given more than once in a header row, as melt | feldspar | cations: [{name, at: [columns], full: rows
+     that add up to an analysis}], or [] (an oxide given twice by mistake is no set). Named by the cell above. */
+  function setsOf(rows, i, isOxide) {
+    var sets = [], now = null, head = rows[i].map(plain), used = {};
+    head.forEach(function (h, j) {
+      if (!isOxide(h)) return;
+      if (!now || now.seen[h.toLowerCase()]) sets.push(now = { seen: {}, at: [] });
+      now.seen[h.toLowerCase()] = 1; now.at.push(j);
+    });
+    if (sets.length < 2 || sets[0].at.length < 3) return [];
+    return sets.map(function (s, n) {
+      var from = n ? sets[n - 1].at.slice(-1)[0] + 1 : 1, to = s.at[s.at.length - 1], name = "";
+      for (var k = i - 1; k >= 0 && !name; k--) name = rows[k].slice(from, to + 1).map(plain).filter(function (c) { return c && !UNIT.test(c); })[0] || "";
+      name = name.slice(0, 40); if (!name || used[name.toLowerCase()] || isOxide("SiO2 (" + name + ")")) name = "set " + (n + 1);
+      used[name.toLowerCase()] = 1;
+      return { name: name, at: s.at, full: rows.slice(i + 1).filter(function (r) {
+        return s.at.reduce(function (t, j) { return t + (number(r[j]) || 0); }, 0) >= 50; }).length };
+    });
+  }
+  /* The rows of a turned table with its names in column j and its samples up to column end, cut where the oxides begin
+     again (one mineral below the other): at the line after the nearest gap, or at a row of words just above. */
+  function sections(body, j, end, isOxide) {
+    var cuts = [0], seen = {}, last = 0;
+    function count(from) {
+      var n = {}; for (var i = from; i < body.length; i++) { var h = plain(body[i][j]).toLowerCase(); if (!isOxide(h)) continue; if (n[h]) break; n[h] = 1; }
+      return Object.keys(n).length;
+    }
+    body.forEach(function (r, i) {
+      var h = plain(r[j]).toLowerCase(); if (!isOxide(h)) return;
+      if (seen[h] && count(i) > 2) {
+        var from = i; while (from > last + 1 && body[from].line === body[from - 1].line + 1) from--;
+        if (from === last + 1 && body[from].line === body[last].line + 1) from = i - 1 > last && words(body[i - 1], j + 1, end) ? i - 1 : i;
+        cuts.push(from); seen = {};
+      }
+      seen[h] = 1; last = i;
+    });
+    return cuts.map(function (c, n) { return body.slice(c, cuts[n + 1]); });
+  }
+  function words(r, from, to) {              // how many different texts that are no numbers
+    var w = {}; r.slice(from, to).forEach(function (c) { if (c.trim() && !isNumber(c)) w[c.trim()] = 1; });
+    return Object.keys(w).length;
+  }
+  /* A table with one sample per column as one with a sample per row. Groups side by side or below each other may
+     have names of their own; samples without a name are counted on from the one before (merged cells). */
+  function turn(rows, j, isOxide, isLabel) {
+    var w = Math.max.apply(null, rows.map(function (r) { return r.length; })), starts = [j], k;
+    for (k = j + 1; k < w; k++) if (namesIn(rows, k, isOxide) > 2) starts.push(k);
+    var names = [], at = {}, errors = 0, blocks = [], out = [], line = 0;
+    starts.forEach(function (start, b) {
+      var end = starts[b + 1] || w, body = rows.filter(function (r) { return r.slice(start + 1, end).some(function (c) {      // no title, no row of "wt%"
+        return c.trim() !== "" && !/^\W?(wt|mass|weight)?[. -]*%\W?$/i.test(c.trim()); }); });
+      if (!namesIn(body, start, isOxide)) return;
+      line = line || body[0].line;
+      sections(body, start, end, isOxide).forEach(function (part) {
+        var first = 0; while (!isOxide(plain(part[first][start]))) first++;
+        var lab = part.findIndex(function (r) { var h = plain(r[start]) || plain(r[j]); return h && isLabel(h); }), most = -1;
+        if (lab < 0) part.slice(0, first).forEach(function (r, i) { var n = words(r, start + 1, end); if (n > most) { most = n; lab = i; } });
+        var count = {}, to = part.map(function (r, i) {
+          var h = i === lab ? "label" : plain(r[start]) || "row " + r.line, l = h.toLowerCase(), id = l + "\n" + (count[l] = (count[l] || 0) + 1);
+          if (at[id] === undefined) { at[id] = names.length; names.push(h); }
+          return at[id]; });
+        var list = [], labels = [];
+        for (k = start + 1; k < end; k++) {
+          var s = []; part.forEach(function (r, i) { s[to[i]] = r[k] === undefined ? "" : r[k]; });
+          s.line = k + 1; list.push(s); labels.push(lab < 0 ? "" : part[lab][k]);
+        }
+        var no = statistics(labels, list, names, isOxide), last = "", n = 1, block = [];
+        block.full = list.some(function (s) { return names.reduce(function (t, h, i) { return t + (isOxide(h) && number(s[i]) || 0); }, 0) >= 50; });
+        list.forEach(function (s, i) {
+          var l = String(labels[i] || "").trim(), some = s.some(function (c) { return c && c.trim(); });
+          if (l) { last = no[i] ? "" : l; n = 1; }
+          else if (last && some) s[at["label\n1"]] = last + " " + ++n;
+          if (no[i]) errors++; else if (some) block.push(s);
+        });
+        if (block.length) blocks.push(block);
+      });
+    });
+    if (!blocks.length) return null;
+    var full = blocks.filter(function (b) { return b.full; });       // the others give cations or moles
+    if (!full.length) full = blocks;
+    full.forEach(function (b) { b.forEach(function (s) {
+      var r = names.map(function (_, i) { return s[i] === undefined ? "" : s[i]; }); r.line = s.line; out.push(r); }); });
+    names.line = line;
+    return { rows: [names].concat(out), errors: errors, blocks: blocks.length - full.length };
   }
   /* Tables as published: titles above the header, samples in columns, a row of units, error columns that
-     all have the same name. isLabel(name) tells which row of a turned table holds the sample names. */
-  function arrange(rows, isOxide, isLabel) {
-    var at = layout(rows, isOxide), turned = false, errors = 0, out;
-    if (!at) return { rows: rows, turned: false, errors: 0 };
-    if (at.row !== undefined) out = rows.slice(at.row);
-    else {
-      turned = true;
-      var j = at.col, body = rows.filter(function (r) { return r.slice(j + 1).some(function (c) { return c.trim() !== "" && !/^\W?(wt|mass|weight)?[. -]*%\W?$/i.test(c.trim()); }); });   // no title, no row of "wt%"
-      var first = 0; while (!isOxide(plain(body[first][j]))) first++;
-      var names = body.map(function (r, i) { return plain(r[j]) || (i < first ? "" : "row " + r.line); }), lab = -1;
-      names.forEach(function (h, i) { if (lab < 0 && h && isLabel(h)) lab = i; });
-      if (lab < 0 && first > 0) lab = 0;
-      if (lab >= 0) names[lab] = "label";
-      names = names.map(function (h, i) { return h || "row " + body[i].line; });
-      out = [names];
-      for (var k = j + 1, w = Math.max.apply(null, body.map(function (r) { return r.length; })); k < w; k++) {
-        var s = body.map(function (r) { return r[k] === undefined ? "" : r[k]; });
-        if (lab >= 0 && isError(s[lab], s, names, isOxide)) { errors++; continue; }       // a column of uncertainties is no sample
-        s.line = k + 1; out.push(s);
+     all have the same name, several sets of oxides (set: the number of the one to read). isLabel(name) tells
+     which row of a turned table holds the sample names. */
+  function arrange(rows, isOxide, isLabel, set) {
+    var at = layout(rows, isOxide), turned = false, errors = 0, blocks = 0, sets = [], out;
+    if (!at) return { rows: rows, turned: false, errors: 0, sets: [] };
+    if (at.row !== undefined) {
+      out = rows.slice(at.row); sets = setsOf(rows, at.row, isOxide);
+      if (sets.length) {
+        if (set === undefined) set = Math.max(0, sets.findIndex(function (s) { return s.full; }));
+        var h0 = out[0].map(plain); h0.line = out[0].line;
+        sets.forEach(function (s, n) { if (n !== set) s.at.forEach(function (j) { h0[j] += " (" + s.name + ")"; }); });
+        out[0] = h0;
       }
+    } else {
+      var t = turn(rows, at.col, isOxide, isLabel);
+      if (!t) return { rows: rows, turned: false, errors: 0, sets: [] };
+      turned = true; out = t.rows; errors = t.errors; blocks = t.blocks;
     }
     var head = out[0].map(plain), ox = head.map(isOxide), u = out[1];
     if (u && u.filter(function (c) { return UNIT.test(c.trim()); }).length > 1
@@ -129,11 +247,13 @@
         var c = (u[i] || "").trim(); return ox[i] && c && !/%|percent/i.test(c) ? h + " (" + c.replace(/[()\[\]]/g, "") + ")" : h; });
       out.splice(1, 1);
     }
-    if (!turned) {                            // rows of uncertainties: named so in the sample column
+    if (!turned) {                            // rows of statistics: named so in the sample column
       var names1 = out[0].map(plain), lc = names1.findIndex(function (h) { return h && isLabel(h); });
       if (lc < 0) lc = ox[0] ? -1 : 0;
-      if (lc >= 0) out = out.filter(function (r, i) {
-        var bad = i > 0 && isError(r[lc], r, names1, isOxide); if (bad) errors++; return !bad; });
+      if (lc >= 0) {
+        var no = statistics(out.slice(1).map(function (r) { return r[lc]; }), out.slice(1), names1, isOxide);
+        out = out.filter(function (r, i) { var bad = i > 0 && no[i - 1]; if (bad) errors++; return !bad; });
+      }
     }
     var seen = {}, last = "";
     head = head.map(function (h, i) {
@@ -144,31 +264,33 @@
       seen[name.toLowerCase()] = 1; return name;
     });
     head.line = out[0].line; out[0] = head;
-    return { rows: out, turned: turned, errors: errors };
+    return { rows: out, turned: turned, errors: errors, blocks: blocks, sets: sets, set: set };
   }
 
   /* Rows as objects keyed by the (trimmed) header. With isOxide(name) and isLabel(name), the table is
      arranged first; `turned` then tells that __line is a column of the file. */
-  function parseObjects(text, delimiter, isOxide, isLabel) {
+  function parseObjects(text, delimiter, isOxide, isLabel, set) {
     if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
     var sc = stripComments(text), offset = sc[1];
-    var rows = parse(sc[0], delimiter), turned = false, errors = 0;
+    var rows = parse(sc[0], delimiter), turned = false, errors = 0, blocks = 0, sets = [];
     if (!rows.length) return { header: [], records: [] };
     if (isOxide) {
+      isOxide = once(isOxide);
       if (!layout(rows, isOxide)) [",", ";", "\t"].some(function (d) {       // a title line hides the delimiter
         var r; try { r = parse(sc[0], d); } catch (e) { return false; }
         if (!layout(r, isOxide)) return false;
         rows = r; return true;
       });
-      var a = arrange(rows, isOxide, isLabel); rows = a.rows; turned = a.turned; errors = a.errors;
+      var a = arrange(rows, isOxide, isLabel, set); rows = a.rows; turned = a.turned; errors = a.errors; blocks = a.blocks; sets = a.sets; set = a.set;
       if (turned) offset = 0;
     }
     // spreadsheets often export empty columns (no name, no values): leave them out
-    var keep = rows[0].map(function (h, j) {
-      return h.trim() !== "" || rows.some(function (r) { return r[j] !== undefined && r[j].trim() !== ""; }); });
+    var full = []; rows.forEach(function (r) { r.forEach(function (c, j) { if (!full[j] && c.trim() !== "") full[j] = true; }); });
+    var keep = rows[0].map(function (h, j) { return !!full[j]; });
     if (keep.indexOf(false) >= 0) rows = rows.map(function (r) {
       var s = r.filter(function (_, j) { return j >= keep.length || keep[j]; }); s.line = r.line; return s; });
-    var header = rows[0].map(plain);
+    var unnamed = 0, header = rows[0].map(function (h, j) {          // the first one may hold the sample names
+      return plain(h) || (unnamed++ ? "unnamed " + unnamed : ""); });
     var seen = {}, dup = [];
     header.forEach(function (h) {
       var k = h.toLowerCase();
@@ -184,7 +306,7 @@
       if (r.length > header.length) o.__extra = r.length - header.length;
       return o;
     });
-    return { header: header, records: records, turned: turned, errors: errors };
+    return { header: header, records: records, turned: turned, errors: errors, blocks: blocks, sets: sets, set: set };
   }
 
   return { decode: decode, parse: parse, parseObjects: parseObjects, layout: layout, detectDelimiter: detectDelimiter };

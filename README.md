@@ -291,8 +291,9 @@ give a wrong result. Descriptive CSV columns (label, rock, locality, total,
 (globs allowed) or, deliberately, with `--lenient` / the "lenient import"
 checkbox, which ignores unknown columns and lists them in the assumptions. In
 the workbench, one or more files (dropped anywhere on the page or
-chosen) are plotted together. A file may also be a table as published (samples in columns, titles, a row of
-units, uncertainty columns), and one with unknown columns opens a column check: every column with its first values and
+chosen) are plotted together, as are the chosen sheets of an Excel workbook. A file may also be a table as published
+(samples in columns, titles, a row of units, uncertainties, minimum, maximum and average, groups side by side or below
+each other, several sets of oxides per row such as melt and feldspar), and one with unknown columns opens a column check: every column with its first values and
 how it will be read, and a guess for each unknown one (units such as `(wt%)`,
 `_wt` or `%` are ignored, `Si02` becomes SiO2), which can be changed to another
 oxide, the sample label, or descriptive.
@@ -404,7 +405,7 @@ presets have condition numbers below 20.
 | `test_redox` | Fe<sup>3+</sup>/ΣFe from fO<sub>2</sub> (Kress & Carmichael 1991): reference values, monotonic in fO<sub>2</sub>, identical in both engines, CLI option |
 | `test_liquids` | experimental CMAS liquids: complete rows, the printed norms of Presnall et al. (1979) reproduced, Milholland & Presnall (1998) Table 7 recalculated, the change from quartz- to olivine-normative melts with pressure |
 | `test_curves` | O'Hara's digitised boundaries: each figure tied to its projection, curves meet at his invariant points, Fig. 9 end points on the triangle edges, Fig. 10 olivine apex, tie triangles closed |
-| `test_e2e` | Chromium end-to-end (57 workflows): first load, manual links, CSV upload (quoted comma), strict headers, groups and per-row settings, legend texts, share-link round trips (with overlays, multi-stage path and zoom, and malformed links), SVG/CSV export, fractionation, FC/AFC paths and their CSV, mixing, 2-D and 3-D zoom with mouse, keys and touch, collection across reloads, theme, sign-in loading under the Content-Security-Policy, offline reload with QR (runs when `npm install` has been done) |
+| `test_e2e` | Chromium end-to-end (58 workflows): first load, manual links, CSV upload (quoted comma), strict headers, groups and per-row settings, legend texts, share-link round trips (with overlays, multi-stage path and zoom, and malformed links), SVG/CSV export, fractionation, FC/AFC paths and their CSV, mixing, 2-D and 3-D zoom with mouse, keys and touch, collection across reloads, theme, sign-in loading under the Content-Security-Policy, offline reload with QR (runs when `npm install` has been done) |
 | `test_ui_modules_js` | colour scales, PNG resolution chunk, and the fractionation, mixing and FC/AFC mass balance (`petro.js`), in Node |
 | `test_zenodo_metadata` | `.zenodo.json` agrees with `CITATION.cff` (title, description, keywords, licence, ORCID, reference DOIs) |
 
