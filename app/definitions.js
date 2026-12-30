@@ -12,10 +12,16 @@
   "cr2o3": "Cr2O3",
   "fe2o3": "Fe2O3",
   "fe2o3(t)": "Fe2O3*",
+  "fe2o3(tot)": "Fe2O3*",
+  "fe2o3(total)": "Fe2O3*",
   "fe2o3*": "Fe2O3*",
   "fe2o3t": "Fe2O3*",
+  "fe2o3tot": "Fe2O3*",
+  "fe2o3total": "Fe2O3*",
   "feo": "FeO",
   "feo(t)": "FeO*",
+  "feo(tot)": "FeO*",
+  "feo(total)": "FeO*",
   "feo*": "FeO*",
   "feot": "FeO*",
   "feotot": "FeO*",
@@ -33,7 +39,11 @@
   "nio": "NiO",
   "p2o5": "P2O5",
   "sio2": "SiO2",
-  "tio2": "TiO2"
+  "tfe2o3": "Fe2O3*",
+  "tfeo": "FeO*",
+  "tio2": "TiO2",
+  "totalfe2o3": "Fe2O3*",
+  "totalfeo": "FeO*"
  },
  "basalt_endmembers": {
   "Ab": {
@@ -811,6 +821,10 @@
   }
  ],
  "validation": {
+  "batch_total": [
+   50,
+   110
+  ],
   "negative_as_zero": 0.05,
   "oxide_max": 101.5,
   "total_max": 102.0,

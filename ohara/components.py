@@ -82,13 +82,16 @@ def _to_number(key, val):
 
 
 _WT_UNIT_RE = re.compile(r"[\[(](wt\.?%?|mass%|%)[\])]$")
+_IRON_MARK_RE = re.compile("^(feo|fe2o3)[\u2217\uff0a\u2020\u2021\u00a7#\u1d40]+$")
 IRON_AGREES = 0.02      # iron given twice: relative difference taken for rounding
 
 
 @lru_cache(4096)
 def _normkey(key):
-    """Lower case, no spaces, no weight-per-cent unit: 'SiO2 (wt%)' is sio2."""
-    return _WT_UNIT_RE.sub("", str(key).strip().lower().replace(" ", ""))
+    """Lower case, no spaces, no weight-per-cent unit: 'SiO2 (wt%)' is sio2.
+    Iron with the mark of a footnote (FeO#, FeO\u2020) is total iron."""
+    return _IRON_MARK_RE.sub(r"\1*", _WT_UNIT_RE.sub(
+        "", str(key).strip().lower().replace(" ", "")))
 
 
 def _is_gain(val):
@@ -102,6 +105,8 @@ def suggest(key):
     """Deterministic spelling hint (same rule in ohara.js): compare after
     lower-casing and reading the digit 0 as the letter O."""
     probe = _normkey(key).replace("0", "o")
+    if re.match("(feo|fe2o3)[a-d]$", probe):       # the letter of a footnote
+        probe = probe[:-1] + "*"
     for alias, canon in sorted(ALIASES.items()):
         if alias.replace("0", "o") == probe:
             return canon

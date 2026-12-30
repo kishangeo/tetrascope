@@ -203,6 +203,17 @@ def test_unit_suffix_hint():
     assert a == b
 
 
+def test_totals_outside_the_limits_are_left_out():
+    path = _csv("label,SiO2,Al2O3,MgO,CaO,H2O\ngood,50,14,20,15,\nlow,48,12,20,15,5\nsum,80,60,60,41,\n")
+    rc, out, err = cli("--csv", path, "--table")
+    assert rc == 1 and "line 4: the oxides add up to more than 110 wt%: not an analysis in wt%" in err
+    assert "good," in out and "low," in out and "sum," not in out
+    rc, out, err = cli("--csv", path, "--table", "--totals", "97", "102")
+    assert "in any row" not in err
+    assert "no value for Al2O3 or CaO in any row, read as 0" in cli("--csv", _csv("label,SiO2,MgO,FeO\nx,40,50,10\n"), "--table")[2]
+    assert "line 3: the oxides add up to less than 97 wt%\n" in err and "good," in out and "low," not in out
+
+
 def test_incomplete_row_is_refused():
     rc, out, err = cli("--csv", _csv("label,SiO2,MgO,K2O\na,50,50,\nb,,,0.4\n"), "--table")
     assert rc == 1 and "line 3" in err and "less than 50 wt%" in err and "a," in out

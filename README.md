@@ -2,8 +2,8 @@
 
 **O'Hara projection workbench** - live at <https://tetrascope.vercel.app/app/>
 
-[![Release](https://img.shields.io/badge/release-v0.24.0-blue)](https://github.com/kishangeo/tetrascope/releases/tag/v0.24.0)
-[![DOI v0.24.0](https://zenodo.org/badge/DOI/10.5281/zenodo.25787238.svg)](https://doi.org/10.5281/zenodo.25787238)
+[![Release](https://img.shields.io/badge/release-v0.25.0-blue)](https://github.com/kishangeo/tetrascope/releases/tag/v0.25.0)
+[![DOI v0.25.0](https://zenodo.org/badge/DOI/10.5281/zenodo.25791524.svg)](https://doi.org/10.5281/zenodo.25791524)
 [![DOI all versions](https://zenodo.org/badge/DOI/10.5281/zenodo.24820778.svg)](https://doi.org/10.5281/zenodo.24820778)
 
 Created by [Kishan Tiwari](https://kishangeo.github.io/) ([ORCID 0000-0003-0014-914X](https://orcid.org/0000-0003-0014-914X)).
@@ -309,7 +309,9 @@ not a sum); water and CO2 columns (H2O+, H2O-, LOI) are summed,
 and a negative LOI (a gain on ignition) is read as zero; none of them enters
 the calculations. A unit of weight per cent in the name (`SIO2(WT%)`,
 `MgO [wt%]`) is understood, so GEOROC files can be read as downloaded. A row
-of a file whose oxides add up to less than 50 wt% is refused as incomplete.
+of a file whose oxides, without H2O and CO2, add up to less than 50 wt% is refused as
+incomplete, and one with more than 110 wt% as not in wt%; `--totals 97 102` sets
+other limits.
 A value down to -0.05 wt% (microprobe noise near the detection limit) is read as
 zero and reported. Every other value must be a finite, non-negative number in plain decimal/scientific
 notation; negative, `NaN`, `Infinity`, hex and text values are rejected with
@@ -574,8 +576,8 @@ run `python tools/build_definitions.py` and commit the regenerated
 Please cite the original sources of the method (O'Hara 1968; Yoder & Tilley
 1962) and this implementation:
 
-> Tiwari, K. (2026). TetraScope: O'Hara projection workbench (version 0.24.0)
-> [Software]. Zenodo. <https://doi.org/10.5281/zenodo.25787238>
+> Tiwari, K. (2026). TetraScope: O'Hara projection workbench (version 0.25.0)
+> [Software]. Zenodo. <https://doi.org/10.5281/zenodo.25791524>
 
 To cite all versions, use the concept DOI
 [10.5281/zenodo.24820778](https://doi.org/10.5281/zenodo.24820778), which

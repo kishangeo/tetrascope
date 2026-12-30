@@ -26,13 +26,13 @@
   var IGNORED = {};
   DEFS.ignored_components.forEach(function (c) { IGNORED[c.toLowerCase()] = c; });
   /* lower case, no spaces, no weight-per-cent unit: "SiO2 (wt%)" is sio2 */
-  function normKey(key) { return String(key).trim().toLowerCase().replace(/\s+/g, "").replace(/[\[(](wt\.?%?|mass%|%)[\])]$/, ""); }
+  function normKey(key) { return String(key).trim().toLowerCase().replace(/\s+/g, "").replace(/[\[(](wt\.?%?|mass%|%)[\])]$/, "").replace(/^(feo|fe2o3)[\u2217\uff0a\u2020\u2021\u00a7#\u1d40]+$/, "$1*"); }
   var IRON_AGREES = 0.02;     // iron given twice: relative difference taken for rounding
   /* a negative number (a published table may use the minus sign U+2212) */
   function isGain(val) { var s = String(val).trim().replace("\u2212", "-"); return NUMBER_RE.test(s) && parseFloat(s) < 0; }
   /* spelling hint, same rule as ohara.components.suggest */
   function suggest(key) {
-    var probe = normKey(key).replace(/0/g, "o");
+    var probe = normKey(key).replace(/0/g, "o").replace(/^(feo|fe2o3)[a-d]$/, "$1*");       // the letter of a footnote
     var keys = Object.keys(ALIASES).sort();
     for (var i = 0; i < keys.length; i++)
       if (keys[i].replace(/0/g, "o") === probe) return ALIASES[keys[i]];

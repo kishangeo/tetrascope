@@ -475,6 +475,8 @@
         <div class="muted" style="font-size:12px;margin-top:2px">Text columns (suite, locality) get one colour each; numeric columns are split into six equal bands.</div>
         <label class="check"><input type="checkbox" id="symbols" checked> Different symbol for each group</label>
         <label class="check"><input type="checkbox" id="withSample"> Plot the single sample too</label>
+        <div class="totals" role="group" aria-label="Oxide total of the rows that are plotted"><span>Oxide total from</span><input id="totMin" type="number" min="0" step="1" value="50" aria-label="Lowest oxide total, wt%"><span>to</span><input id="totMax" type="number" min="1" step="1" value="110" aria-label="Highest oxide total, wt%"><span>wt%</span></div>
+        <div class="muted" style="font-size:12px;margin-top:2px">Without H<sub>2</sub>O and CO<sub>2</sub>. Rows outside are left out and named above.</div>
       </div>
       <div class="row">
         <a class="btn ghost sm" id="dlTemplate" href="tetrascope_template.csv" download="tetrascope_template.csv">CSV template</a>

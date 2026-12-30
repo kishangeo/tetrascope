@@ -319,3 +319,5 @@ th[aria-sort=descending] .sortb::after{content:" \2193"}
 .sw[data-shape="2"]{clip-path:polygon(50% 0,100% 100%,0 100%)}
 .sw[data-shape="3"]{clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);transform:scale(1.15)}
 .sw[data-shape="4"]{clip-path:polygon(0 0,100% 0,50% 100%)}
+.totals{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:13px}
+.totals input{width:64px;margin:0}

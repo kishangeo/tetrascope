@@ -309,6 +309,20 @@ async function projected(page) {
     await load("eds2.csv", eds.replace(/Phase.Mineral/g, "Zz")); await page.waitForSelector("#mapGo", { state: "visible" }); await page.click("#mapGo");
     await report("eds2.csv");
     assert(/Image 1[^]*Image 2/.test(await page.textContent("#legend2d")), "legend: " + await page.textContent("#legend2d"));
+    // no column for a major oxide: said once for the file, with nothing to leave out
+    await load("noal.csv", "Sample,SiO2,MgO,FeO,CaO\na,50,8,10,12\nb,49,9,10,12\n"); t = await report("noal.csv");
+    assert(/2 plotted/.test(t) && /no value for Al2O3 in any row, read as 0; check/.test(t) && !(await page.isVisible("#wholeOnly")), t);
+    // the limits of the oxide total: 50 to 110 wt% at first, then the author's own, kept over a reload
+    await load("totals.csv", "Sample,SiO2,Al2O3,MgO,CaO,H2O\ngood,50,14,20,15,\nlow,48,12,20,15,5\nsum,80,60,60,41,\n");
+    t = await report("totals.csv");
+    assert(/2 plotted, 1 skipped/.test(t) && /line 4: the oxides add up to more than 110 wt%: not an analysis in wt%/.test(t), t);
+    await page.fill("#totMin", "97"); await page.press("#totMin", "Tab");
+    await page.waitForFunction(() => /1 plotted, 2 skipped/.test(document.getElementById("csvReport").textContent));
+    assert(/line 3: the oxides add up to less than 97 wt%/.test(await page.textContent("#csvReport")), await page.textContent("#csvReport"));
+    await page.fill("#totMin", "200"); await page.press("#totMin", "Tab");
+    assert(await page.inputValue("#totMin") === "97", "limits the wrong way round are not taken: " + await page.inputValue("#totMin"));
+    await page.reload(); await page.waitForFunction(() => /1 plotted, 2 skipped/.test(document.getElementById("csvReport").textContent));
+    assert(await page.inputValue("#totMin") === "97", "limit after a reload");
     // a workbook cut off in the middle says so; a cancelled import leaves the report as it was
     await page.setInputFiles("#csvFile", { name: "cut.xlsx", mimeType: "application/zip", buffer: zip({ "xl/workbook.xml": "<workbook/>" }).subarray(0, 40) });
     t = await report("cut.xlsx");

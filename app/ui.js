@@ -1234,6 +1234,7 @@ function buildDataset() {
   raw.key = optionsKey(opts);
   var need = {};                           // the major oxides each file has, for "Leave these out"
   if (records.whole) records.forEach(function (r) { if (r.line) Object.keys(givenIn(r)).forEach(function (k) { need[(r.from || "") + k] = 1; }); });
+  var range = records.totals || TOTALS; $("totMin").value = range[0]; $("totMax").value = range[1];
   state.dataset = [];
   var book = bookOf(records.map(function (r) { return r.from; })), of = function (from) { return from ? " of " + (book ? "sheet " + from.slice(book[0].length) : from) : ""; };
   var firsts = {}, again = [];             // rows with the oxide values of an earlier one, in this file or another
@@ -1247,8 +1248,11 @@ function buildDataset() {
         plagMode: o.plagMode || opts.plagMode, vertexWeights: o.vertexWeights || opts.vertexWeights,
         lenient: raw.lenient });
       checkWtPercent(c.oxides);           // recognised oxides only: a Total or ppm column is not checked
-      if (rec.line && Object.keys(c.oxides).reduce(function (s, k) { return s + (k === "H2O" || k === "CO2" ? 0 : c.oxides[k]); }, 0) < 50)
-        throw { name: "InputError", message: "the oxides add up to less than 50 wt%: not a full analysis" };      // database rows with K2O or TiO2 alone
+      if (rec.line) {                      // database rows with K2O or TiO2 alone, sums of other units, the author's own limits
+        var sum = +Object.keys(c.oxides).reduce(function (s, k) { return s + (k === "H2O" || k === "CO2" ? 0 : c.oxides[k]); }, 0).toFixed(6);
+        if (sum < range[0]) throw { name: "InputError", message: "the oxides add up to less than " + range[0] + " wt%" + (range[0] <= TOTALS[0] ? ": not a full analysis" : "") };
+        if (sum > range[1]) throw { name: "InputError", message: "the oxides add up to more than " + range[1] + " wt%" + (range[1] >= TOTALS[1] ? ": not an analysis in wt%" : "") };
+      }
       if (rec.line && records.whole) {
         var given = givenIn(rec);
         if (MAJOR.some(function (k) { return !given[k] && need[(rec.from || "") + k]; })) throw { name: "InputError", message: "no value for a major oxide" };
@@ -1274,6 +1278,12 @@ function buildDataset() {
   if (state.dataset.length !== was) { state.pin = null; state.hover = null; }     // the row numbers have moved
   var missing = plotted.map(function (r) { return r.from; }).filter(function (f, i, all) { return all.indexOf(f) === i; }).map(function (f) {
     var part = plotted.filter(function (r) { return r.from === f; }); return missingNote(part, f ? part[0].turned : !!records.turned, of(f)); }).join("");
+  // a major oxide that no row of a file has: every point of it lies on one side of the diagrams
+  var absent = []; plotted.forEach(function (r) { var f = r.from || "", a = absent.filter(function (x) { return x.from === f; })[0];
+    if (!a) absent.push(a = { from: f, lack: MAJOR.slice() });
+    var g = givenIn(r); a.lack = a.lack.filter(function (k) { return !g[k]; }); });
+  absent = absent.filter(function (a) { return a.lack.length; }).map(function (a) {
+    return '<div class="warn">' + esc("no value for " + a.lack.join(" or ") + " in any row" + of(a.from) + ", read as 0; check where these points plot") + "</div>"; }).join("");
   var files = records.groupKey === SOURCE, note = records.note ? esc(records.note) : "";        // several files: the reasons are folded
   var place = function (r) { return (r.from ? r.turned : records.turned) ? "column " + r.line : "line " + r.line; };
   var repeats = again.length ? "<div>" + esc(again.length + (again.length > 1 ? " analyses have" : " analysis has") + " the oxide values of an earlier one and " + (again.length > 1 ? "are" : "is") + " plotted twice: "
@@ -1287,11 +1297,12 @@ function buildDataset() {
         return "<li>" + esc((s.line ? (s.turned ? "column" : "line") + (s.at.length > 1 ? "s " : " ") : "") + firstOf(s.at) + of(s.from) + ": " + s.why) + "</li>"; }).join("")
       + (skipped.length > 8 ? "<li>and " + (skipped.length - 8) + " more reasons</li>" : "") + "</ul>" : "")
     + (files && (note || skipped.length) ? "</details>" : "")
-    + missing + (missing || records.whole ? button("wholeOnly", records.whole, "Plot the rows without a major oxide too", "Leave these out") : "")
+    + absent + missing + (missing || records.whole ? button("wholeOnly", records.whole, "Plot the rows without a major oxide too", "Leave these out") : "")
     + repeats + (repeats || records.once ? button("onceOnly", records.once, "Plot the repeated analyses too", "Plot each once") : "")
     + (raw.lost ? TOO_LARGE : "")
     + (records.length ? "" : ' <span class="warn">(no rows below the header line)</span>');
 }
+var TOTALS = O.DEFS.validation.batch_total;
 var TOO_LARGE = "<div>Too large to keep: open the file again after reloading the page.</div>";
 function firstOf(list) { return list.slice(0, 3).join(", ") + (list.length > 3 ? " and " + (list.length - 3) + " more" : ""); }
 /* rows without a value for a major oxide that the file does have: read as 0, which moves their points */
@@ -1329,7 +1340,7 @@ function joined(old, records, name) {
   var note = function (list, from) { return list.note ? (list.groupKey === SOURCE ? "" : from + ": ") + list.note : ""; };
   var both = (first ? old.records : part(old.records, old.name)).concat(part(records, name)), all = Object.keys(names);
   both.columns = old.columns.concat(columnsOf(records).filter(function (c) { return !have[key(c)]; })).filter(function (c) { return c !== SOURCE; }).concat(SOURCE);
-  both.hasColor = old.records.hasColor || records.hasColor; both.groupKey = SOURCE; both.whole = !!(old.records.whole || records.whole); both.once = !!(old.records.once || records.once);
+  both.hasColor = old.records.hasColor || records.hasColor; both.groupKey = SOURCE; both.whole = !!(old.records.whole || records.whole); both.once = !!(old.records.once || records.once); both.totals = old.records.totals || records.totals;
   both.sameNames = old === state.raw || !!old.records.sameNames;       // added to what is on the screen
   both.note = [note(old.records, old.name), note(records, name)].filter(Boolean).join("; ");
   return { records: both, columns: both.columns, name: all.length > 3 ? all[0] + " and " + (all.length - 1) + " more" : all.join(" + ") };
@@ -1351,6 +1362,7 @@ function loadRecords(records, name, lenient, kept) {
   if (!kept) keepDataset({ name: name, records: records, columns: cols, hasColor: !!records.hasColor, groupKey: records.groupKey || "", turned: !!records.turned, note: records.note || "", lenient: lenient });
   if (!kept && records.whole) keepView("whole", true);
   if (!kept && records.once) keepView("once", true);
+  if (!kept && records.totals) keepView("totals", records.totals);
   if (!kept) { if (records.sameNames) keepView("names", state.names); else state.names = {};
     if (state.showSample !== undefined) keepView("sample", state.showSample); }
   buildDataset();
@@ -1491,7 +1503,7 @@ function restoreAfterReload() {
   new Promise(function (done) { done(keptDataset()); }).then(function (d) {
     if (!d || !Array.isArray(d.records) || state.raw) return;      // or a file was opened in the meantime
     var r = d.records, view = JSON.parse(sessionStorage.getItem(KEY_VIEW)) || {};
-    r.columns = d.columns; r.hasColor = d.hasColor; r.groupKey = d.groupKey; r.turned = d.turned; r.note = d.note; r.whole = !!view.whole; r.once = !!view.once;
+    r.columns = d.columns; r.hasColor = d.hasColor; r.groupKey = d.groupKey; r.turned = d.turned; r.note = d.note; r.whole = !!view.whole; r.once = !!view.once; r.totals = view.totals;
     state.names = view.names || {}; state.showSample = view.sample;
     loadRecords(r, d.name, !!d.lenient, true);
     if (view.plain) { $("symbols").checked = false; $("symbols").dispatchEvent(new Event("change")); }
@@ -1578,6 +1590,7 @@ function guessColumn(h) {
   var k = String(h).toLowerCase().replace(/\s+/g, "")
     .replace(/\[[^\]]*\]/g, "").replace(/\((wt\.?%?|mass%|m%|%|pct)\)/g, "")
     .replace(/[_\-.]?(wt\.?%?|mass%|pct|percent|%)$/, "").replace(/[_\-.:]+$/, "");
+  k = O.normKey(k);
   if (Object.prototype.hasOwnProperty.call(O.DEFS.aliases, k)) return O.DEFS.aliases[k];
   var s = O.suggest(k);
   if (s) return s;
@@ -1703,6 +1716,11 @@ $("csvReport").addEventListener("click", function (e) {
   var r = state.raw.records; r[k] = !r[k]; keepView(k, r[k]);
   state.raw.key = null; runProjection(); renderInspector(); if ($(id)) $(id).focus();
 });
+["totMin", "totMax"].forEach(function (id) { $(id).addEventListener("change", function () {
+  var lo = parseFloat($("totMin").value), hi = parseFloat($("totMax").value), r = state.raw && state.raw.records; if (!r) return;
+  if (lo >= 0 && hi > lo) keepView("totals", r.totals = [lo, hi]);      // otherwise the fields go back to what is in use
+  state.raw.key = null; runProjection(); renderInspector();
+}); });
 $("symbols").addEventListener("change", function () {
   renderAll(); keepView("plain", !this.checked);
 });

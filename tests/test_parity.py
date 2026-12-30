@@ -30,6 +30,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 
 from ohara.api import (Composition, InputError, classify, project,  # noqa
                        report)
+from ohara.components import ALIASES, _normkey, suggest             # noqa
 from ohara.geometry import ProjectionError                          # noqa
 from ohara.spaces import PROJECTIONS                                # noqa
 import build_definitions                                            # noqa
@@ -281,6 +282,18 @@ def run():
     for e in errors[:40]:
         print("  " + e)
     return 1 if errors else 0
+
+
+def test_names_of_total_iron():
+    """Footnote marks and common spellings are total iron, in both engines; a letter is only suggested."""
+    names = ["FeO#", "FeO\u2020", "FeO\u2217 (wt%)", "TFeO", "FeO (total)", "Fe2O3\u2021", "TFe2O3", "FeOa", "Fe2O3b", "FeO", "FeO/MgO", "MgO#", "Mg#"]
+    py = [[ALIASES.get(_normkey(n)), suggest(n)] for n in names]
+    js = subprocess.run(["node", "-e", "const O=require(process.argv[1]);console.log(JSON.stringify(JSON.parse(process.argv[2]).map("
+                         "n=>[O.DEFS.aliases[O.normKey(n)]||null,O.suggest(n)])))", os.path.join(ROOT, "app", "ohara.js"), json.dumps(names)],
+                        capture_output=True, text=True, encoding="utf-8", check=True).stdout
+    assert json.loads(js) == py
+    assert [a for a, _ in py] == ["FeO*"] * 5 + ["Fe2O3*"] * 2 + [None, None, "FeO", None, None, None]
+    assert [s for _, s in py[7:9]] == ["FeO*", "Fe2O3*"] and not any(s for _, s in py[10:])
 
 
 def test_js_matches_python():

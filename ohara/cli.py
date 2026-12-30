@@ -38,6 +38,7 @@ from .spaces import PROJECTION_BY_ID, PROJECTIONS
 from .xlsx import WorkbookError, read as read_workbook
 
 METADATA = [c.lower() for c in DEFS["metadata_columns"]]
+TOTALS = DEFS["validation"]["batch_total"]
 LABEL_COLUMNS = ["label", "sample", "sample name", "name", "id", "no", "no."]
 # optional per-row settings that override the command-line defaults
 ROW_OPTIONS = {"fe_ratio": "fe_ratio", "plag_mode": "plag_mode",
@@ -971,6 +972,10 @@ def main(argv=None):
     ap.add_argument("--unique", action="store_true",
                     help="with --csv: leave out analyses with the oxide values "
                          "of an earlier one, in the same file or another")
+    ap.add_argument("--totals", nargs=2, type=float, metavar=("MIN", "MAX"),
+                    help="with --csv: leave out analyses whose oxides, without "
+                         "H2O and CO2, add up to less or more (wt%%; default "
+                         "%g %g)" % tuple(TOTALS))
     ap.add_argument("--json", action="store_true", help="machine-readable output")
     ap.add_argument("--table", action="store_true",
                     help="CSV, one row per sample: the coordinates in the "
@@ -1035,11 +1040,19 @@ def main(argv=None):
             if isinstance(ox, InputError):
                 raise ox
             _check_wt_percent(ox)
-            if line and sum(v for k, v in parse_oxides(
+            if line:                                  # as in the workbench
+                low, high = args.totals or TOTALS
+                s = round(sum(v for k, v in parse_oxides(
                     ox, lenient=args.lenient)[0].items()
-                    if k not in VOLATILES) < 50:      # as in the workbench
-                raise InputError("the oxides add up to less than 50 wt%: "
-                                 "not a full analysis")
+                    if k not in VOLATILES), 6)
+                if s < low:
+                    raise InputError("the oxides add up to less than %g wt%%%s"
+                                     % (low, ": not a full analysis"
+                                        if low <= TOTALS[0] else ""))
+                if s > high:
+                    raise InputError("the oxides add up to more than %g wt%%%s"
+                                     % (high, ": not an analysis in wt%"
+                                        if high >= TOTALS[1] else ""))
             if line and _given(ox) != has[path]:
                 partial.append(where if several else _at(line))
                 if args.complete:
@@ -1120,6 +1133,12 @@ def main(argv=None):
             print()
     if empty:       # database files: rows with trace elements or isotopes alone
         _lines("without oxide values left out", empty)
+    for path, given in has.items():
+        lack = [k for k in ("SiO2", "Al2O3", "MgO", "CaO") if k not in given]
+        if given and lack:
+            sys.stderr.write("ohara: no value for %s in any row%s, read as 0\n"
+                             % (" or ".join(lack), " of " + path if several
+                                else ""))
     if partial:
         _lines("without a value for a major oxide " + (
             "left out" if args.complete else "read as 0"), partial)
