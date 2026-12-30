@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -239,6 +240,42 @@ def test_samples_in_columns():
             assert note in err, err
         rows = _csv("label,Rock,SiO2,Al2O3,MgO,CaO\nB1,x,50.1,14,9,11\nB2,y,51,15,8,\n")
         assert cli("--csv", rows, "--table")[1] == cli("--csv", path, "--table")[1]
+    finally:
+        os.remove(path)
+
+
+def test_workbook_sheets_and_repeated_analyses():
+    row = '<row r="%d">%s</row>'
+    cell = lambda i, v: ('<c r="%s"><v>%s</v></c>' if isinstance(v, float) else '<c r="%s" t="inlineStr"><is><t>%s</t></is></c>') % (i, v)
+    def sheet(rows):
+        return '<worksheet xmlns="urn:x"><sheetData>%s</sheetData></worksheet>' % "".join(
+            row % (n, "".join(cell("ABCDEF"[j] + str(n), v) for j, v in enumerate(r))) for n, r in rows)
+    head = ["#", "SiO2", "Al2O3", "FeO", "MgO", "CaO"]
+    a, b = [50.1, 14.0, 10.0, 9.0, 11.000000000000004], [41.0, 1.0, 9.0, 48.0, 1.0]
+    sheets = [("Notes", [(1, ["text"])]), ("Melt", [(2, ["Table 1"]), (3, head), (4, ["m1"] + a)]),
+              ("Rock", [(1, head), (2, ["r1"] + b), (3, ["r2"] + a)])]
+    fd, path = tempfile.mkstemp(suffix=".xlsx")
+    os.close(fd)
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("xl/workbook.xml", '<workbook xmlns:r="urn:r"><sheets>%s</sheets></workbook>' % "".join(
+            '<sheet name="%s" r:id="r%d"/>' % (n, i) for i, (n, _) in enumerate(sheets)))
+        z.writestr("xl/_rels/workbook.xml.rels", "<Relationships>%s</Relationships>" % "".join(
+            '<Relationship Id="r%d" Target="s%d.xml"/>' % (i, i) for i in range(3)))
+        for i, (_, rows) in enumerate(sheets):
+            z.writestr("xl/s%d.xml" % i, sheet(rows))
+    try:
+        rc, out, err = cli("--csv", path, "--table")
+        assert rc == 0 and out.count("\n") == 2 and "\nm1," in out and "sheet 'Melt' is read" in err, err
+        rc, out, err = cli("--csv", path, "--sheet", "*", "--table")
+        assert rc == 0 and out.count("\n") == 4 and "sheet Rock line 3 as " in err and "sheet Melt line 4)" in err, err
+        rc, out, err = cli("--csv", path, "--sheet", "melt", "--sheet", "rock", "--table", "--unique")
+        assert rc == 0 and out.count("\n") == 3 and "r2" not in out and "1 analysis(es)" in err, err
+        rc, _, err = cli("--csv", path, "--sheet", "Notes")
+        assert rc == 2 and "'Melt', 'Rock'" in err
+        with open(path, "r+b") as fh:
+            fh.truncate(200)
+        rc, _, err = cli("--csv", path)
+        assert rc == 2 and "incomplete or damaged" in err
     finally:
         os.remove(path)
 

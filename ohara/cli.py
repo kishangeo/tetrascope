@@ -8,6 +8,7 @@ Examples
   ohara --csv data/yoder_tilley_1962_table2.csv --ignore-columns "n_*"
   ohara --csv rocks.csv --projection cmas_ol_CS_MS_A --table > coordinates.csv
   ohara --csv etna.csv hawaii.csv --table > norms.csv
+  ohara --csv runs.xlsx --sheet Melts --sheet Glasses --table > norms.csv
   ohara --list
 
 Exit status: 0 success; 1 some CSV rows or projections could not be
@@ -34,6 +35,7 @@ from .components import (_NUMBER_RE, ALIASES, IGNORED, MW, VOLATILES, InputError
 from .defs import DEFS
 from .geometry import ProjectionError
 from .spaces import PROJECTION_BY_ID, PROJECTIONS
+from .xlsx import WorkbookError, read as read_workbook
 
 METADATA = [c.lower() for c in DEFS["metadata_columns"]]
 LABEL_COLUMNS = ["label", "sample", "sample name", "name", "id", "no", "no."]
@@ -152,23 +154,47 @@ def _row_options(row, opt_cols, where):
     return out
 
 
-def read_csv(path, patterns, lenient, choice=None):
-    """Yield (line_no, label, oxides, row_options, own): own holds the
-    descriptive columns; oxides is None for a row without any oxide value. Raises UsageError for file/header problems.
-    Leading lines starting with '#' are comments."""
+# a line that starts with "#" is a comment, unless "#" heads the numbers of a table
+_COMMENT = re.compile(r"[ \t]*#(?![ \t]*(no\.?|nr\.?|id)?[ ]*([,;\t])"
+                      r"[^\r\n]*[^\s,;][^\r\n]*\2)", re.I)
+
+
+def read_table(path, sheets=()):
+    """[(name, rows)] of a CSV file, or of the sheets of a workbook that hold
+    a table: those named, or the first one. Raises UsageError."""
     try:
         with open(path, "rb") as fh:
-            text = _decode(fh.read())
+            data = fh.read()
     except OSError as exc:
         raise UsageError("cannot read %s: %s" % (path, exc.strerror or exc))
-    if text.startswith("PK\x03\x04"):
-        raise UsageError("%s is a spreadsheet, not a CSV file; save the table "
-                         "as CSV, or open it in the workbench" % path)
-    lines = text.splitlines(True)
-    skip = 0
-    while skip < len(lines) and lines[skip].lstrip().startswith("#"):
-        skip += 1
-    yield from _rows(path, lines, skip, patterns, lenient, choice)
+    if not data.startswith(b"PK\x03\x04"):
+        if data.startswith(b"\xd0\xcf\x11\xe0"):
+            raise UsageError("%s is a file of an older Excel; save it as .xlsx "
+                             "or CSV" % path)
+        lines, skip = _decode(data).splitlines(True), 0
+        while skip < len(lines) and _COMMENT.match(lines[skip]):
+            skip += 1
+        return [(path, _table(path, lines, skip))]
+    try:
+        book = read_workbook(data)
+    except WorkbookError as exc:
+        raise UsageError("%s: %s" % (path, exc))
+    if not book:
+        raise UsageError("%s: the workbook has no cells with values" % path)
+    tables = [t for t in book if _layout(t[1])]
+    use = [t for t in tables if any(
+        fnmatch.fnmatch(t[0].strip().lower(), s.strip().lower())
+        for s in sheets)] if sheets else tables[:1] or book[:1]
+    names = ", ".join("'%s'" % n for n, _ in tables)
+    if not use:
+        raise UsageError("%s: --sheet: the sheets with a table of oxides are %s"
+                         % (path, names or "none"))
+    if len(tables) > 1 and not sheets:
+        sys.stderr.write("ohara: %s: sheet '%s' is read (--sheet chooses among "
+                         "%s; --sheet \"*\" reads all)\n"
+                         % (path, use[0][0], names))
+    return [("%s, sheet %s" % (path, n) if len(book) > 1 else path, rows)
+            for n, rows in use]
 
 
 _UNIT = re.compile(r"[(\[]?(wt\.?[ -]?%|wt\.? ?percent|(mass|weight) ?%|%|ppm|ppb"
@@ -180,7 +206,7 @@ _ERROR = re.compile(r"\(?(\u00b1 ?|\+/- ?)?([12] ?(s|\u03c3|sigma|sd|s\.d\.|se|s
 _MINIMUM, _MAXIMUM, _AVERAGE = (re.compile(x, re.I) for x in (
     r"min(\.|imum)?$", r"max(\.|imum)?$", r"(average|avg?\.?|ave\.?|mean)$"))
 _NUMBER = re.compile(r"[<~]?\s*[-+\u2212]?[0-9]*[.,]?[0-9]+$")
-_LABEL = re.compile(r"(sample|name|label|id|analysis|spot|run|exp|expt|experiment|[a-z]id"
+_LABEL = re.compile(r"(#|sample|name|label|id|analysis|spot|run|exp|expt|experiment|[a-z]id"
                     r"|(dataset/)?point)"
                     r"([_\-.#]?(id|no\.?|nr|name|number|#))?$")
 
@@ -508,11 +534,13 @@ def _table(path, lines, skip):
     return found
 
 
-def _rows(path, lines, skip, patterns, lenient, choice):
-    """The rows of read_csv, from a table that starts at lines[skip]."""
-    table = _table(path, lines, skip)
+def read_rows(path, table, patterns, lenient, choice=None):
+    """Yield (line_no, label, oxides, row_options, own) of a table: own holds
+    the descriptive columns; oxides is None for a row without any oxide value.
+    Raises UsageError for problems of the header."""
     if not table:
         raise UsageError("%s is empty" % path)
+    top = table[0][0]
     table, notes = _arrange(table, choice)
     for note in notes:
         sys.stderr.write("ohara: %s: %s\n" % (path, note))
@@ -542,7 +570,7 @@ def _rows(path, lines, skip, patterns, lenient, choice):
     if not any(map(_is_oxide, header)):
         raise UsageError("%s line %d: no oxide column in the header line, and "
                          "no table with one sample per column"
-                         % (path, skip + 1))
+                         % (path, top))
     bad = unknown_columns([header[i] for i in use])
     if bad and not lenient:
         # checked once on the header, so a typo is one clear message
@@ -736,8 +764,11 @@ def main(argv=None):
                                  "tetrahedron projection calculator")
     ap.add_argument("--oxides", help="comma-separated OXIDE=wt%% pairs")
     ap.add_argument("--csv", nargs="+", action="extend", metavar="FILE",
-                    help="CSV file(s), one analysis per row or "
-                         "per column; *.csv works too")
+                    help="CSV files or Excel workbooks (.xlsx), one analysis "
+                         "per row or per column; *.csv works too")
+    ap.add_argument("--sheet", action="append", default=[], metavar="NAME",
+                    help="sheet of a workbook to read (repeatable; \"*\" for "
+                         "all with a table of oxides); default: the first one")
     ap.add_argument("--label", default="sample")
     ap.add_argument("--projection", action="append", default=[],
                     help="projection id (repeatable); default: all valid ones")
@@ -770,6 +801,9 @@ def main(argv=None):
     ap.add_argument("--complete", action="store_true",
                     help="with --csv: leave out rows without a value for "
                          "SiO2, Al2O3, MgO or CaO (otherwise read as 0)")
+    ap.add_argument("--unique", action="store_true",
+                    help="with --csv: leave out analyses with the oxide values "
+                         "of an earlier one, in the same file or another")
     ap.add_argument("--json", action="store_true", help="machine-readable output")
     ap.add_argument("--table", action="store_true",
                     help="CSV, one row per sample: the coordinates in the "
@@ -811,8 +845,9 @@ def main(argv=None):
                      (sorted(glob.glob(name)) if not os.path.exists(name)
                       else []) or [name]]       # Windows shells leave *.csv
             for path in files:
-                samples.extend(row + (path,) for row in
-                               read_csv(path, patterns, args.lenient, args.set))
+                for name, table in read_table(path, args.sheet):
+                    samples.extend(row + (name,) for row in read_rows(
+                        name, table, patterns, args.lenient, args.set))
     except UsageError as exc:
         _err(exc)
         return 2
@@ -820,6 +855,7 @@ def main(argv=None):
     out, steps, owns, failures, empty = [], [], [], 0, []
     several = len({row[5] for row in samples}) > 1
     has, partial = {}, []                   # major oxides of each file
+    first, again = {}, []                   # oxide values already read
     for line, _, ox, _, _, path in samples:
         if line and isinstance(ox, dict):
             has.setdefault(path, set()).update(_given(ox))
@@ -864,6 +900,17 @@ def main(argv=None):
                 return 2
             failures += 1
             continue
+        values = tuple(sorted((k, v) for k, v in comp.oxides.items() if v))
+        if line and len(values) > 4:
+            key = values, tuple(sorted(row_opts.items()))
+            one = first.setdefault(key, (path, line))
+            if one != (path, line):
+                file = os.path.basename(path) + " " if several else ""
+                again.append("%s%s as %s%s" % (
+                    file, _at(line), "" if one[0] == path else
+                    os.path.basename(one[0]) + " ", _at(one[1])))
+                if args.unique:
+                    continue
         rep = report(comp)
         ids = args.projection
         if not ids and not args.table:      # the table without a projection shows none
@@ -909,6 +956,13 @@ def main(argv=None):
     if partial:
         _lines("without a value for a major oxide " + (
             "left out" if args.complete else "read as 0"), partial)
+    if again:
+        sys.stderr.write("ohara: %d analysis(es) with the oxide values of an "
+                         "earlier one%s (%s%s)\n" % (
+                             len(again), " left out" if args.unique else
+                             "; --unique leaves them out",
+                             ", ".join(again[:3]), ", ..." if len(again) > 3
+                             else ""))
     if failures:
         sys.stderr.write("ohara: %d problem(s) reported above; %d sample(s) "
                          "computed\n" % (failures, len(out)))

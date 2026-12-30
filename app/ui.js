@@ -1232,6 +1232,7 @@ function buildDataset() {
   var need = {};                           // the major oxides each file has, for "Leave these out"
   if (records.whole) records.forEach(function (r) { if (r.line) Object.keys(givenIn(r)).forEach(function (k) { need[(r.from || "") + k] = 1; }); });
   state.dataset = [];
+  var firsts = {}, again = [];             // rows with the oxide values of an earlier one, in this file or another
   records.forEach(function (rec, i) {
     var label = rec.label || ("row " + (i + 1));
     try {
@@ -1248,7 +1249,15 @@ function buildDataset() {
         var given = givenIn(rec);
         if (MAJOR.some(function (k) { return !given[k] && need[(rec.from || "") + k]; })) throw { name: "InputError", message: "no value for a major oxide" };
       }
-      if (rec.line) plotted.push(rec);
+      if (rec.line) {
+        var values = Object.keys(c.oxides).filter(function (k) { return c.oxides[k]; });
+        var key = values.sort().map(function (k) { return k + c.oxides[k]; }).join() + JSON.stringify(o);
+        if (values.length > 4 && firsts[key]) {
+          if (records.once) throw { name: "InputError", message: "the same oxide values as an earlier row" };
+          again.push([rec, firsts[key]]);
+        } else firsts[key] = rec;
+        plotted.push(rec);
+      }
       state.dataset.push({ label: label, comp: c, rep: O.report(c), group: rec.group || "", color: rec.color || "",
                            meta: rec.meta || rec.oxides || {}, rec: rec });
     } catch (e) {
@@ -1262,6 +1271,10 @@ function buildDataset() {
   var missing = plotted.map(function (r) { return r.from; }).filter(function (f, i, all) { return all.indexOf(f) === i; }).map(function (f) {
     var part = plotted.filter(function (r) { return r.from === f; }); return missingNote(part, f ? part[0].turned : !!records.turned, f); }).join("");
   var files = records.groupKey === SOURCE, note = records.note ? esc(records.note) : "";        // several files: the reasons are folded
+  var place = function (r) { return (r.from ? r.turned : records.turned) ? "column " + r.line : "line " + r.line; };
+  var repeats = again.length ? "<div>" + esc(again.length + (again.length > 1 ? " analyses have" : " analysis has") + " the oxide values of an earlier one and " + (again.length > 1 ? "are" : "is") + " plotted twice: "
+    + firstOf(again.map(function (p) { return place(p[0]) + (p[0].from ? " of " + p[0].from : "") + " as " + place(p[1]) + (p[1].from !== p[0].from ? " of " + p[1].from : ""); }))) + "</div>" : "";
+  var button = function (id, on, back, out) { return '<button type="button" class="btn ghost sm" id="' + id + '" style="margin-top:4px">' + (on ? back : out) + "</button>"; };
   $("csvReport").innerHTML = esc(raw.name) + ": " + state.dataset.length + " plotted" + (note && !files ? " (" + note + ")" : "")
     + (skipped.length ? ', <span class="warn">' + bad + " skipped</span>" : "")
     + (files && (note || skipped.length) ? "<details><summary>What was left out</summary>" + note : "")
@@ -1270,8 +1283,8 @@ function buildDataset() {
         return "<li>" + esc((s.line ? (s.turned ? "column" : "line") + (s.at.length > 1 ? "s " : " ") : "") + firstOf(s.at) + (s.from ? " of " + s.from : "") + ": " + s.why) + "</li>"; }).join("")
       + (skipped.length > 8 ? "<li>and " + (skipped.length - 8) + " more reasons</li>" : "") + "</ul>" : "")
     + (files && (note || skipped.length) ? "</details>" : "")
-    + missing + (missing || records.whole ? '<button type="button" class="btn ghost sm" id="wholeOnly" style="margin-top:4px">'
-        + (records.whole ? "Plot the rows without a major oxide too" : "Leave these out") + "</button>" : "")
+    + missing + (missing || records.whole ? button("wholeOnly", records.whole, "Plot the rows without a major oxide too", "Leave these out") : "")
+    + repeats + (repeats || records.once ? button("onceOnly", records.once, "Plot the repeated analyses too", "Plot each once") : "")
     + (raw.lost ? TOO_LARGE : "")
     + (records.length ? "" : ' <span class="warn">(no rows below the header line)</span>');
 }
@@ -1312,7 +1325,7 @@ function joined(old, records, name) {
   var note = function (list, from) { return list.note ? (list.groupKey === SOURCE ? "" : from + ": ") + list.note : ""; };
   var both = (first ? old.records : part(old.records, old.name)).concat(part(records, name)), all = Object.keys(names);
   both.columns = old.columns.concat(columnsOf(records).filter(function (c) { return !have[key(c)]; })).filter(function (c) { return c !== SOURCE; }).concat(SOURCE);
-  both.hasColor = old.records.hasColor || records.hasColor; both.groupKey = SOURCE; both.whole = !!(old.records.whole || records.whole);
+  both.hasColor = old.records.hasColor || records.hasColor; both.groupKey = SOURCE; both.whole = !!(old.records.whole || records.whole); both.once = !!(old.records.once || records.once);
   both.sameNames = old === state.raw || !!old.records.sameNames;       // added to what is on the screen
   both.note = [note(old.records, old.name), note(records, name)].filter(Boolean).join("; ");
   return { records: both, columns: both.columns, name: all.length > 3 ? all[0] + " and " + (all.length - 1) + " more" : all.join(" + ") };
@@ -1333,6 +1346,7 @@ function loadRecords(records, name, lenient, kept) {
   state.pin = null; state.hover = null;
   if (!kept) keepDataset({ name: name, records: records, columns: cols, hasColor: !!records.hasColor, groupKey: records.groupKey || "", turned: !!records.turned, note: records.note || "", lenient: lenient });
   if (!kept && records.whole) keepView("whole", true);
+  if (!kept && records.once) keepView("once", true);
   if (!kept) { if (records.sameNames) keepView("names", state.names); else state.names = {};
     if (state.showSample !== undefined) keepView("sample", state.showSample); }
   buildDataset();
@@ -1466,7 +1480,7 @@ function restoreAfterReload() {
   new Promise(function (done) { done(keptDataset()); }).then(function (d) {
     if (!d || !Array.isArray(d.records) || state.raw) return;      // or a file was opened in the meantime
     var r = d.records, view = JSON.parse(sessionStorage.getItem(KEY_VIEW)) || {};
-    r.columns = d.columns; r.hasColor = d.hasColor; r.groupKey = d.groupKey; r.turned = d.turned; r.note = d.note; r.whole = !!view.whole;
+    r.columns = d.columns; r.hasColor = d.hasColor; r.groupKey = d.groupKey; r.turned = d.turned; r.note = d.note; r.whole = !!view.whole; r.once = !!view.once;
     state.names = view.names || {}; state.showSample = view.sample;
     loadRecords(r, d.name, !!d.lenient, true);
     if (view.plain) { $("symbols").checked = false; $("symbols").dispatchEvent(new Event("change")); }
@@ -1556,7 +1570,7 @@ function guessColumn(h) {
   if (Object.prototype.hasOwnProperty.call(O.DEFS.aliases, k)) return O.DEFS.aliases[k];
   var s = O.suggest(k);
   if (s) return s;
-  if (/^(sample|name|label|id|analysis|spot|run|exp|expt|experiment|[a-z]id|(dataset\/)?point)([_\-.#]?(id|no\.?|nr|name|number|#))?$/.test(k)) return "__label";
+  if (/^(#|sample|name|label|id|analysis|spot|run|exp|expt|experiment|[a-z]id|(dataset\/)?point)([_\-.#]?(id|no\.?|nr|name|number|#))?$/.test(k)) return "__label";
   return "__meta";
 }
 function readTable(text) {
@@ -1674,9 +1688,9 @@ $("dropcsv").addEventListener("click", function () {
   ["colorByRow", "addRow", "addCollection"].forEach(function (id) { $(id).classList.add("hidden"); }); $("csvAdd").checked = false; runProjection(); renderInspector();
 });
 $("csvReport").addEventListener("click", function (e) {
-  if (e.target.id !== "wholeOnly") return;
-  var r = state.raw.records; r.whole = !r.whole; keepView("whole", r.whole);
-  state.raw.key = null; runProjection(); renderInspector(); $("wholeOnly").focus();
+  var id = e.target.id, k = { wholeOnly: "whole", onceOnly: "once" }[id]; if (!k) return;
+  var r = state.raw.records; r[k] = !r[k]; keepView(k, r[k]);
+  state.raw.key = null; runProjection(); renderInspector(); if ($(id)) $(id).focus();
 });
 $("symbols").addEventListener("change", function () {
   renderAll(); keepView("plain", !this.checked);

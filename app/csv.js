@@ -35,10 +35,10 @@
     return best;
   }
 
-  /* drop leading "#" comment lines; returns [text, number of lines dropped] */
+  /* drop leading "#" comment lines, not a header whose first column is named "#"; returns [text, number of lines dropped] */
   function stripComments(text) {
     var skipped = 0;
-    while (/^[ \t]*#/.test(text)) {
+    while (/^[ \t]*#(?![ \t]*(no\.?|nr\.?|id)?[ ]*([,;\t])[^\r\n]*[^\s,;][^\r\n]*\2)/i.test(text)) {
       var m = /\r\n|\n|\r/.exec(text);
       text = m ? text.slice(m.index + m[0].length) : "";
       skipped++;

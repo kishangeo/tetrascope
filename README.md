@@ -2,8 +2,8 @@
 
 **O'Hara projection workbench** - live at <https://tetrascope.vercel.app/app/>
 
-[![Release](https://img.shields.io/badge/release-v0.23.0-blue)](https://github.com/kishangeo/tetrascope/releases/tag/v0.23.0)
-[![DOI v0.23.0](https://zenodo.org/badge/DOI/10.5281/zenodo.25778751.svg)](https://doi.org/10.5281/zenodo.25778751)
+[![Release](https://img.shields.io/badge/release-v0.24.0-blue)](https://github.com/kishangeo/tetrascope/releases/tag/v0.24.0)
+[![DOI v0.24.0](https://zenodo.org/badge/DOI/10.5281/zenodo.25787238.svg)](https://doi.org/10.5281/zenodo.25787238)
 [![DOI all versions](https://zenodo.org/badge/DOI/10.5281/zenodo.24820778.svg)](https://doi.org/10.5281/zenodo.24820778)
 
 Created by [Kishan Tiwari](https://kishangeo.github.io/) ([ORCID 0000-0003-0014-914X](https://orcid.org/0000-0003-0014-914X)).
@@ -52,6 +52,7 @@ ohara/                    Python package (numpy only)
   geometry.py               projection algebra, scale-free tolerances
   spaces.py, basalt.py      endmembers/planes/projections; norm -> tetrahedron
   api.py, cli.py            Composition, classify, project, report; command line
+  xlsx.py                   sheets of an Excel workbook for the command line
 app/                      the interactive workbench (static files, no build step)
   index.html, ui.js         page and interface (inputs, overlays, datasets, dialogs)
   render2d.js               2-D diagram: drawing, zoom and pan, SVG/PNG figure export
@@ -121,6 +122,7 @@ ohara --csv data/yoder_tilley_1962_table2.csv --ignore-columns "n_*" --projectio
 ```bash
 ohara --csv data/example_suite.csv --projection cmas_ol_CS_MS_A --table
 ohara --csv etna.csv hawaii.csv --table        # several files in one table, with a column "source file"
+ohara --csv runs.xlsx --sheet Melts --table    # one sheet of an Excel workbook; --sheet "*" for all with oxides
 ```
 
 (`--table` writes the coordinates as CSV, one row per sample, with the same
@@ -570,8 +572,8 @@ run `python tools/build_definitions.py` and commit the regenerated
 Please cite the original sources of the method (O'Hara 1968; Yoder & Tilley
 1962) and this implementation:
 
-> Tiwari, K. (2026). TetraScope: O'Hara projection workbench (version 0.23.0)
-> [Software]. Zenodo. <https://doi.org/10.5281/zenodo.25778751>
+> Tiwari, K. (2026). TetraScope: O'Hara projection workbench (version 0.24.0)
+> [Software]. Zenodo. <https://doi.org/10.5281/zenodo.25787238>
 
 To cite all versions, use the concept DOI
 [10.5281/zenodo.24820778](https://doi.org/10.5281/zenodo.24820778), which

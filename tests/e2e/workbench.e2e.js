@@ -287,6 +287,15 @@ async function projected(page) {
     await page.click("#mapGo");
     t = await report("runs.csv");
     assert(/2 plotted \(of 2 sets of oxides, Feldspar is read/.test(t), t);
+    // "#" may head the numbers of the analyses; an analysis given twice is named, and plotted once if wanted
+    await load("twice.csv", "#,SiO2,Al2O3,FeO,MgO,CaO\n1,50,14,10,9,11\n2,51,14,10,9,11\n3,50,14,10,9,11\n");
+    await page.waitForSelector("#mapGo", { state: "visible" }); await page.click("#mapGo");
+    t = await report("twice.csv");
+    assert(/3 plotted/.test(t) && /1 analysis has the oxide values of an earlier one and is plotted twice: line 4 as line 2/.test(t), t);
+    await page.click("#onceOnly");
+    t = await report("2 plotted");
+    assert(/line 4: the same oxide values/.test(t) && await page.evaluate(() => document.activeElement.id) === "onceOnly", t);
+    await page.click("#onceOnly"); await report("3 plotted");
     // a workbook cut off in the middle says so; a cancelled import leaves the report as it was
     await page.setInputFiles("#csvFile", { name: "cut.xlsx", mimeType: "application/zip", buffer: zip({ "xl/workbook.xml": "<workbook/>" }).subarray(0, 40) });
     t = await report("cut.xlsx");
@@ -309,7 +318,7 @@ async function projected(page) {
     await page.check('#sheetList input[value="1"]');
     await page.click("#sheetGo");
     t = await report("b.xlsx");
-    assert(/3 plotted/.test(t), t);
+    assert(/3 plotted/.test(t) && !/earlier one/.test(t), t);
     assert(/Ol[^]*Px/.test(await page.textContent("#legend2d")) && !/xlsx/.test(await page.textContent("#legend2d")), "legend: " + await page.textContent("#legend2d"));
   });
 
