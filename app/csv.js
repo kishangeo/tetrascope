@@ -284,6 +284,32 @@
     out[0] = head;
     return { rows: out, moved: moved };
   }
+  /* Section headings (Peridotites | Gabbros), rows with one text alone, as a column "group" of the rows below them;
+     above: the row over the header. null where there are fewer than two, less than two analyses for each, or mostly
+     names without a word: samples without values. */
+  function headings(rows, above, ox) {
+    var first = Math.max(1, ox.indexOf(true)), now = "", used = [], names = {}, n = 0, group = [], at = -1, unused = {};
+    var title = function (r) {
+      var c = (r || []).filter(function (x) { return x.trim(); }), t = c.length === 1 ? plain(c[0]) : "";
+      return t && t.length <= 60 && !isNumber(t) && r.slice(0, first).some(function (x) { return x.trim(); }) ? t : ""; };
+    if (rows[0].some(function (h) { return plain(h).toLowerCase() === "group"; })) return null;
+    now = title(above); if (/^(suppl\S* |online )?(table|appendix|data)\b/i.test(now)) now = "";
+    var open = now;
+    rows.slice(1).forEach(function (r, i) {
+      var t = title(r); if (t) { open = now = t; group[i] = null; unused[at = i] = 1; return; }
+      group[i] = now;
+      if (!ox.some(function (u, j) { return u && isNumber(r[j] || ""); })) return;
+      n++; if (open) { used.push(open); names[open.toLowerCase()] = 1; open = ""; delete unused[at]; }
+    });
+    if (Object.keys(names).length < 2 || used.length * 2 > n || used.filter(function (t) { return /[a-z\u00c0-\u024f]{4}/i.test(t); }).length * 2 < used.length) return null;
+    var width = rows[0].length, out = [rows[0].concat("group")]; out[0].line = rows[0].line;
+    rows.slice(1).forEach(function (r, i) {
+      if (group[i] === null && !unused[i]) return;                   // without analyses below: reported as a row without values
+      if (r.length > width) { out.push(r); return; }                 // a field too many: refused later
+      var s = r.slice(); while (s.length < width) s.push(""); s.push(group[i] || ""); s.line = r.line; out.push(s);
+    });
+    out.used = used.length; return out;
+  }
   function arrange(rows, isOxide, isLabel, set) {
     var at = layout(rows, isOxide), turned = false, errors = 0, blocks = 0, sets = [], out;
     if (!at) return { rows: rows, turned: false, errors: 0, sets: [] };
@@ -321,6 +347,8 @@
         out = out.filter(function (r, i) { var bad = i > 0 && no[i - 1]; if (bad) errors++; return !bad; });
       }
     }
+    var headed = turned ? null : headings(out, rows[at.row - 1], ox);
+    if (headed) { out = headed; head.push("group"); ox.push(false); }
     var seen = {}, last = "";
     head = head.map(function (h, i) {
       var k = h.toLowerCase(), n = 2, name = h;
@@ -330,7 +358,7 @@
       seen[name.toLowerCase()] = 1; return name;
     });
     head.line = out[0].line; out[0] = head;
-    return { rows: out, turned: turned, errors: errors, blocks: blocks, sets: sets, set: set, moved: moved };
+    return { rows: out, turned: turned, errors: errors, blocks: blocks, sets: sets, set: set, moved: moved, headed: headed ? headed.used : 0 };
   }
 
   /* Rows as objects keyed by the (trimmed) header. With isOxide(name) and isLabel(name), the table is
@@ -338,7 +366,7 @@
   function parseObjects(text, delimiter, isOxide, isLabel, set) {
     if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
     var sc = stripComments(text), offset = sc[1];
-    var rows = parse(sc[0], delimiter), turned = false, errors = 0, blocks = 0, sets = [], moved = [];
+    var rows = parse(sc[0], delimiter), turned = false, errors = 0, blocks = 0, sets = [], moved = [], headed = 0;
     if (!rows.length) return { header: [], records: [] };
     if (isOxide) {
       isOxide = once(isOxide);
@@ -347,7 +375,7 @@
         if (!layout(r, isOxide)) return false;
         rows = r; return true;
       });
-      var a = arrange(rows, isOxide, isLabel, set); rows = a.rows; turned = a.turned; errors = a.errors; blocks = a.blocks; sets = a.sets; set = a.set; moved = a.moved || [];
+      var a = arrange(rows, isOxide, isLabel, set); rows = a.rows; turned = a.turned; errors = a.errors; blocks = a.blocks; sets = a.sets; set = a.set; moved = a.moved || []; headed = a.headed || 0;
       if (turned) offset = 0;
     }
     // spreadsheets often export empty columns (no name, no values): leave them out
@@ -372,7 +400,7 @@
       if (r.length > header.length) o.__extra = r.length - header.length;
       return o;
     });
-    return { header: header, records: records, turned: turned, errors: errors, blocks: blocks, sets: sets, set: set, moved: moved.map(function (l) { return l + offset; }) };
+    return { header: header, records: records, turned: turned, errors: errors, blocks: blocks, sets: sets, set: set, headed: headed, moved: moved.map(function (l) { return l + offset; }) };
   }
 
   return { value: value, decode: decode, parse: parse, parseObjects: parseObjects, layout: layout, detectDelimiter: detectDelimiter };

@@ -232,9 +232,9 @@ _IN_PERCENT = re.compile(r"^%\s*|\s*[(\[]?(%|pct)[)\]]?$", re.I)
 _MINIMUM, _MAXIMUM, _AVERAGE = (re.compile(x, re.I) for x in (
     r"min(\.|imum)?$", r"max(\.|imum)?$", r"(average|avg?\.?|ave\.?|mean)$"))
 _NUMBER = re.compile(r"[<~]?\s*[-+\u2212]?[0-9]*[.,]?[0-9]+$")
-_LABEL = re.compile(r"(#|sample|name|label|id|analysis|spot|run|exp|expt|experiment|[a-z]id"
+_LABEL = re.compile(r"(#|sample|name|label|id|analysis|spot|spectrum|run|exp|expt|experiment|[a-z]id"
                     r"|(dataset/)?point)"
-                    r"([_\-.#]?(id|no\.?|nr|name|number|#))?$")
+                    r"([_\-.#]?(id|no\.?|nr|num|name|number|#))?$")
 
 
 class _Column(int):
@@ -531,6 +531,49 @@ def _reheaded(rows, used, sets):
     return [(rows[0][0], head)] + out, moved
 
 
+def _headings(rows, above, ox):
+    """Section headings (Peridotites | Gabbros), rows with one text alone, as
+    a column "group" of the rows below them -> (rows, how many), or None: as
+    headings() in app/csv.js."""
+    first = max(1, ox.index(True) if True in ox else 0)
+    width = len(rows[0][1])
+
+    def title(r):
+        c = [x for x in r if x.strip()]
+        t = _plain(c[0]) if len(c) == 1 else ""
+        return t if (t and len(t) <= 60 and not _is_number(t)
+                     and any(x.strip() for x in r[:first])) else ""
+
+    if any(_plain(h).lower() == "group" for h in rows[0][1]):
+        return None
+    now = title(above)
+    if re.match(r"(suppl\S* |online )?(table|appendix|data)\b", now, re.I):
+        now = ""
+    drop, at = set(), None
+    top, used, n, out = now, [], 0, [(rows[0][0], list(rows[0][1]) + ["group"])]
+    for line, r in rows[1:]:
+        t = title(r)
+        if t:
+            top = now = t
+            at = len(out)                       # stays, as a row without values, unless used
+            out.append((line, list(r) + [""] * (width - len(r)) + [""]))
+            continue
+        out.append((line, r if len(r) > width else
+                    list(r) + [""] * (width - len(r)) + [now]))
+        if any(u and _is_number(_get(r, j)) for j, u in enumerate(ox)):
+            n += 1
+            if top:
+                used.append(top)
+                top = ""
+                if at is not None:
+                    drop.add(at)
+    if (len({t.lower() for t in used}) < 2 or len(used) * 2 > n
+            or sum(bool(re.search("[a-z\u00c0-\u024f]{4}", t, re.I))
+                   for t in used) * 2 < len(used)):
+        return None
+    return [r for i, r in enumerate(out) if i not in drop], len(used)
+
+
 def _arrange(rows, choice=None):
     """[(place, cells)] of a table as published -> the same with one header
     row above the analyses, and notes on what was left out. As arrange() in
@@ -598,6 +641,14 @@ def _arrange(rows, choice=None):
                              [c for _, c in out[1:]], first)
             out = out[:1] + [r for r, n in zip(out[1:], no) if not n]
             errors = sum(no)
+        headed = _headings(out, rows[at[1] - 1][1] if at[1] else [], ox)
+        if headed:
+            out = headed[0]
+            for row in (head, first):
+                row.append("group")
+            ox.append(False)
+            notes.append("%d section headings are read as the column group"
+                         % headed[1])
     if errors:
         notes.append("%d %s(s) of uncertainties or statistics left out" % (
             errors, "column" if turned else "row"))

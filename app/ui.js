@@ -1025,10 +1025,13 @@ function dataShape(d) {
    changed under "Figure...", by the text they replace ("title:" and the column for the heading). */
 state.names = {};
 /* names of source files as short as they stay clear: no file extension, and of the sheets of one workbook the sheet alone */
+function bookOf(labels) {
+  var book = /^.*, sheet /.exec(labels[0] || "");
+  return book && labels.every(function (l) { return !l || l.indexOf(book[0]) === 0; }) ? book : null;
+}
 function shortNames(labels) {
   if (state.colorBy !== SOURCE) return String;
-  var book = /^.*, sheet /.exec(labels[0] || "");
-  if (book && !labels.every(function (l) { return !l || l.indexOf(book[0]) === 0; })) book = null;
+  var book = bookOf(labels);
   return function (l) { return (book ? l.slice(book[0].length) : l).replace(/\.(csv|tsv|txt|xlsx|xlsm)\b/i, ""); };
 }
 var legendTexts = [];                      // [key, text] of the last legend, for the fields under "Figure..."
@@ -1232,6 +1235,7 @@ function buildDataset() {
   var need = {};                           // the major oxides each file has, for "Leave these out"
   if (records.whole) records.forEach(function (r) { if (r.line) Object.keys(givenIn(r)).forEach(function (k) { need[(r.from || "") + k] = 1; }); });
   state.dataset = [];
+  var book = bookOf(records.map(function (r) { return r.from; })), of = function (from) { return from ? " of " + (book ? "sheet " + from.slice(book[0].length) : from) : ""; };
   var firsts = {}, again = [];             // rows with the oxide values of an earlier one, in this file or another
   records.forEach(function (rec, i) {
     var label = rec.label || ("row " + (i + 1));
@@ -1269,18 +1273,18 @@ function buildDataset() {
   });
   if (state.dataset.length !== was) { state.pin = null; state.hover = null; }     // the row numbers have moved
   var missing = plotted.map(function (r) { return r.from; }).filter(function (f, i, all) { return all.indexOf(f) === i; }).map(function (f) {
-    var part = plotted.filter(function (r) { return r.from === f; }); return missingNote(part, f ? part[0].turned : !!records.turned, f); }).join("");
+    var part = plotted.filter(function (r) { return r.from === f; }); return missingNote(part, f ? part[0].turned : !!records.turned, of(f)); }).join("");
   var files = records.groupKey === SOURCE, note = records.note ? esc(records.note) : "";        // several files: the reasons are folded
   var place = function (r) { return (r.from ? r.turned : records.turned) ? "column " + r.line : "line " + r.line; };
   var repeats = again.length ? "<div>" + esc(again.length + (again.length > 1 ? " analyses have" : " analysis has") + " the oxide values of an earlier one and " + (again.length > 1 ? "are" : "is") + " plotted twice: "
-    + firstOf(again.map(function (p) { return place(p[0]) + (p[0].from ? " of " + p[0].from : "") + " as " + place(p[1]) + (p[1].from !== p[0].from ? " of " + p[1].from : ""); }))) + "</div>" : "";
+    + firstOf(again.map(function (p) { return place(p[0]) + of(p[0].from) + " as " + place(p[1]) + (p[1].from !== p[0].from ? of(p[1].from) : ""); }))) + "</div>" : "";
   var button = function (id, on, back, out) { return '<button type="button" class="btn ghost sm" id="' + id + '" style="margin-top:4px">' + (on ? back : out) + "</button>"; };
   $("csvReport").innerHTML = esc(raw.name) + ": " + state.dataset.length + " plotted" + (note && !files ? " (" + note + ")" : "")
     + (skipped.length ? ', <span class="warn">' + bad + " skipped</span>" : "")
     + (files && (note || skipped.length) ? "<details><summary>What was left out</summary>" + note : "")
     + (skipped.length ? "<ul>"
       + skipped.slice(0, 8).map(function (s) {
-        return "<li>" + esc((s.line ? (s.turned ? "column" : "line") + (s.at.length > 1 ? "s " : " ") : "") + firstOf(s.at) + (s.from ? " of " + s.from : "") + ": " + s.why) + "</li>"; }).join("")
+        return "<li>" + esc((s.line ? (s.turned ? "column" : "line") + (s.at.length > 1 ? "s " : " ") : "") + firstOf(s.at) + of(s.from) + ": " + s.why) + "</li>"; }).join("")
       + (skipped.length > 8 ? "<li>and " + (skipped.length - 8) + " more reasons</li>" : "") + "</ul>" : "")
     + (files && (note || skipped.length) ? "</details>" : "")
     + missing + (missing || records.whole ? button("wholeOnly", records.whole, "Plot the rows without a major oxide too", "Leave these out") : "")
@@ -1300,7 +1304,7 @@ function missingNote(recs, turned, from) {
   has.forEach(function (o, i) {
     var m = major.filter(function (k) { return !o[k]; }); m.forEach(function (k) { lack[k] = 1; });
     if (m.length) at.push(recs[i].line); });
-  return at.length ? '<div class="warn">' + esc((turned ? "column" : "line") + (at.length > 1 ? "s " : " ") + firstOf(at) + (from ? " of " + from : "") + ": no value for "
+  return at.length ? '<div class="warn">' + esc((turned ? "column" : "line") + (at.length > 1 ? "s " : " ") + firstOf(at) + from + ": no value for "
     + major.filter(function (k) { return lack[k]; }).join(" or ") + ", read as 0; check where " + (at.length > 1 ? "these points plot" : "this point plots")) + '</div>' : "";
 }
 /* The rows of a dataset and of one more file, told apart by the column "source file". Columns of the same oxide or
@@ -1435,6 +1439,7 @@ function recordsFromCSV(table, map) {
   var sets = table.sets || [];
   out.note = [out.turned ? "one sample per column" : "", sets.length ? "of " + sets.length + " sets of oxides, " + sets[table.set].name + " is read" : "",
     (table.moved || []).length ? "the header comes again with other columns in line" + (table.moved.length > 1 ? "s " : " ") + firstOf(table.moved) + ", and the rows below follow it" : "",
+    table.headed ? table.headed + " section headings are read as the column group" : "",
     besides ? "the uncertainty in " + besides + " value(s) such as " + beside + " is not used" : "",
     table.errors ? table.errors + (out.turned ? " column(s)" : " row(s)") + " of uncertainties or statistics left out" : "",
     table.blocks ? table.blocks + " group(s) without a full analysis (cations, moles) left out" : "", blank.length ? blank.length + (out.turned ? " column(s)" : " row(s)") + " without oxide values left out"
@@ -1447,11 +1452,12 @@ function recordsFromCSV(table, map) {
   var like = ["suite", "series", "unit", "formation", "rock type", "rock", "lithology", "type",
               "locality", "location", "region", "province", "volcano", "site", "rock name", "tectonic setting"].map(function (n) { return col([n]); }).filter(Boolean);
   // or the mineral a microprobe file notes with each point ("Comment": Ol, Opx), where the notes repeat
-  var noted = ["phase", "mineral", "comment", "comments"].map(function (n) { return col([n]); }).filter(function (h) {
+  var noted = ["phase", "mineral", "phase/mineral", "mineral/phase", "mineral phase", "comment", "comments"].map(function (n) { return col([n]); }).filter(function (h) {
     var n = {}, k = 0; if (h) out.forEach(function (r) { var v = r.meta[h]; if (v && !n["=" + v]) { n["=" + v] = 1; k++; } });
     return k > 1 && k <= 12 && k <= out.length / 2; });
-  out.groupKey = groupKey || like.filter(function (h) {
-    return out.some(function (r) { return r.meta[h] && r.meta[h] !== out[0].meta[h]; }); })[0] || noted[0] || like[0] || "";
+  // section headings read as a group come after a column the author has made
+  out.groupKey = (table.headed ? "" : groupKey) || like.filter(function (h) {
+    return out.some(function (r) { return r.meta[h] && r.meta[h] !== out[0].meta[h]; }); })[0] || noted[0] || groupKey || like[0] || "";
   return out;
 }
 /* a reload (F5, or a phone dropping the page) brings the dataset and the open tab back; sessionStorage, so
@@ -1575,7 +1581,7 @@ function guessColumn(h) {
   if (Object.prototype.hasOwnProperty.call(O.DEFS.aliases, k)) return O.DEFS.aliases[k];
   var s = O.suggest(k);
   if (s) return s;
-  if (/^(#|sample|name|label|id|analysis|spot|run|exp|expt|experiment|[a-z]id|(dataset\/)?point)([_\-.#]?(id|no\.?|nr|name|number|#))?$/.test(k)) return "__label";
+  if (/^(#|sample|name|label|id|analysis|spot|spectrum|run|exp|expt|experiment|[a-z]id|(dataset\/)?point)([_\-.#]?(id|no\.?|nr|num|name|number|#))?$/.test(k)) return "__label";
   return "__meta";
 }
 function readTable(text) {

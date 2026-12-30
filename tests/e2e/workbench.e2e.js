@@ -300,6 +300,15 @@ async function projected(page) {
     await load("again.csv", "Sample,SiO2,Al2O3,Cr2O3,MgO,CaO\na,50 (1.2),14,-0.01,20,12\nSample,SiO2,Cr2O3,Al2O3,MgO,CaO\nb,51,0.1,14,20,12\nc,51,0.1,14,20,-2\n");
     t = await report("again.csv");
     assert(/2 plotted/.test(t) && /other columns in line 3, and the rows below follow it/.test(t) && /uncertainty in 1 value\(s\) such as 50 \(1.2\)/.test(t) && /line 5: 'CaO' is negative/.test(t), t);
+    // an EDS report: a heading above each image, the names under "Spectrum"; the mineral colours the points, not the image
+    const eds = "Image 1\nSpectrum,Phase/Mineral,SiO2,Al2O3,FeO,MgO,CaO\nSpectrum 1,Ol,40,0,20,39,0.1\nSpectrum 2,Cpx,54,1,6,18,21\nImage 2\nSpectrum,Phase/Mineral,SiO2,Al2O3,FeO,MgO,CaO\nSpectrum 3,Ol,41,0,20,39,0.1\nSpectrum 4,Cpx,53,1,6,18,21\n";
+    await load("eds.csv", eds); await page.waitForSelector("#mapGo", { state: "visible" }); await page.click("#mapGo");
+    t = await report("eds.csv");
+    assert(/4 plotted \(2 section headings are read as the column group\)/.test(t), t);
+    assert(await page.inputValue("#colorBy") === "Phase/Mineral", "colour by: " + await page.inputValue("#colorBy"));
+    await load("eds2.csv", eds.replace(/Phase.Mineral/g, "Zz")); await page.waitForSelector("#mapGo", { state: "visible" }); await page.click("#mapGo");
+    await report("eds2.csv");
+    assert(/Image 1[^]*Image 2/.test(await page.textContent("#legend2d")), "legend: " + await page.textContent("#legend2d"));
     // a workbook cut off in the middle says so; a cancelled import leaves the report as it was
     await page.setInputFiles("#csvFile", { name: "cut.xlsx", mimeType: "application/zip", buffer: zip({ "xl/workbook.xml": "<workbook/>" }).subarray(0, 40) });
     t = await report("cut.xlsx");
