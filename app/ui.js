@@ -1141,7 +1141,9 @@ function openAsSample(d) {
   }
   function show(v) { state.showSample = v; keepView("sample", v); }
   writeOxides(ox); $("label").value = d.label; show(true); calculate();
-  toast(d.label + " is now the single sample", 6000, "Undo", function () {
+  var own = d.rec.opts || {}, o = readOptions(), other = [own.plagMode && own.plagMode !== o.plagMode ? "feldspar" : "",
+    own.vertexWeights && own.vertexWeights !== o.vertexWeights ? "vertex" : ""].filter(Boolean).join(" and ");
+  toast(d.label + " is now the single sample" + (other ? ", with the " + other + " setting of the form, not its own" : ""), 6000, "Undo", function () {
     writeOxides(was.ox); $("label").value = was.label; editingExample = was.ex; redoxSource = was.redox; show(was.show);
     if (Object.keys(was.ox).length) calculate(); else $("clear").click();
   });

@@ -539,7 +539,8 @@ function draw2D() {
     + (offDiagram.length ? "; " + offDiagram.length + " point(s) outside the view" : "") + ".";
   else if (offDiagram.length) cap += " Outside the visible diagram: " + offDiagram.slice(0, 6).join(", ")
     + (offDiagram.length > 6 ? " and " + (offDiagram.length - 6) + " more" : "") + " (see the results table).";
-  $("cap2d").textContent = cap;
+  $("cap2d").innerHTML = esc(cap).replace(/\b(Fo|En|An|Wo)(\d+)\b/g, "$1<sub>$2</sub>")        // mineral formulae, not the names of samples
+    .replace(/[(A-Z][A-Za-z0-9.()]*Si[\d.]*O\d|\bFe3O4\b/g, function (f) { return f.replace(/([A-Za-z)])(\d[\d.]*)/g, "$1<sub>$2</sub>"); });
 }
 var measureCtx = document.createElement("canvas").getContext("2d");
 function measureText(text, size, weight) {

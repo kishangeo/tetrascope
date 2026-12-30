@@ -256,6 +256,9 @@ async function projected(page) {
     await page.waitForFunction(() => /2 plotted/.test(document.getElementById("csvReport").textContent));
     await page.click('[data-tab="ttab"]');
     const before = await page.inputValue("#label"), cells = (i) => page.$$eval('#tabout tr[data-i="' + i + '"] td', (t) => t.slice(1).map((c) => c.textContent).join());
+    await page.evaluate(() => document.querySelector("#fxChips button").click());
+    assert(/<sub>0\.88<\/sub>Fe<sub>0\.12<\/sub>\)<sub>2<\/sub>SiO<sub>4<\/sub>/.test(await page.innerHTML("#cap2d")), "formula in the caption: " + await page.innerHTML("#cap2d"));
+    await page.evaluate(() => document.querySelector("#fxChips button").click());
     for (const [i, name, field] of [[0, "total", "FeO*"], [1, "own", "Fe2O3"]]) {
       await page.click('#tabout tr[data-i="' + i + '"]'); await page.click("#inspOpen");
       assert(await page.inputValue("#label") === name && await page.textContent("#classFor") === "for " + name, "not opened: " + name);

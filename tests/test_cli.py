@@ -226,10 +226,20 @@ def test_assumptions_grouped_by_step():
 
 
 def test_a_table_with_samples_in_columns_is_one_clear_message():
-    for text in ("Oxide,B1,B2\nSiO2,50,51\nAl2O3,14,15\nMgO,9,8\n", "Table 1. Glasses\nlabel,SiO2,MgO\na,50,50\n"):
+    for text in ("Oxide,B1,B2\nSiO2,50,51\nAl2O3,14,15\nMgO,9,8\n", "Table 1. Glasses\na,50,50\n"):
         for extra in ((), ("--lenient",)):
             rc, _, err = cli("--csv", _csv(text), *extra)
             assert rc == 2 and "no oxide column" in err and err.count("\n") == 1, err
+
+
+def test_titles_and_a_row_of_units():
+    path = _csv('Table 1. Glasses, SiO2; "microprobe"\n\nlabel;SiO2;MgO\n;(wt.%);wt%\na;50,5;49\nbad;x;49\n')
+    try:
+        rc, out, err = cli("--csv", path, "--table")
+        assert rc == 1 and [r.split(",")[0] for r in out.splitlines()] == ["label", "a"], (out, err)
+        assert "line 6: " in err and err.count("line ") == 1, err
+    finally:
+        os.remove(path)
 
 
 def test_table_output():

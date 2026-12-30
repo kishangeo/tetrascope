@@ -159,6 +159,20 @@ def read_csv(path, patterns, lenient):
     skip = 0
     while skip < len(lines) and lines[skip].lstrip().startswith("#"):
         skip += 1
+    yield from _rows(path, lines, skip, patterns, lenient)
+
+
+_PERCENT = re.compile(r"\s*\W?(wt|mass|weight)?[. -]*%\W?\s*$", re.I)
+
+
+def _names_oxides(line):
+    cells = next(csv.reader([line], delimiter=_delimiter(line)), [])
+    return sum(map(_is_oxide, cells)) > 1
+
+
+def _rows(path, lines, skip, patterns, lenient):
+    """The rows of read_csv, with the header in lines[skip] or, below titles,
+    in the first line with two oxide names."""
     with io.StringIO("".join(lines[skip:]), newline="") as fh:
         delimiter = _delimiter(lines[skip]) if skip < len(lines) else ","
         reader = csv.reader(fh, delimiter=delimiter)
@@ -181,12 +195,17 @@ def read_csv(path, patterns, lenient):
                          None)
         use = [i for i, h in enumerate(header)
                if h and not _is_ignored(h, patterns)]
+        below = [] if sum(map(_is_oxide, header)) > 1 else [
+            n for n in range(skip + 1, min(len(lines), skip + 60))
+            if _names_oxides(lines[n])]
+        if below:
+            yield from _rows(path, lines, below[0], patterns, lenient)
+            return
         if not any(map(_is_oxide, header)):
             raise UsageError(
                 "%s line %d: no oxide column in the header line. The command "
-                "line reads one analysis per row below one header line; the "
-                "workbench also opens tables with titles, or with one sample "
-                "per column" % (path, skip + 1))
+                "line reads one analysis per row; the workbench also opens "
+                "tables with one sample per column" % (path, skip + 1))
         bad = unknown_columns([header[i] for i in use])
         if bad and not lenient:
             # checked once on the header, so a typo is one clear message
@@ -212,6 +231,9 @@ def read_csv(path, patterns, lenient):
                 line = reader.line_num + skip
                 if not any(c.strip() for c in row):
                     continue
+                if not rows and oxides and all(
+                        _PERCENT.match(row[i]) for i in oxides if i < len(row)):
+                    continue                    # a row of units
                 rows += 1
                 if len(row) > len(header):
                     yield line, None, InputError(
