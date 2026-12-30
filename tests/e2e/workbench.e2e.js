@@ -670,7 +670,7 @@ async function projected(page) {
     await page.click("#mapGo");
     await page.waitForFunction(() => /^c.csv/.test(document.getElementById("mapIntro").textContent) && document.getElementById("dlgMap").open);
     await page.keyboard.press("Escape");
-    await page.waitForFunction(() => /left out/.test(document.getElementById("csvReport").textContent));
+    await page.waitForFunction(() => /c.csv: left out/.test(document.getElementById("csvReport").textContent));
     const many = await page.textContent("#csvReport");
     assert(/^a.csv \+ a.csv \(2\) \+ d.csv: 3 plotted/.test(many) && /b.xls: save the table as .xlsx/.test(many) && /c.csv: left out/.test(many), many);
     assert(await page.locator("#csvReport details").count() === 0, "nothing was left out of the files that were read");
