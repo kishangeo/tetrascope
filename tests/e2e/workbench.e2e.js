@@ -266,7 +266,7 @@ async function projected(page) {
   await test("tables of the laboratory: summary rows left out, one of several sets of oxides chosen, sheets of a workbook chosen", async (page) => {
     await ready(page);
     const load = async (name, text) => page.setInputFiles("#csvFile", { name, mimeType: "text/plain", buffer: Buffer.from(text) });
-    const report = (re) => page.waitForFunction((r) => new RegExp(r).test(document.getElementById("csvReport").textContent), re).then(() => page.textContent("#csvReport"));
+    const report = (re) => page.waitForFunction((r) => { const t = document.getElementById("csvReport").textContent; return !/^Reading /.test(t) && new RegExp(r).test(t); }, re).then(() => page.textContent("#csvReport"));
     await load("epma.csv", "Point,Comment,SiO2(Mass%),Al2O3(Mass%),MgO(Mass%),CaO(Mass%)\n1,g,50,14,20,15\n2,g,52,12,22,13\n\nMinimum,,50,12,20,13\nMaximum,,52,14,22,15\nAverage,,51,13,21,14\nSigma,,30,20,1,1\nNo. of data 2,,,,,\n");
     await page.waitForSelector("#mapGo", { state: "visible" }); await page.click("#mapGo");
     let t = await report("plotted");
