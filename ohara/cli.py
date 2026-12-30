@@ -200,9 +200,18 @@ def read_table(path, sheets=()):
 _UNIT = re.compile(r"[(\[]?(wt\.?[ -]?%|wt\.? ?percent|(mass|weight) ?%|%|ppm|ppb"
                    r"|[\u00b5\u03bc]g/g|mg/kg)[)\]]?$", re.I)
 _PERCENT = re.compile(r"\W?(wt|mass|weight)?[. -]*%\W?$", re.I)
-_ERROR = re.compile(r"\(?(\u00b1 ?|\+/- ?)?([12] ?(s|\u03c3|sigma|sd|s\.d\.|se|s\.e\.)"
-                    r"|\u03c3|sigma|sd|s\.d\.|st\.? ?dev\.?|stdev|std|error|err\.?)\)?$"
-                    r"|(\u00b1|\+/-)$", re.I)
+_ERROR = re.compile(r"\(?(\u00b1 ?|\+/- ?)?([12][ -]?(s|\u03c3|sigma|sd|s\.d\.|se|s\.e\.)"
+                    r"|\u03c3|sigma|sd|s\.d\.|s\.?e\.?m\.?|e\.?s\.?d\.?"
+                    r"|st(andar)?d?\.? ?(dev(iation)?|err(or)?)\.?|stdv|std"
+                    r"|error|err\.?|uncertainty|uncert\.?|unc\.)"
+                    r"( ?\([12] ?(s|\u03c3|sigma|sd)\))?\)?$|(\u00b1|\+/-)$", re.I)
+_RELATIVE = re.compile(r"([12] ?)?rsd$|rel(\.|ative) ?(st(andar)?d?\.? ?dev(iation)?"
+                       r"|error|err|dev|deviation|uncertainty)\.?$"
+                       r"|(detection limits?|limits? of detection|det\.? ?lim\.?)$", re.I)
+_SOME_MEAN = re.compile(r"(^|[\s_(\[])(average|avg|ave|mean)($|[\s_)\].:])", re.I)
+# "Mean (n = 5)", "1s (%)"
+_OF_N = re.compile(r"\s*[(\[]?\s*\bn\s*=\s*[0-9]+\s*[)\]]?$", re.I)
+_IN_PERCENT = re.compile(r"^%\s*|\s*[(\[]?(%|pct)[)\]]?$", re.I)
 _MINIMUM, _MAXIMUM, _AVERAGE = (re.compile(x, re.I) for x in (
     r"min(\.|imum)?$", r"max(\.|imum)?$", r"(average|avg?\.?|ave\.?|mean)$"))
 _NUMBER = re.compile(r"[<~]?\s*[-+\u2212]?[0-9]*[.,]?[0-9]+$")
@@ -260,13 +269,25 @@ def _layout(rows):
     return None
 
 
+def _error_label(label):
+    """3: a label of relative uncertainties, in %, or of detection limits,
+    whose sum says nothing; 2: of uncertainties; 1: one that ends like that
+    ("4451 2SD")."""
+    bare = _IN_PERCENT.sub("", label)
+    end = re.split(r"[\s_]", bare)[-1]
+    if (_RELATIVE.match(bare) or _RELATIVE.match(end)
+            or bare != label and _ERROR.match(bare)):
+        return 3
+    return 2 if _ERROR.match(label) else 1 if _ERROR.match(end) else 0
+
+
 def _statistics(labels, table, names):
     """Which analyses are statistics of the others, by their labels:
-    uncertainties (too little in sum for an analysis), minimum and maximum
+    uncertainties (absolute ones: too little in sum for an analysis), minimum and maximum
     (where a table has both) with their average, and an average that is the
     mean of the analyses before it. One of analyses not listed is kept."""
     ox = [i for i, h in enumerate(names) if _is_oxide(h)]
-    labels = [v.strip() for v in labels]
+    labels = [_OF_N.sub("", v.strip()) for v in labels]
     span = any(map(_MINIMUM.match, labels)) and any(map(_MAXIMUM.match, labels))
     run, closed, out = [], False, []
 
@@ -282,10 +303,12 @@ def _statistics(labels, table, names):
 
     for name, r in zip(labels, table):
         total = sum(_num(_get(r, k)) for k in ox)
-        average = _AVERAGE.match(name)
-        no = bool(_ERROR.match(name) and (span or total < 50)
+        average = _SOME_MEAN.search(name)
+        error = _error_label(name)
+        no = bool(error > 2 or error and total < 50 or error > 1 and span
                   or span and (_MINIMUM.match(name) or _MAXIMUM.match(name))
-                  or average and (span and run or len(run) > 1 and is_mean(r)))
+                  or span and run and _AVERAGE.match(name)
+                  or average and len(run) > 1 and is_mean(r))
         if no:
             closed = True
         elif total and not average:
@@ -489,7 +512,10 @@ def _arrange(rows, choice=None):
         lab = next((i for i, h in enumerate(first) if h and _is_label(h)),
                    None if ox[0] else 0)
         if lab is not None:
-            no = _statistics([_get(c, lab) for _, c in out[1:]],
+            # or in another column before the oxides, where that is empty
+            before = ox.index(True) if True in ox else 0
+            no = _statistics([_get(c, lab).strip() or next(
+                (v for v in c[:before] if v.strip()), "") for _, c in out[1:]],
                              [c for _, c in out[1:]], first)
             out = out[:1] + [r for r, n in zip(out[1:], no) if not n]
             errors = sum(no)

@@ -124,6 +124,10 @@ def test_command_line_reads_tables_as_the_workbench_does():
         ",Olivine,,Avg,1s,,,Glass,\nSiO2,40,41,40.5,0.7,,MgO,9,10\nMgO,50,49,49.5,0.7,,SiO2,50,51\nCaO,1,2,1.5,0.7,,CaO,11,12\nTotal,91,92,,,,,,\n"
         "\nPyroxene,p1,p2,Min,Max\nSiO2,52,53,52,53\nCaO,20,21,20,21\nMgO,20,19,19,20\n\nMoles,p1,p2\nSiO2,1,1\nCaO,1,1\nMgO,1,1\n",
         "No.,SiO2,MgO,\n1,50,9,x\n2,51,8,y\nMinimum,50,8,\nMaximum,51,9,\nAverage,50.5,8.5,\nSigma,40,40,\n",
+        "Sample,SiO2,MgO,CaO\na,50,9,11\nb,52,8,11\nMean (n = 2),51,8.5,11\nStd. Dev.,1,1,1\nRSD (%),40,20,30\n1\u03c3 (%),40,20,30\n"
+        "Standard deviation (1s),1,1,1\n%RSD,40,20,30\nDetection limit,0.1,0.1,0.1\nCV,34,24,2\nMean (n=9),50,9,11\n",
+        "Sample,Phase,SiO2,MgO,CaO\nr1,Ol,40,49,1\nr2,Ol,41,48,1\n,Max,41,49,1\n,Min,40,48,1\n,Avg,40.5,48.5,1\n,St Dev,0.7,0.7,0\nr3,Px,52,20,20\n,Px,53,20,19\n",
+        "No.,SiO2,MgO,CaO\n4,50,8,11\n5,51,9,11\n77 Average,50.5,8.5,11\n77 2SD,1,1,1\n77 RSD,40,20,30\n6,52,9,11\nBulk average,50,9,11\nBasalt SD,50,9,11\n",
         "Run,SiO2,MgO,CaO,SiO2,MgO,CaO\na,1,1,1,50,20,20\n",
     ]
     script = ("const C=require(process.argv[1]);let t='';process.stdin.on('data',d=>t+=d).on('end',()=>{"
@@ -143,6 +147,8 @@ def test_command_line_reads_tables_as_the_workbench_does():
                                     input=json.dumps(jobs).encode(), capture_output=True).stdout)
     for t, a, b in zip(texts, got, expected):
         assert a == b, (t, a, b)
+    assert [r[1][0] for r in got[-4][1]] == ["a", "b", "CV", "Mean (n=9)"] and got[-4][2] == 7
+    assert [r[1][0] for r in got[-3][1]] == ["r1", "r2", "r3", ""] and [r[1][0] for r in got[-2][1]] == ["4", "5", "6", "Bulk average", "Basalt SD"]
 
 
 def cli_rows(text, delimiter):

@@ -110,21 +110,29 @@
     return rows.slice(0, 200).filter(function (r) { return r.length > j && isOxide(plain(r[j])); }).length;
   }
   var UNIT = /^[(\[]?(wt\.?[ -]?%|wt\.? ?percent|mass ?%|weight ?%|%|ppm|ppb|\u00b5g\/g|\u03bcg\/g|mg\/kg)[)\]]?$/i;
-  var ERROR_NAME = /^\(?(\u00b1 ?|\+\/- ?)?([12] ?(s|\u03c3|sigma|sd|s\.d\.|se|s\.e\.)|\u03c3|sigma|sd|s\.d\.|st\.? ?dev\.?|stdev|std|error|err\.?)\)?$|^(\u00b1|\+\/-)$/i;
-  var MINIMUM = /^min(\.|imum)?$/i, MAXIMUM = /^max(\.|imum)?$/i, AVERAGE = /^(average|avg?\.?|ave\.?|mean)$/i;
+  var ERROR_NAME = /^\(?(\u00b1 ?|\+\/- ?)?([12][ -]?(s|\u03c3|sigma|sd|s\.d\.|se|s\.e\.)|\u03c3|sigma|sd|s\.d\.|s\.?e\.?m\.?|e\.?s\.?d\.?|st(andar)?d?\.? ?(dev(iation)?|err(or)?)\.?|stdv|std|error|err\.?|uncertainty|uncert\.?|unc\.)( ?\([12] ?(s|\u03c3|sigma|sd)\))?\)?$|^(\u00b1|\+\/-)$/i;
+  var RELATIVE = /^([12] ?)?rsd$|^rel(\.|ative) ?(st(andar)?d?\.? ?dev(iation)?|error|err|dev|deviation|uncertainty)\.?$|^(detection limits?|limits? of detection|det\.? ?lim\.?)$/i;
+  var OF_N = /\s*[(\[]?\s*\bn\s*=\s*\d+\s*[)\]]?$/i, PERCENT = /^%\s*|\s*[(\[]?(%|pct)[)\]]?$/ig;       // "Mean (n = 5)", "1s (%)"
+  /* 3: a label of relative uncertainties, in %, or of detection limits, whose sum says nothing; 2: of uncertainties;
+     1: one that ends like that ("4451 2SD") */
+  function errorLabel(l) {
+    var bare = l.replace(PERCENT, ""), end = bare.replace(/^.*[\s_](?=[^\s_]*$)/, "");
+    return RELATIVE.test(bare) || RELATIVE.test(end) || bare !== l && ERROR_NAME.test(bare) ? 3 : ERROR_NAME.test(l) ? 2 : ERROR_NAME.test(end) ? 1 : 0;
+  }
+  var MINIMUM = /^min(\.|imum)?$/i, MAXIMUM = /^max(\.|imum)?$/i, AVERAGE = /^(average|avg?\.?|ave\.?|mean)$/i, SOME_MEAN = /(^|[\s_([])(average|avg|ave|mean)($|[\s_)\].:])/i;
   /* Which of the analyses (cells under names) are no analyses but statistics of the others, by their labels:
-     uncertainties (with too little in sum for an analysis), minimum and maximum (where a table has both) with their
+     uncertainties (absolute ones with too little in sum for an analysis), minimum and maximum (where a table has both) with their
      average, and an average that is the mean of the analyses before it. One of analyses not listed is kept. */
   function statistics(labels, table, names, isOxide) {
     var ox = [], run = [], closed = false;
     names.forEach(function (h, i) { if (isOxide(plain(h))) ox.push(i); });
-    labels = labels.map(function (l) { return String(l || "").trim(); });
+    labels = labels.map(function (l) { return String(l || "").trim().replace(OF_N, ""); });
     var range = labels.some(function (l) { return MINIMUM.test(l); }) && labels.some(function (l) { return MAXIMUM.test(l); });
     return table.map(function (r, i) {
       var l = labels[i], sum = ox.reduce(function (s, k) { return s + (number(r[k]) || 0); }, 0);
-      var no = ERROR_NAME.test(l) && (range || sum < 50) || range && (MINIMUM.test(l) || MAXIMUM.test(l)) || AVERAGE.test(l) && (range && run.length > 0 || isMean(r));
-      if (no) closed = true;
-      else if (sum && !AVERAGE.test(l)) { if (closed) { run = []; closed = false; } run.push(r); }
+      var e = errorLabel(l), no = e > 2 || e && sum < 50 || e > 1 && range || range && (MINIMUM.test(l) || MAXIMUM.test(l)) || AVERAGE.test(l) && range && run.length > 0 || SOME_MEAN.test(l) && isMean(r);
+      no = !!no; if (no) closed = true;
+      else if (sum && !SOME_MEAN.test(l)) { if (closed) { run = []; closed = false; } run.push(r); }
       return no;
     });
     function isMean(r) {
@@ -259,7 +267,8 @@
       var names1 = out[0].map(plain), lc = names1.findIndex(function (h) { return h && isLabel(h); });
       if (lc < 0) lc = ox[0] ? -1 : 0;
       if (lc >= 0) {
-        var no = statistics(out.slice(1).map(function (r) { return r[lc]; }), out.slice(1), names1, isOxide);
+        var no = statistics(out.slice(1).map(function (r) {      // or in another column before the oxides, where that is empty
+          return plain(r[lc] || "") || r.slice(0, Math.max(0, ox.indexOf(true))).filter(function (c) { return c.trim(); })[0]; }), out.slice(1), names1, isOxide);
         out = out.filter(function (r, i) { var bad = i > 0 && no[i - 1]; if (bad) errors++; return !bad; });
       }
     }
