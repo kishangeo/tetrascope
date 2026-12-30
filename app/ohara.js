@@ -38,12 +38,12 @@
       if (keys[i].replace(/0/g, "o") === probe) return ALIASES[keys[i]];
     return null;
   }
-  var TOTAL_MIN = DEFS.validation.total_min, TOTAL_MAX = DEFS.validation.total_max;
+  var TOTAL_MIN = DEFS.validation.total_min, TOTAL_MAX = DEFS.validation.total_max, NEAR_ZERO = DEFS.validation.negative_as_zero;
   var VOLATILES = { H2O: 1, CO2: 1 };
   var COND_FAIL = 1e10, COND_WARN = 1e3, LEFT_WARN = 0.1, REL_TOL = 1e-9;
   var NUMBER_RE = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
   // laboratory tokens for "not detected / below detection / trace", read as 0
-  var NOT_DETECTED_RE = /^(n\.?d\.?|n\.?\/?a\.?|nan|b\.?d\.?(l\.?)?|<\s*(d\.?l\.?|b\.?d\.?l\.?|lod|loq|lld|mdl)|tr\.?|trace|nil|-9999?(\.0*)?|-{1,3}|[\u2013\u2014]|<\s*(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?)$/i;
+  var NOT_DETECTED_RE = /^(n\.?d\.?|n\.?\/?a\.?|nan|b\.?d\.?(l\.?)?|<\s*(d\.?l\.?|b\.?d\.?l\.?|lod|loq|lld|mdl)|tr\.?|trace|nil|-9999?(\.0*)?|-{1,3}|[\u2012-\u2015\u2212\u2500]|<\s*(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?)$/i;
 
   var NORM_MW = {};
   Object.keys(DEFS.norm_recipes).forEach(function (k) {
@@ -240,6 +240,9 @@
         v = 0;
       } else if (nk === "loi" && isGain(val)) {
         notes.push(key + " is negative (a gain on ignition): taken as 0");
+        v = 0;
+      } else if (isGain(val) && parseFloat(String(val).trim().replace("\u2212", "-")) >= -NEAR_ZERO) {
+        notes.push(key + " is slightly negative (" + String(val).trim() + "), as microprobes give near the detection limit: taken as 0");
         v = 0;
       } else v = toNumber(key, val);
       if (k === "FeO*" || k === "Fe2O3*") {

@@ -132,7 +132,8 @@ with the descriptive columns of the file: suite, locality and so on.)
 
 CSV files are read as in the workbench: comma, semicolon or tab separated,
 decimal commas, UTF-8, UTF-16 or Windows-1252 (Excel's plain "CSV"). A row with
-an oxide over 100 wt% is refused as a typing error.
+an oxide over 100 wt% (101.5, to allow for the analysis of a quartz) is refused
+as a typing error.
 
 Errors are one-line messages on stderr (never tracebacks), with the CSV line
 number for row problems. Exit status 0 = success, 1 = some rows or projections
@@ -309,7 +310,8 @@ and a negative LOI (a gain on ignition) is read as zero; none of them enters
 the calculations. A unit of weight per cent in the name (`SIO2(WT%)`,
 `MgO [wt%]`) is understood, so GEOROC files can be read as downloaded. A row
 of a file whose oxides add up to less than 50 wt% is refused as incomplete.
-Every other value must be a finite, non-negative number in plain decimal/scientific
+A value down to -0.05 wt% (microprobe noise near the detection limit) is read as
+zero and reported. Every other value must be a finite, non-negative number in plain decimal/scientific
 notation; negative, `NaN`, `Infinity`, hex and text values are rejected with
 a message naming the oxide. The atomic Fe3+/ΣFe
 ratio (used only when total iron is given) must lie in 0-1. Total iron may stand beside

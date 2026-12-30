@@ -176,17 +176,17 @@ function updateTotal() {
     b.setAttribute("aria-pressed", Math.abs(Number(b.dataset.fe) - Number($("feratio").value)) < 1e-9 ? "true" : "false");
   });
 }
-/* analyses are wt%: a value over 100 is a typo (1e9, 4916 for 49.16), not one to
+/* analyses are wt%: a value over 100 (101.5: a quartz can add up to a little more) is a typo (4916 for 49.16), not one to
    normalise away. The engine itself allows it, as mineral end-members pass formula masses. */
 function checkWtPercent(ox) {
   Object.keys(ox).forEach(function (k) {
-    if (NUMBER_RE.test(String(ox[k])) && parseFloat(ox[k]) > 100)
+    if (NUMBER_RE.test(String(ox[k])) && parseFloat(ox[k]) > O.DEFS.validation.oxide_max)
       throw Object.assign(new Error(k + " is " + ox[k] + " wt%; an oxide content cannot exceed 100 wt%"), { name: "InputError" });
   });
 }
 function badReason(v) {
   if (v === "" || NOT_DETECTED.test(v)) return null;
-  return !NUMBER_RE.test(v) ? "not a number" : parseFloat(v) < 0 ? "negative" : parseFloat(v) > 100 ? "over 100 wt%" : null;
+  return !NUMBER_RE.test(v) ? "not a number" : parseFloat(v) < -O.DEFS.validation.negative_as_zero ? "negative" : parseFloat(v) > O.DEFS.validation.oxide_max ? "over 100 wt%" : null;
 }
 function badValue(v) { return !!badReason(v); }
 var calcTimer = null;
@@ -232,7 +232,7 @@ grid.addEventListener("paste", function (e) {
   var text = e.clipboardData && e.clipboardData.getData("text");
   if (!text || !/[\t\n]/.test(text.trim())) return;                   // one value: an ordinary paste
   var rows = text.replace(/\r\n?/g, "\n").split("\n").filter(function (l) { return l.trim() !== ""; })
-    .map(function (l) { return l.split("\t").map(function (c) { return c.trim().replace(/^(\d*),(\d+)$/, "$1.$2"); }); });
+    .map(function (l) { return l.split("\t").map(function (c) { return CSV.value(c); }); });
   e.preventDefault();
   var said, table = null;
   if (rows.length > 1 && CSV.layout(rows, isOxideHeader)) {          // with the names, read as a file would be
@@ -241,7 +241,7 @@ grid.addEventListener("paste", function (e) {
   if (table && table.records.length) {
     var ox = {}, label = "", left = [];
     table.header.forEach(function (h) {
-      var k = guessColumn(h), v = String(table.records[0][h]).trim().replace(/^(\d*),(\d+)$/, "$1.$2");
+      var k = guessColumn(h), v = CSV.value(table.records[0][h]);
       if (k === "__label" || h === "") label = label || v;
       else if (!v || (k === "H2O" && /^[-\u2212]/.test(v))) return;          // a gain on ignition: no water
       else if (k === "Fe2O3*" && NUMBER_RE.test(v)) ox["FeO*"] = (Number(v) * 2 * O.MW.FeO / O.MW.Fe2O3).toFixed(3);
@@ -1403,13 +1403,16 @@ function recordsFromCSV(table, map) {
     err.unknown = bad;
     throw err;
   }
+  var beside = "", besides = 0;           // values given with their uncertainty
   var out = parsed.records.map(function (r) {
     var ox = {}, opts = {}, err = null;
     // a decimal comma (semicolon or tab files from European spreadsheets) is read as a point
     function dec(v) { v = String(v).trim(); return /^\d*,\d+$/.test(v) ? v.replace(",", ".") : v; }
     use.forEach(function (h) { if (r[h] !== undefined && String(r[h]).trim() !== "") {
       var bare = h.replace(/\s*[\[(]\s*(wt\.?\s*%?|mass\s*%|%)\s*[\])]$/i, "");       // "SiO2 (wt%)" is kept as SiO2
-      ox[ox.hasOwnProperty(bare) ? h : bare] = dec(r[h]); } });
+      var v = CSV.value(r[h]);
+      if (v !== dec(r[h]) && /[(\u00b1]|\+\/-/.test(r[h]) && isOxideHeader(h)) { beside = beside || String(r[h]).trim(); besides++; }
+      ox[ox.hasOwnProperty(bare) ? h : bare] = v; } });
     var meta = {}; parsed.header.forEach(function (h) { var v = dec(r[h]); if (v !== "") meta[h] = v; });
     if (feKey && String(r[feKey]).trim() !== "") {
       var fv = dec(r[feKey]);
@@ -1431,6 +1434,8 @@ function recordsFromCSV(table, map) {
   out.turned = !!table.turned;
   var sets = table.sets || [];
   out.note = [out.turned ? "one sample per column" : "", sets.length ? "of " + sets.length + " sets of oxides, " + sets[table.set].name + " is read" : "",
+    (table.moved || []).length ? "the header comes again with other columns in line" + (table.moved.length > 1 ? "s " : " ") + firstOf(table.moved) + ", and the rows below follow it" : "",
+    besides ? "the uncertainty in " + besides + " value(s) such as " + beside + " is not used" : "",
     table.errors ? table.errors + (out.turned ? " column(s)" : " row(s)") + " of uncertainties or statistics left out" : "",
     table.blocks ? table.blocks + " group(s) without a full analysis (cations, moles) left out" : "", blank.length ? blank.length + (out.turned ? " column(s)" : " row(s)") + " without oxide values left out"
     + (function (n) { return n.length ? ": " + n.slice(0, 3).join(", ") + (n.length > 3 ? ", \u2026" : "") : ""; })(blank.map(function (r) { return String(r.label || "").trim(); }).filter(Boolean)) : ""].filter(Boolean).join("; ");

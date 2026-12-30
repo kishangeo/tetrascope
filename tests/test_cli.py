@@ -213,7 +213,8 @@ def test_incomplete_row_is_refused():
 def test_empty_spreadsheet_columns():
     assert _components(_csv("label,SiO2,Al2O3,MgO,CaO,,\na,49.5,13.5,11,10.5,,\n"))["label"] == "a"
     rc, _, err = cli("--csv", _csv("label,SiO2,MgO,\na,50,50,7\n"))
-    assert rc == 1 and "without a name" in err
+    assert rc == 2 and "column 4 has values ('7') but is without a name" in err
+    assert cli("--csv", _csv("label,SiO2,MgO,\na,50,50,7\n"), "--lenient")[0] == 0
 
 
 def test_assumptions_grouped_by_step():
@@ -276,6 +277,23 @@ def test_workbook_sheets_and_repeated_analyses():
             fh.truncate(200)
         rc, _, err = cli("--csv", path)
         assert rc == 2 and "incomplete or damaged" in err
+    finally:
+        os.remove(path)
+
+
+def test_header_repeated_in_another_order_and_uncertainties():
+    """The rows below a second header follow its own order; 50 (1.2) and -0.01 are read, -0.2 is refused."""
+    text = ("Sample,SiO2,Al2O3,Cr2O3,MgO,CaO\na,50 (1.2),14(1),-0.01,20,12\n\nSample,SiO2 wt%,Cr2O3,Al2O3,MgO,CaO\n"
+            "b,50,\u22120.01,14,20 \u00b1 0.3,12\nc,50,-0.2,14,20,12\n")
+    fd, path = tempfile.mkstemp(suffix=".csv")
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    try:
+        rc, out, err = cli("--csv", path, "--table")
+        a, b = [line.split(",", 1)[1] for line in out.splitlines()[1:]]
+        assert rc == 1 and a == b, out
+        assert "in line 4, and the rows below follow it" in err and "in 3 value(s) such as 50 (1.2)" in err
+        assert "line 6: 'Cr2O3' is negative" in err, err
     finally:
         os.remove(path)
 

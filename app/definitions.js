@@ -811,6 +811,8 @@
   }
  ],
  "validation": {
+  "negative_as_zero": 0.05,
+  "oxide_max": 101.5,
   "total_max": 102.0,
   "total_min": 97.0
  }

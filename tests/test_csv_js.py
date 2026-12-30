@@ -128,6 +128,9 @@ def test_command_line_reads_tables_as_the_workbench_does():
         "Standard deviation (1s),1,1,1\n%RSD,40,20,30\nDetection limit,0.1,0.1,0.1\nCV,34,24,2\nMean (n=9),50,9,11\n",
         "Sample,Phase,SiO2,MgO,CaO\nr1,Ol,40,49,1\nr2,Ol,41,48,1\n,Max,41,49,1\n,Min,40,48,1\n,Avg,40.5,48.5,1\n,St Dev,0.7,0.7,0\nr3,Px,52,20,20\n,Px,53,20,19\n",
         "No.,SiO2,MgO,CaO\n4,50,8,11\n5,51,9,11\n77 Average,50.5,8.5,11\n77 2SD,1,1,1\n77 RSD,40,20,30\n6,52,9,11\nBulk average,50,9,11\nBasalt SD,50,9,11\n",
+        "Sample,SiO2,MgO,CaO,Total\na,50,9,11,70\nSample,SiO2,MgO,CaO,Total\nb,51,9,11,71\n\nSample,SiO2,CaO,MgO,K2O,Na2O\n,wt%,wt%,wt%,wt%,wt%\nc,52 (1),11,9,1,2\nd,53,11,9\n",
+        ",Melt,,,Cpx,,\nRun,SiO2,MgO,CaO,SiO2,MgO,CaO\na,50,9,11,52,17,20\nb,51,9,11,52,17,20\nRun,MgO,SiO2,CaO,MgO,SiO2,CaO\nc,9,52,11,17,52,20\n",
+        ",EPMA,,,LA-ICP-MS,,\nRun,SiO2,MgO,CaO,SiO2 (wt.%),MgO (wt.%),CaO (wt.%)\na,50,9,11,51,9,11\nb,50,9,11,,,\n",
         "Run,SiO2,MgO,CaO,SiO2,MgO,CaO\na,1,1,1,50,20,20\n",
     ]
     script = ("const C=require(process.argv[1]);let t='';process.stdin.on('data',d=>t+=d).on('end',()=>{"
@@ -147,8 +150,12 @@ def test_command_line_reads_tables_as_the_workbench_does():
                                     input=json.dumps(jobs).encode(), capture_output=True).stdout)
     for t, a, b in zip(texts, got, expected):
         assert a == b, (t, a, b)
-    assert [r[1][0] for r in got[-4][1]] == ["a", "b", "CV", "Mean (n=9)"] and got[-4][2] == 7
-    assert [r[1][0] for r in got[-3][1]] == ["r1", "r2", "r3", ""] and [r[1][0] for r in got[-2][1]] == ["4", "5", "6", "Bulk average", "Basalt SD"]
+    assert [r[1][0] for r in got[-7][1]] == ["a", "b", "CV", "Mean (n=9)"] and got[-7][2] == 7
+    assert [r[1][0] for r in got[-6][1]] == ["r1", "r2", "r3", ""] and [r[1][0] for r in got[-5][1]] == ["4", "5", "6", "Bulk average", "Basalt SD"]
+
+    assert [dict(zip(got[-4][0], r[1])).get("MgO") for r in got[-4][1]] == ["9"] * 4 and got[-4][0][-2:] == ["K2O", "Na2O"]
+    assert [r[1][1:4] for r in got[-3][1]] == [["50", "9", "11"], ["51", "9", "11"], ["52", "9", "11"]]
+    assert got[-2][0][4] == "SiO2 (wt.%) (LA-ICP-MS)"
 
 
 def cli_rows(text, delimiter):

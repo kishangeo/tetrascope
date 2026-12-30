@@ -29,7 +29,7 @@ import sys
 from functools import lru_cache
 
 from .api import Composition, available_projections, project, report
-from .components import (_NUMBER_RE, ALIASES, IGNORED, MW, VOLATILES, InputError,
+from .components import (_NUMBER_RE, ALIASES, DEFS, IGNORED, MW, VOLATILES, InputError,
                          _normkey, fe_ratio_from_fo2, parse_oxides, suggest,
                          unknown_columns)
 from .defs import DEFS
@@ -93,6 +93,23 @@ def _decimal_comma(value):
     return v.replace(",", ".") if re.match(r"^\d*,\d+$", v) else value
 
 
+# a value with its uncertainty: 53.87 (1.06), 39.6(5), 50.1 \u00b1 0.3
+_WITH_ERROR = re.compile(r"([<~]?\s*[-+\u2212]?(?:[0-9]+[.,\u00b7]?[0-9]*|[.,\u00b7][0-9]+))\s*"
+                         r"(?:\(\s*<?\s*[0-9.,\u00b7]+\s*\)?|(?:\u00b1|\+/-)\s*[0-9.,\u00b7]+)$")
+
+
+def _value(cell):
+    """The text of an oxide cell as the engine reads it: without the
+    uncertainty, with a point for a decimal comma or a raised point, and with
+    an ordinary minus sign."""
+    v = cell.strip()
+    m = _WITH_ERROR.match(v)
+    v = m.group(1) if m else v
+    if re.match(r"[-\u2212]?[0-9]*[,\u00b7][0-9]+$", v):
+        return re.sub("[,\u00b7]", ".", v).replace("\u2212", "-")
+    return "-" + v[1:] if re.match(r"\u2212[0-9.]+$", v) else v
+
+
 def _bare(col):
     """'Si02 (wt%)' -> 'Si02'."""
     bare = re.sub(r"\s+|\[.*?\]|\((wt\.?%?|mass%|m%|%|pct)\)", "", col, flags=re.I)
@@ -124,7 +141,7 @@ def _check_wt_percent(oxides):
         if key not in MW and key not in ("FeO*", "Fe2O3*"):
             continue                        # not read by the model (a ppm column, say)
         try:
-            too_big = float(v) > 100
+            too_big = float(v) > DEFS["validation"]["oxide_max"]
         except (TypeError, ValueError):
             continue
         if too_big:
@@ -241,7 +258,8 @@ def _num(cell):
 
 
 def _is_number(cell):
-    return bool(_NUMBER.match(cell.strip()))
+    cell = cell.strip()
+    return bool(_NUMBER.match(cell) or _WITH_ERROR.match(cell))
 
 
 def _plain(cell):
@@ -325,10 +343,10 @@ def _sets(rows, i):
     head, sets, seen = [_plain(c) for c in rows[i][1]], [], set()
     for j, h in enumerate(head):
         if _is_oxide(h):
-            if not sets or h.lower() in seen:
+            if not sets or _same_oxide(h) in seen:
                 sets.append([])
                 seen = set()
-            seen.add(h.lower())
+            seen.add(_same_oxide(h))
             sets[-1].append(j)
     if len(sets) < 2 or len(sets[0]) < 3:
         return []
@@ -462,6 +480,57 @@ def _turn(rows, j):
             errors, len(blocks) - len(kept))
 
 
+def _same_oxide(h):
+    """The name without its unit: 'SiO2 (wt.%)' and 'SiO2 wt%' are sio2."""
+    return re.sub(r"[\[(](wt|mass|%)[^)\]]*[)\]]|(wt\.?|mass)?%$", "",
+                  re.sub(r"\s+", "", _plain(h).lower()))
+
+
+def _reheaded(rows, used, sets):
+    """A header row that comes again below: the rows after it follow its own
+    order of the oxides. -> (rows, places of headers with another order)."""
+    head = [_plain(h) for h in rows[0][1]]
+    cols = [j for j, u in enumerate(used) if u]
+    where = {_same_oxide(head[j]): j for j in cols}
+    lo, hi = (cols[0], cols[-1]) if sets else (0, 10 ** 9)
+    out, moved, move, after = [], [], None, False
+    for line, r in rows[1:]:
+        found = [(_same_oxide(c), j) for j, c in enumerate(r)
+                 if lo <= j <= hi and _is_oxide(c)]
+        at = dict(found)
+        no_numbers = not any(_is_number(_get(r, j)) for j in cols)
+        if len(found) > 2 and len(at) == len(found) and no_numbers:
+            move = None if len(at) == len(cols) and all(
+                where.get(k) == j for k, j in at.items()) else at
+            if move:
+                moved.append(line)
+                names = {k: _plain(r[j]) for k, j in found}
+            after = True
+            continue
+        if (after and no_numbers
+                and sum(bool(_UNIT.match(c.strip())) for c in r) > 1):
+            after = False
+            continue
+        after = False
+        if move:
+            s = list(r)
+            for j in cols + list(move.values()):
+                if j < len(s):
+                    s[j] = ""
+            for k, j in move.items():
+                c = _get(r, j)
+                if k not in where:
+                    if not c.strip():
+                        continue
+                    where[k] = len(head)
+                    head.append(names[k])
+                s += [""] * (where[k] + 1 - len(s))
+                s[where[k]] = c
+            r = s
+        out.append((line, r))
+    return [(rows[0][0], head)] + out, moved
+
+
 def _arrange(rows, choice=None):
     """[(place, cells)] of a table as published -> the same with one header
     row above the analyses, and notes on what was left out. As arrange() in
@@ -509,6 +578,16 @@ def _arrange(rows, choice=None):
                 for h, o, u in zip(head, ox, units + [""] * len(head))]
         del out[1]
     if not turned:
+        out, moved = _reheaded(out, ox, bool(sets))
+        ox += [True] * (len(out[0][1]) - len(head))
+        head += out[0][1][len(head):]
+        first += head[len(first):]
+        if moved:
+            notes.append("the header comes again with other columns in line%s "
+                         "%s, and the rows below follow it" % (
+                             "s" if len(moved) > 1 else "",
+                             ", ".join(map(str, moved[:3]))
+                             + (", ..." if len(moved) > 3 else "")))
         lab = next((i for i, h in enumerate(first) if h and _is_label(h)),
                    None if ox[0] else 0)
         if lab is not None:
@@ -597,6 +676,15 @@ def read_rows(path, table, patterns, lenient, choice=None):
         raise UsageError("%s line %d: no oxide column in the header line, and "
                          "no table with one sample per column"
                          % (path, top))
+    nameless = [i for i, h in enumerate(header)
+                if i in filled and i != label_col
+                and (not h or h.startswith("unnamed "))]
+    if nameless and not lenient:
+        i = nameless[0]
+        raise UsageError(
+            "%s: column %d has values (%s) but is without a name. Name it, or "
+            "use --lenient." % (path, i + 1, next(
+                "'%s'" % c[i].strip() for _, c in table if _get(c, i).strip())))
     bad = unknown_columns([header[i] for i in use])
     if bad and not lenient:
         # checked once on the header, so a typo is one clear message
@@ -618,16 +706,12 @@ def read_rows(path, table, patterns, lenient, choice=None):
                 and not _is_oxide(h)]
     if not table:
         raise UsageError("%s has a header but no analyses" % path)
+    beside = []                                 # values given with their uncertainty
     for line, row in table:
         if len(row) > len(header):
             yield line, None, InputError(
                 "%d fields but the header has %d (unquoted comma?)"
                 % (len(row), len(header))), {}, {}
-            continue
-        if any(not h and v.strip() for i, (h, v) in enumerate(zip(header, row))
-               if i != label_col):
-            yield line, None, InputError(
-                "a value under a column without a name"), {}, {}
             continue
         label = (row[label_col].strip() if label_col is not None
                  and label_col < len(row) else "") or _at(line)
@@ -635,8 +719,11 @@ def read_rows(path, table, patterns, lenient, choice=None):
                               if i < len(row)):
             yield line, label, None, {}, {}
             continue
+        ox = {header[i]: _value(row[i]) for i in use if i < len(row)}
+        for i in oxides:
+            if i < len(row) and _WITH_ERROR.match(row[i].strip()):
+                beside.append(row[i].strip())
         row = [_decimal_comma(v) for v in row]
-        ox = {header[i]: row[i] for i in use if i < len(row)}
         own = {h: row[i].strip() if i < len(row) else ""
                for i, h in own_cols}
         try:
@@ -645,6 +732,9 @@ def read_rows(path, table, patterns, lenient, choice=None):
             yield line, label, exc, {}, {}
             continue
         yield line, label, ox, opts, own
+    if beside:
+        sys.stderr.write("ohara: %s: the uncertainty in %d value(s) such as %s "
+                         "is not used\n" % (path, len(beside), beside[0]))
 
 
 STEP_HEADINGS = {"input": "reading the analysis",

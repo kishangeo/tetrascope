@@ -36,6 +36,7 @@ ALIASES = dict(DEFS["aliases"])
 IGNORED = {c.lower(): c for c in DEFS["ignored_components"]}
 TOTAL_MIN = DEFS["validation"]["total_min"]
 TOTAL_MAX = DEFS["validation"]["total_max"]
+NEAR_ZERO = DEFS["validation"]["negative_as_zero"]
 VOLATILES = ("H2O", "CO2")
 
 
@@ -58,7 +59,7 @@ _NUMBER_RE = re.compile(r"^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$")
 _NOT_DETECTED_RE = re.compile(
     r"^(n\.?d\.?|n\.?/?a\.?|nan|b\.?d\.?(l\.?)?"
     r"|<\s*(d\.?l\.?|b\.?d\.?l\.?|lod|loq|lld|mdl)|tr\.?|trace|nil|-9999?(\.0*)?|-{1,3}"
-    r"|[\u2013\u2014]|<\s*(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?)$", re.I)
+    r"|[\u2012-\u2015\u2212\u2500]|<\s*(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?)$", re.I)
 
 
 def _to_number(key, val):
@@ -138,6 +139,8 @@ def parse_oxides(raw, fe_ratio=0.15, lenient=False):
       * values of unused components are not read at all;
       * a negative loss on ignition (a gain, from oxidation of iron) is read
         as 0 and reported; volatiles do not enter the calculations;
+      * a value down to -0.05 wt%, as microprobes give near the detection
+        limit, is read as 0 and reported;
       * every other value must be a finite, non-negative number;
       * `fe_ratio` (atomic Fe3+/total Fe, used only for total-iron input)
         must be a finite number between 0 and 1;
@@ -186,6 +189,10 @@ def parse_oxides(raw, fe_ratio=0.15, lenient=False):
             v = 0.0
         elif nk == "loi" and _is_gain(val):
             notes.append("%s is negative (a gain on ignition): taken as 0" % key)
+            v = 0.0
+        elif _is_gain(val) and float(str(val).strip().replace("\u2212", "-")) >= -NEAR_ZERO:
+            notes.append("%s is slightly negative (%s), as microprobes give near the "
+                         "detection limit: taken as 0" % (key, str(val).strip()))
             v = 0.0
         else:
             v = _to_number(key, val)

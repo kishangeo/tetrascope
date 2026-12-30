@@ -296,6 +296,10 @@ async function projected(page) {
     t = await report("2 plotted");
     assert(/line 4: the same oxide values/.test(t) && await page.evaluate(() => document.activeElement.id) === "onceOnly", t);
     await page.click("#onceOnly"); await report("3 plotted");
+    // a second header with another order of the oxides; values with their uncertainty, or slightly negative
+    await load("again.csv", "Sample,SiO2,Al2O3,Cr2O3,MgO,CaO\na,50 (1.2),14,-0.01,20,12\nSample,SiO2,Cr2O3,Al2O3,MgO,CaO\nb,51,0.1,14,20,12\nc,51,0.1,14,20,-2\n");
+    t = await report("again.csv");
+    assert(/2 plotted/.test(t) && /other columns in line 3, and the rows below follow it/.test(t) && /uncertainty in 1 value\(s\) such as 50 \(1.2\)/.test(t) && /line 5: 'CaO' is negative/.test(t), t);
     // a workbook cut off in the middle says so; a cancelled import leaves the report as it was
     await page.setInputFiles("#csvFile", { name: "cut.xlsx", mimeType: "application/zip", buffer: zip({ "xl/workbook.xml": "<workbook/>" }).subarray(0, 40) });
     t = await report("cut.xlsx");
