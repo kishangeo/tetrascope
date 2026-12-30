@@ -120,6 +120,7 @@ ohara --csv data/yoder_tilley_1962_table2.csv --ignore-columns "n_*" --projectio
 
 ```bash
 ohara --csv data/example_suite.csv --projection cmas_ol_CS_MS_A --table
+ohara --csv etna.csv hawaii.csv --table        # several files in one table, with a column "source file"
 ```
 
 (`--table` writes the coordinates as CSV, one row per sample, with the same
@@ -289,8 +290,8 @@ give a wrong result. Descriptive CSV columns (label, rock, locality, total,
 ...) are skipped automatically; others can be skipped with `--ignore-columns`
 (globs allowed) or, deliberately, with `--lenient` / the "lenient import"
 checkbox, which ignores unknown columns and lists them in the assumptions. In
-the workbench, a file (dropped anywhere on the page or
-chosen) may also be a table as published (samples in columns, titles, a row of
+the workbench, one or more files (dropped anywhere on the page or
+chosen) are plotted together. A file may also be a table as published (samples in columns, titles, a row of
 units, uncertainty columns), and one with unknown columns opens a column check: every column with its first values and
 how it will be read, and a guess for each unknown one (units such as `(wt%)`,
 `_wt` or `%` are ignored, `Si02` becomes SiO2), which can be changed to another

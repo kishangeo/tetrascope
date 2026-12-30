@@ -23,7 +23,7 @@ def test_rows_without_oxides_and_utf8_output():
                            cwd=ROOT, capture_output=True)
         assert p.returncode == 0, p.stderr
         assert len(p.stdout.splitlines()) == 2 and "Kr\u00fdsuv\u00edk" in p.stdout.decode("utf-8")
-        assert b"2 row(s) without oxide values left out (lines 3, 4)" in p.stderr
+        assert b"2 row(s) without oxide values left out (line 3, line 4)" in p.stderr
     finally:
         os.remove(path)
     path = _csv("label,SiO2,MgO\nB,,\n")
@@ -258,6 +258,35 @@ def test_table_output():
         js = fh.read()
     web = [k for name in ("FELSIC", "MAFIC") for k in re.findall(r'"(\w+)"', re.search(r"var %s = \[(.*?)\]" % name, js, re.S).group(1))]
     assert rows[0][11:-1] == web and rows[0][-1] == "mg_number"
+
+
+def test_rows_without_a_major_oxide():
+    path = _csv("label,SiO2,MgO,CaO\na,50,9,40\nb,50,40,\nc,50,,40\n")
+    try:
+        rc, out, err = cli("--csv", path, "--table")       # no Al2O3 in the file at all: that is not reported
+        assert rc == 0 and len(out.splitlines()) == 4 and "2 row(s) without a value for a major oxide read as 0 (line 3, line 4)" in err, err
+        rc, out, err = cli("--csv", path, "--table", "--complete")
+        assert rc == 0 and len(out.splitlines()) == 2 and "major oxide left out (line 3, line 4)" in err, err
+    finally:
+        os.remove(path)
+
+
+def test_several_files_in_one_table():
+    import csv as _c
+    with tempfile.TemporaryDirectory() as d:
+        for name, text in (("a.csv", "label,Location,SiO2,Al2O3,MgO,CaO\nm,Koyna,50,14,9,11\nhalf,Koyna,20,1,1,1\n"),
+                           ("b.csv", "SAMPLE NAME,LOCATION,Rock,SIO2(WT%),Al2O3,MgO,CaO\nd,ETNA,x,48,15,8,10\nnone,ETNA,x,,,,\n")):
+            with open(os.path.join(d, name), "w") as fh:
+                fh.write(text)
+        a, b = os.path.join(d, "a.csv"), os.path.join(d, "b.csv")
+        for args in (("--csv", a, b), ("--csv", a, "--csv", b), ("--csv", os.path.join(d, "*.csv"))):
+            rc, out, err = cli(*args, "--table")
+            rows = [[r[0]] + r[r.index("mg_number") + 1 if "mg_number" in r else 33:] for r in _c.reader(out.splitlines())]
+            assert rc == 1 and rows == [["label", "Location", "source file", "Rock"], ["m", "Koyna", "a.csv", ""], ["d", "ETNA", "b.csv", "x"]], (rows, err)
+            assert a + " line 3: the oxides add up" in err and "left out (" + b + " line 3)" in err, err
+        rep = json.loads(cli("--csv", a, b, "--json")[1])
+        assert [(r["csv_file"], r["csv_line"]) for r in rep] == [(a, 2), (b, 2)]
+        assert cli("--csv", os.path.join(d, "none*.csv"))[0] == 2
 
 
 def test_readme_python_example():

@@ -7,6 +7,7 @@ Examples
   ohara --csv data/example_suite.csv --projection basalt_ab_Di_Ol_Qz
   ohara --csv data/yoder_tilley_1962_table2.csv --ignore-columns "n_*"
   ohara --csv rocks.csv --projection cmas_ol_CS_MS_A --table > coordinates.csv
+  ohara --csv etna.csv hawaii.csv --table > norms.csv
   ohara --list
 
 Exit status: 0 success; 1 some CSV rows or projections could not be
@@ -18,8 +19,10 @@ from __future__ import annotations
 import argparse
 import csv
 import fnmatch
+import glob
 import io
 import json
+import os
 import re
 import sys
 
@@ -282,11 +285,17 @@ def _csv_text(s):
 
 def _write_table(head, rows, owns):
     """CSV on stdout: the results, then the descriptive columns of the file;
-    one of those named like a result gets " (file)"."""
-    names = list(dict.fromkeys(h for own in owns for h in own))
+    one of those named like a result gets " (file)". LOCATION in one file and
+    Location in the next are one column."""
+    names = {}
+    for own in owns:
+        for h in own:
+            names.setdefault(h.lower(), h)
+    owns = [{h.lower(): v for h, v in own.items()} for own in owns]
     taken = {h.lower() for h in head}
     w = csv.writer(sys.stdout, lineterminator="\n")
-    w.writerow(head + [h + " (file)" if h.lower() in taken else h for h in names])
+    w.writerow(head + [h + " (file)" if k in taken else h
+                       for k, h in names.items()])
     for row, own in zip(rows, owns):
         w.writerow(row + [_csv_text(own.get(h, "")) for h in names])
 
@@ -358,6 +367,17 @@ def _print_projection(res):
         print("   ! %s" % w)
 
 
+def _given(ox):
+    """The major oxides a row has a value for."""
+    return {ALIASES.get(_normkey(h)) for h, v in ox.items()
+            if v.strip()} & {"SiO2", "Al2O3", "MgO", "CaO"}
+
+
+def _lines(text, at):
+    sys.stderr.write("ohara: %d row(s) %s (%s%s)\n" % (
+        len(at), text, ", ".join(at[:3]), ", ..." if len(at) > 3 else ""))
+
+
 def _err(msg):
     sys.stderr.write("ohara: error: %s\n" % msg)
 
@@ -366,7 +386,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="ohara", description="O'Hara basalt-"
                                  "tetrahedron projection calculator")
     ap.add_argument("--oxides", help="comma-separated OXIDE=wt%% pairs")
-    ap.add_argument("--csv", help="CSV file, one analysis per row")
+    ap.add_argument("--csv", nargs="+", action="extend", metavar="FILE",
+                    help="CSV file(s), one analysis per row; *.csv works too")
     ap.add_argument("--label", default="sample")
     ap.add_argument("--projection", action="append", default=[],
                     help="projection id (repeatable); default: all valid ones")
@@ -392,6 +413,9 @@ def main(argv=None):
     ap.add_argument("--lenient", action="store_true",
                     help="ignore (and report) unrecognised oxide columns "
                          "instead of stopping")
+    ap.add_argument("--complete", action="store_true",
+                    help="with --csv: leave out rows without a value for "
+                         "SiO2, Al2O3, MgO or CaO (otherwise read as 0)")
     ap.add_argument("--json", action="store_true", help="machine-readable output")
     ap.add_argument("--table", action="store_true",
                     help="CSV, one row per sample: the coordinates in the "
@@ -425,22 +449,31 @@ def main(argv=None):
             raise UsageError("give --oxides or --csv")
         samples = []
         if args.oxides:
-            samples.append((None, args.label, _parse_pairs(args.oxides), {}, {}))
+            samples.append((None, args.label, _parse_pairs(args.oxides), {}, {}, ""))
         if args.csv:
             patterns = [p.strip() for p in args.ignore_columns.split(",")
                         if p.strip()]
-            samples.extend(read_csv(args.csv, patterns, args.lenient))
-        samples = list(samples)
+            files = [f for name in args.csv for f in
+                     (sorted(glob.glob(name)) if not os.path.exists(name)
+                      else []) or [name]]       # Windows shells leave *.csv
+            for path in files:
+                samples.extend(row + (path,) for row in
+                               read_csv(path, patterns, args.lenient))
     except UsageError as exc:
         _err(exc)
         return 2
 
     out, steps, owns, failures, empty = [], [], [], 0, []
-    for line, label, ox, row_opts, own in samples:
+    several = len({row[5] for row in samples}) > 1
+    has, partial = {}, []                   # major oxides of each file
+    for line, _, ox, _, _, path in samples:
+        if line and isinstance(ox, dict):
+            has.setdefault(path, set()).update(_given(ox))
+    for line, label, ox, row_opts, own, path in samples:
+        where = ("%s line %d" % (path, line)) if line else "--oxides"
         if ox is None:
-            empty.append(line)
+            empty.append(where if several else "line %d" % line)
             continue
-        where = ("%s line %d" % (args.csv, line)) if line else "--oxides"
         try:
             if isinstance(ox, InputError):
                 raise ox
@@ -450,6 +483,10 @@ def main(argv=None):
                     if k not in VOLATILES) < 50:      # as in the workbench
                 raise InputError("the oxides add up to less than 50 wt%: "
                                  "not a full analysis")
+            if line and _given(ox) != has[path]:
+                partial.append(where if several else "line %d" % line)
+                if args.complete:
+                    continue
             settings = dict(fe_ratio=args.fe_ratio, plag_mode=args.plag_mode,
                             vertex_weights=args.vertex_weights)
             redox = None
@@ -490,6 +527,10 @@ def main(argv=None):
                     source="", warnings=[str(exc)], components={}))
         if line:
             rep["csv_line"] = line
+            if several:
+                rep["csv_file"] = path
+                own = dict(own)
+                own.setdefault("source file", os.path.basename(path))
         out.append(rep)
         steps.append(comp.assumption_steps)
         owns.append(own)
@@ -510,10 +551,10 @@ def main(argv=None):
                 _print_projection(res)
             print()
     if empty:       # database files: rows with trace elements or isotopes alone
-        sys.stderr.write("ohara: %d row(s) without oxide values left out "
-                         "(line%s %s%s)\n" % (len(empty), "s" if len(empty) > 1 else "",
-                                              ", ".join(map(str, empty[:3])),
-                                            ", ..." if len(empty) > 3 else ""))
+        _lines("without oxide values left out", empty)
+    if partial:
+        _lines("without a value for a major oxide " + (
+            "left out" if args.complete else "read as 0"), partial)
     if failures:
         sys.stderr.write("ohara: %d problem(s) reported above; %d sample(s) "
                          "computed\n" % (failures, len(out)))

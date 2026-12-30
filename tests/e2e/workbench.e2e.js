@@ -652,6 +652,33 @@ async function projected(page) {
     await page.reload(); await page.waitForFunction(() => window.tetrascopeReady && /plotted/.test(document.getElementById("csvReport").textContent));
     assert(await page.textContent("#csvReport") === rep, "report after a reload");
     await page.click('[data-mode="dataset"]');
+    // rows without a major oxide can be left out, also after a reload
+    await page.click("#wholeOnly");
+    const whole = await page.textContent("#csvReport");
+    assert(/: 4 plotted, 3 skipped/.test(whole) && /line 5 of db.csv: no value for a major oxide/.test(whole), whole);
+    await page.reload(); await page.waitForFunction(() => window.tetrascopeReady && /plotted/.test(document.getElementById("csvReport").textContent));
+    assert(await page.textContent("#csvReport") === whole, "rows left out are back after a reload");
+    await page.click('[data-mode="dataset"]');
+    await page.click("#wholeOnly");
+    assert(await page.textContent("#csvReport") === rep, "rows are not plotted again");
+    // several files at once: one column check for files with the same header, one bad file does not stop the others
+    await page.uncheck("#csvAdd", { force: true });
+    const csv = (name, text) => ({ name, mimeType: "text/csv", buffer: Buffer.from(text) }), odd = "label,Mystery,SiO2,Al2O3,MgO,CaO\n";
+    await page.setInputFiles("#csvFile", [csv("a.csv", odd + "a1,x,50,14,9,11\n"), csv("b.xls", "x"), csv("a.csv", odd + "a2,y,48,15,10,11\n"), csv("c.csv", "label,Other,SiO2,Al2O3,MgO,CaO\nc1,z,47,15,10,11\n"),
+      csv("d.csv", "label,SiO2,Al2O3,MgO,CaO\nd1,51,14,8,11\n")]);
+    await page.waitForSelector("#dlgMap[open]");
+    await page.click("#mapGo");
+    await page.waitForFunction(() => /^c.csv/.test(document.getElementById("mapIntro").textContent) && document.getElementById("dlgMap").open);
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => /left out/.test(document.getElementById("csvReport").textContent));
+    const many = await page.textContent("#csvReport");
+    assert(/^a.csv \+ a.csv \(2\) \+ d.csv: 3 plotted/.test(many) && /b.xls: save the table as .xlsx/.test(many) && /c.csv: left out/.test(many), many);
+    assert(await page.locator("#csvReport details").count() === 0, "nothing was left out of the files that were read");
+    // the collection joins the dataset
+    await page.click('[data-mode="sample"]'); await page.click("#saveSample");
+    await page.click('[data-mode="collection"]'); await page.click("#addCollection");
+    assert(/^a.csv and 3 more files: 4 plotted/.test(await page.textContent("#csvReport")), await page.textContent("#csvReport"));
+    await page.click('[data-mode="dataset"]');
     await page.click("#dropcsv");
     assert(!(await page.locator("#addRow").isVisible()) && !(await page.isChecked("#csvAdd")), "add switch left on");
   });

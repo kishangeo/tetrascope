@@ -456,15 +456,15 @@
       <h2 class="sec">Dataset</h2>
       <button class="btn ghost" id="loadYT" style="width:100%">Load Yoder &amp; Tilley (1962) Table 2</button>
       <label class="drop" id="dropzone" for="csvFile">
-        <b>Drop an Excel, CSV or TSV file here (or anywhere on the page)</b><span>or click to browse</span>
-        <input type="file" id="csvFile" accept=".csv,.tsv,.txt,.xlsx,.xlsm,text/csv" class="sr-only">
+        <b>Drop Excel, CSV or TSV files here (or anywhere on the page)</b><span>or click to browse; several files are plotted together</span>
+        <input type="file" id="csvFile" multiple accept=".csv,.tsv,.txt,.xlsx,.xlsm,text/csv" class="sr-only">
       </label>
       <details class="paste" id="pasteBox"><summary>Paste raw CSV</summary>
         <textarea id="csv" spellcheck="false" placeholder="label,SiO2,TiO2,Al2O3,Fe2O3,FeO,MgO,CaO,Na2O,K2O" aria-label="CSV data" style="margin-top:6px"></textarea>
         <div class="row"><button class="btn ghost sm" id="loadcsv">Plot pasted text</button></div>
       </details>
       <div id="csvReport" class="muted" style="margin-top:8px" role="status"></div>
-      <label class="check hidden" id="addRow"><input type="checkbox" id="csvAdd"> Add the next file to this dataset</label>
+      <label class="check hidden" id="addRow"><input type="checkbox" id="csvAdd"> Add the next files to this dataset</label>
       <label class="check"><input type="checkbox" id="csvLenient"> Lenient import: ignore unrecognised columns</label>
       <label class="check"><input type="checkbox" id="showDataLabels"> Label dataset points on the diagram</label>
       <div id="colorByRow" class="hidden" style="margin-top:6px">
@@ -505,6 +505,7 @@
       <ul class="collection" id="collection"></ul>
       <div class="row" id="collectionActions">
         <button class="btn ghost sm" id="plotCollection">Plot all as dataset</button>
+        <button class="btn ghost sm hidden" id="addCollection">Add to the dataset</button>
         <button class="btn ghost sm" id="exportCollection">Export CSV</button>
       </div>
     </div>
@@ -725,7 +726,7 @@
     </div>
   </div>
 </dialog>
-<div id="dropOverlay" class="dropoverlay hidden" aria-hidden="true"><div>Drop a CSV or TSV file to plot it as a dataset</div></div>
+<div id="dropOverlay" class="dropoverlay hidden" aria-hidden="true"><div>Drop Excel, CSV or TSV files to plot them as a dataset</div></div>
 <dialog id="dlgNews" aria-labelledby="newsTitle">
   <div class="dlg-head"><h3 id="newsTitle">What's new</h3><button class="dlg-close" data-close aria-label="Close">&times;</button></div>
   <div class="dlg-body" id="newsBody"></div>
