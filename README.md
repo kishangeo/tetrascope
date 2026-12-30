@@ -2,8 +2,8 @@
 
 **O'Hara projection workbench** - live at <https://tetrascope.vercel.app/app/>
 
-[![Release](https://img.shields.io/badge/release-v0.22.0-blue)](https://github.com/kishangeo/tetrascope/releases/tag/v0.22.0)
-[![DOI v0.22.0](https://zenodo.org/badge/DOI/10.5281/zenodo.25762598.svg)](https://doi.org/10.5281/zenodo.25762598)
+[![Release](https://img.shields.io/badge/release-v0.23.0-blue)](https://github.com/kishangeo/tetrascope/releases/tag/v0.23.0)
+[![DOI v0.23.0](https://zenodo.org/badge/DOI/10.5281/zenodo.25778751.svg)](https://doi.org/10.5281/zenodo.25778751)
 [![DOI all versions](https://zenodo.org/badge/DOI/10.5281/zenodo.24820778.svg)](https://doi.org/10.5281/zenodo.24820778)
 
 Created by [Kishan Tiwari](https://kishangeo.github.io/) ([ORCID 0000-0003-0014-914X](https://orcid.org/0000-0003-0014-914X)).
@@ -404,7 +404,7 @@ presets have condition numbers below 20.
 | `test_redox` | Fe<sup>3+</sup>/ΣFe from fO<sub>2</sub> (Kress & Carmichael 1991): reference values, monotonic in fO<sub>2</sub>, identical in both engines, CLI option |
 | `test_liquids` | experimental CMAS liquids: complete rows, the printed norms of Presnall et al. (1979) reproduced, Milholland & Presnall (1998) Table 7 recalculated, the change from quartz- to olivine-normative melts with pressure |
 | `test_curves` | O'Hara's digitised boundaries: each figure tied to its projection, curves meet at his invariant points, Fig. 9 end points on the triangle edges, Fig. 10 olivine apex, tie triangles closed |
-| `test_e2e` | Chromium end-to-end (56 workflows): first load, manual links, CSV upload (quoted comma), strict headers, groups and per-row settings, legend texts, share-link round trips (with overlays, multi-stage path and zoom, and malformed links), SVG/CSV export, fractionation, FC/AFC paths and their CSV, mixing, 2-D and 3-D zoom with mouse, keys and touch, collection across reloads, theme, sign-in loading under the Content-Security-Policy, offline reload with QR (runs when `npm install` has been done) |
+| `test_e2e` | Chromium end-to-end (57 workflows): first load, manual links, CSV upload (quoted comma), strict headers, groups and per-row settings, legend texts, share-link round trips (with overlays, multi-stage path and zoom, and malformed links), SVG/CSV export, fractionation, FC/AFC paths and their CSV, mixing, 2-D and 3-D zoom with mouse, keys and touch, collection across reloads, theme, sign-in loading under the Content-Security-Policy, offline reload with QR (runs when `npm install` has been done) |
 | `test_ui_modules_js` | colour scales, PNG resolution chunk, and the fractionation, mixing and FC/AFC mass balance (`petro.js`), in Node |
 | `test_zenodo_metadata` | `.zenodo.json` agrees with `CITATION.cff` (title, description, keywords, licence, ORCID, reference DOIs) |
 
@@ -569,8 +569,8 @@ run `python tools/build_definitions.py` and commit the regenerated
 Please cite the original sources of the method (O'Hara 1968; Yoder & Tilley
 1962) and this implementation:
 
-> Tiwari, K. (2026). TetraScope: O'Hara projection workbench (version 0.22.0)
-> [Software]. Zenodo. <https://doi.org/10.5281/zenodo.25762598>
+> Tiwari, K. (2026). TetraScope: O'Hara projection workbench (version 0.23.0)
+> [Software]. Zenodo. <https://doi.org/10.5281/zenodo.25778751>
 
 To cite all versions, use the concept DOI
 [10.5281/zenodo.24820778](https://doi.org/10.5281/zenodo.24820778), which

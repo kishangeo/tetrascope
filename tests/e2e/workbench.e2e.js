@@ -250,6 +250,22 @@ async function projected(page) {
     assert(got.join() === "B-1,49.2,2.1", "pasted: " + got);
   });
 
+  await test("a row of the dataset opens as the single sample with the same result; Undo brings the last one back", async (page) => {
+    await ready(page);
+    await page.setInputFiles("#csvFile", { name: "g.csv", mimeType: "text/csv", buffer: Buffer.from("label,SiO2,Al2O3,Fe2O3T,MgO,CaO,Na2O,fe_ratio\ntotal,50,14,12,9,11,2.1,\nown,50,14,12,9,11,2.1,0.4\n") });
+    await page.waitForFunction(() => /2 plotted/.test(document.getElementById("csvReport").textContent));
+    await page.click('[data-tab="ttab"]');
+    const before = await page.inputValue("#label"), cells = (i) => page.$$eval('#tabout tr[data-i="' + i + '"] td', (t) => t.slice(1).map((c) => c.textContent).join());
+    for (const [i, name, field] of [[0, "total", "FeO*"], [1, "own", "Fe2O3"]]) {
+      await page.click('#tabout tr[data-i="' + i + '"]'); await page.click("#inspOpen");
+      assert(await page.inputValue("#label") === name && await page.textContent("#classFor") === "for " + name, "not opened: " + name);
+      assert(await cells(-1) === await cells(i), name + ": " + await cells(-1) + " / " + await cells(i));
+      assert(Number(await page.inputValue('#oxgrid input[data-ox="' + field + '"]')) > 0, name + ": iron not in " + field);
+      await page.click(".toast button");
+      assert(await page.inputValue("#label") === before && await page.locator('#tabout tr[data-i="-1"]').count() === 0, "not undone: " + name);
+    }
+  });
+
   await test("legend texts can be changed and count the analyses: page, export, after a reload; a new dataset starts afresh", async (page) => {
     await ready(page);
     const f = (name, n) => ({ name, mimeType: "text/csv", buffer: Buffer.from("label,SiO2,Al2O3,MgO,CaO\n" + Array.from({ length: n }, (_, i) => "s" + i + ",5" + i + ",14,9,11").join("\n") + "\n") });

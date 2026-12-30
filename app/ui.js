@@ -805,7 +805,7 @@ function renderClass() {
     return;
   }
   var g = r.ytGroup, short = g.replace(/^\d\.\s*/, "");
-  var h = '<div class="sub" id="classFor" style="margin-bottom:6px">for <span style="font-weight:600">' + esc(state.comp.label) + '</span></div>'
+  var h = '<div class="sub" id="classFor" style="margin-bottom:6px">for <span style="font-weight:600">' + esc(state.comp.label) + '</span>' + (state.sRep ? "" : " (not plotted)") + '</div>'
     + '<b class="badge g' + groupNumber(g) + '" title="Yoder & Tilley (1962) normative group">' + esc(short) + '</b>'
     + '<div class="sub">CMAS subvolume: ' + esc(r.cmasSubspace) + '</div>' + schemeNote(groupNumber(g), r.cmasSubspace)
     + (editingExample && Object.keys(touched).length && exampleLeft().length   // see the note under the oxides
@@ -1126,14 +1126,34 @@ function renderInspector() {
       + Object.keys(row.res.components).map(function (k) { return chemHTML(k) + " " + fmt(row.res.components[k], 1) + " %"; }).join(", ") + '</div>';
     (row.res.projectionLine || []).forEach(function (l) { h += '<div class="muted">' + esc(l) + '</div>'; });
   } else h += '<div class="warn">Not in this projection' + (row.err ? ": " + esc(row.err) : "") + '</div>';
-  h += '<div class="muted insp-ox">' + oxs + ' <span class="muted">(wt %, as used)</span></div>';
+  h += '<div class="muted insp-ox">' + oxs + ' <span class="muted">(wt %, as used)</span></div>'
+    + (row.sample ? "" : '<button type="button" class="btn ghost sm" id="inspOpen" style="margin-top:6px" title="Full norm, classification, fractionation paths and uncertainty of this analysis">Open as single sample</button>');
   el.innerHTML = h; el.classList.remove("hidden");
+}
+/* a row of the dataset into the form, with the settings of the form; total iron stays total iron, so that the
+   Fe3+ ratio of the form still applies, unless the row has its own */
+function openAsSample(d) {
+  var was = { ox: readOxides(), label: $("label").value, ex: editingExample, redox: redoxSource, show: state.showSample }, ox = {}, given = {};
+  Object.keys(d.comp.oxides).forEach(function (k) { if (d.comp.oxides[k]) ox[k] = +d.comp.oxides[k].toFixed(4); });
+  Object.keys(d.rec.oxides).forEach(function (h) { if (parseFloat(d.rec.oxides[h]) > 0) given[O.DEFS.aliases[O.normKey(h)]] = 1; });
+  if ((given["FeO*"] || given["Fe2O3*"]) && !given.FeO && !given.Fe2O3 && (d.rec.opts || {}).feRatio === undefined) {
+    ox["FeO*"] = +((d.comp.oxides.FeO || 0) + (d.comp.oxides.Fe2O3 || 0) * 2 * O.MW.FeO / O.MW.Fe2O3).toFixed(4); delete ox.FeO; delete ox.Fe2O3;
+  }
+  function show(v) { state.showSample = v; keepView("sample", v); }
+  writeOxides(ox); $("label").value = d.label; show(true); calculate();
+  toast(d.label + " is now the single sample", 6000, "Undo", function () {
+    writeOxides(was.ox); $("label").value = was.label; editingExample = was.ex; redoxSource = was.redox; show(was.show);
+    if (Object.keys(was.ox).length) calculate(); else $("clear").click();
+  });
 }
 function applyHL(pinChanged) {
   ring2D(); markTable(); draw3D();
   if (pinChanged) renderInspector();
 }
-$("inspector").addEventListener("click", function (e) { if (e.target.closest("#inspClose")) togglePin(state.pin); });
+$("inspector").addEventListener("click", function (e) {
+  if (e.target.closest("#inspClose")) togglePin(state.pin);
+  else if (e.target.closest("#inspOpen")) openAsSample(state.dataset[state.pin]);
+});
 document.addEventListener("keydown", function (e) {
   if (e.key === "Escape" && state.pin !== null && !document.querySelector("dialog[open]")) togglePin(state.pin);
 });
@@ -1220,7 +1240,7 @@ function buildDataset() {
       }
       if (rec.line) plotted.push(rec);
       state.dataset.push({ label: label, comp: c, rep: O.report(c), group: rec.group || "", color: rec.color || "",
-                           meta: rec.meta || rec.oxides || {} });
+                           meta: rec.meta || rec.oxides || {}, rec: rec });
     } catch (e) {
       if (e.name !== "InputError") throw e;
       var same = skipped.filter(function (s) { return s.why === e.message && s.from === rec.from; })[0];
