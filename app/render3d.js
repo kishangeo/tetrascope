@@ -122,7 +122,7 @@ function draw3D() {
   ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
   /* the sample's own label is drawn last but claims its place first, so
      reference-phase names give way to it rather than sit under it */
-  var sxyz = state.rep && (space === "cmas" ? state.rep.xyzCmas : state.rep.xyzBasalt);
+  var sxyz = state.sRep && (space === "cmas" ? state.rep.xyzCmas : state.rep.xyzBasalt);
   if (sxyz && names) {
     var s0 = proj3(sxyz); ctx.font = "600 12px " + FONT;
     var sw = ctx.measureText(state.comp.label).width, at = SIDES.map(function (o) {      // kept inside the left and right edges
@@ -179,7 +179,7 @@ function draw3D() {
     hits3d.push({ x: p[0], y: p[1], i: di, text: d.label + (tag ? " [" + tag + "]" : "") });
     if (di === hl) ringAt = [p, 9];
   });
-  if (state.rep) {
+  if (state.sRep) {
     var sx = space === "cmas" ? state.rep.xyzCmas : state.rep.xyzBasalt;
     if (sx) {
       var sp = proj3(sx);
@@ -320,7 +320,7 @@ cv.addEventListener("pointerleave", function () { $("tip3d").classList.add("hidd
 function zoom3d(f) { state.zoom = Math.min(10, Math.max(0.5, state.zoom * f)); draw3D(); }
 /* turn and zoom about the middle of the sample and the dataset, close enough that they fill the view */
 function fit3d() {
-  var q = [state.rep].concat(state.dataRes.map(function (d) { return d.rep; })).filter(Boolean)
+  var q = [state.sRep].concat(state.dataRes.map(function (d) { return d.rep; })).filter(Boolean)
     .map(function (r) { return state.space === "cmas" ? r.xyzCmas : r.xyzBasalt; }).filter(Boolean);
   if (!q.length) return;
   var mid = [0, 1, 2].map(function (i) { var c = q.map(function (p) { return p[i]; }); return (Math.min.apply(null, c) + Math.max.apply(null, c)) / 2; });

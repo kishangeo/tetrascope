@@ -176,6 +176,8 @@
   .expopts-panel{position:absolute;right:0;top:calc(100% + 4px);z-index:15;width:230px;padding:10px;background:var(--panel);
     border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.18)}
   .expopts-panel select{margin-bottom:6px}
+  #expNamesBox{margin:6px 0} #expNamesBox summary{list-style:revert;font-size:12px}
+  #expNames{display:grid;gap:4px;margin-top:4px;max-height:220px;overflow:auto}
   /* figure options open as a sheet along the bottom of the screen, never off the edge */
   @media (max-width:600px){ .expopts-panel{position:fixed;left:16px;right:16px;top:auto;bottom:16px;width:auto;max-height:70vh;overflow:auto} }
   .viewbar .seg{max-width:100%;overflow-x:auto;scrollbar-width:none}
@@ -472,6 +474,7 @@
         <select id="colorBy"></select>
         <div class="muted" style="font-size:12px;margin-top:2px">Text columns (suite, locality) get one colour each; numeric columns are split into six equal bands.</div>
         <label class="check"><input type="checkbox" id="symbols" checked> Different symbol for each group</label>
+        <label class="check"><input type="checkbox" id="withSample"> Plot the single sample too</label>
       </div>
       <div class="row">
         <a class="btn ghost sm" id="dlTemplate" href="tetrascope_template.csv" download="tetrascope_template.csv">CSV template</a>
@@ -560,6 +563,8 @@
             <select id="expBg"><option value="white">White</option><option value="transparent">Transparent</option></select>
             <label class="check"><input type="checkbox" id="expLabels" checked> Point labels</label>
             <label class="check"><input type="checkbox" id="expLegend" checked> Legend</label>
+            <label class="check"><input type="checkbox" id="expCount"> Number of analyses in the legend</label>
+            <details id="expNamesBox"><summary>Legend texts</summary><div id="expNames"></div></details>
             <div class="hint">Exports always use the light palette. PNG files record their resolution.</div>
           </div>
         </details>

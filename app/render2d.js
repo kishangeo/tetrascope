@@ -178,7 +178,7 @@ function draw2D() {
   V.C = [SVG_W / 2, (bounds.y0 + bounds.y1) / 2];
   if (V.fit) {
     V.fit = false;
-    var all = [state.res].concat(state.dataRes.map(function (d) { return d.res; })).filter(Boolean), inside = all.filter(function (r) { return !negative(r); });
+    var all = [state.sRes].concat(state.dataRes.map(function (d) { return d.res; })).filter(Boolean), inside = all.filter(function (r) { return !negative(r); });
     var q = (inside.length ? inside : all)        // a point beyond the edge must not keep the others small
       .map(function (r) { return [PAD + r.xy[0] * side, baseY - (binary ? 0 : r.xy[1]) * side]; })
       .filter(function (p) { return p[0] >= bounds.x0 && p[0] <= bounds.x1 && p[1] >= bounds.y0 && p[1] <= bounds.y1; });
@@ -294,7 +294,7 @@ function draw2D() {
     });
     if (Z >= 1.5) {
       // where in the triangle the view is: in the corner with the fewest points
-      var iw = 92, ih = iw * 0.866 + 14, dots = [state.res].concat(state.dataRes.map(function (d) { return d.res; })).filter(Boolean).map(function (r) { return P(r.xy[0], r.xy[1]); });
+      var iw = 92, ih = iw * 0.866 + 14, dots = [state.sRes].concat(state.dataRes.map(function (d) { return d.res; })).filter(Boolean).map(function (r) { return P(r.xy[0], r.xy[1]); });
       inset = [[0, 0], [1, 0], [0, 1], [1, 1]].map(function (c) {
         var b = { x0: c[0] ? bounds.x1 - iw - 12 : bounds.x0 + 12, y0: c[1] ? bounds.y1 - ih - 22 * FS : bounds.y0 + 20 * FS }; b.x1 = b.x0 + iw; b.y1 = b.y0 + ih;
         b.n = dots.filter(function (d) { return d[0] > b.x0 - 8 && d[0] < b.x1 + 8 && d[1] > b.y0 - 8 && d[1] < b.y1 + 8; }).length;
@@ -439,7 +439,7 @@ function draw2D() {
     overlayLines.push(path);
   });
   layer("sample", "Sample");
-  if (state.res) {
+  if (state.sRes) {
     var sp = binary ? P(state.res.xy[0], 0) : P(state.res.xy[0], state.res.xy[1]);
     if (negative(state.res)) beyond.unshift(state.comp.label + " (sample)");
     if (inView(sp)) {
@@ -555,7 +555,7 @@ function shortLabel(l) { l = String(l); return l.length > 22 ? l.slice(0, 21) + 
 var EXPORT_KEY = "tetrascope.exportOptions";
 function exportOptions() {
   return { width: $("expWidth").value, dpi: Number($("expDpi").value), bg: $("expBg").value,
-           labels: $("expLabels").checked, legend: $("expLegend").checked };
+           labels: $("expLabels").checked, legend: $("expLegend").checked, count: $("expCount").checked };
 }
 (function () {
   var saved = null;
@@ -566,8 +566,9 @@ function exportOptions() {
     if (saved.bg) $("expBg").value = saved.bg;
     if (typeof saved.labels === "boolean") $("expLabels").checked = saved.labels;
     if (typeof saved.legend === "boolean") $("expLegend").checked = saved.legend;
+    $("expCount").checked = saved.count === true;
   }
-  ["expWidth", "expDpi", "expBg", "expLabels", "expLegend"].forEach(function (id) {
+  ["expWidth", "expDpi", "expBg", "expLabels", "expLegend", "expCount"].forEach(function (id) {
     $(id).addEventListener("change", function () {
       try { localStorage.setItem(EXPORT_KEY, JSON.stringify(exportOptions())); } catch (e) { /* private mode */ }
     });

@@ -409,12 +409,27 @@ function runProjection() {
   var staged = stagedPath(spec);
   if (staged) state.fx.push(staged);
   state.staged = staged;
+  var shown = sampleShown();
+  $("withSample").checked = shown;
+  if (!shown) { state.mc = null; state.fx = []; state.staged = staged = null; if (state.pin === -1) state.pin = null; }
+  state.sRes = shown ? state.res : null; state.sRep = shown ? state.rep : null;      // what the diagrams, table and exports show
   $("stCsv").disabled = !(staged && staged.pts.length);
   state.mix = mixingCurve(spec);
   state.liq = liquidOverlay(spec);
   state.curves = curveOverlay(spec);
   renderAll();
 }
+
+/* With a dataset, the single sample is plotted as the switch says; until it is used, all but an unchanged built-in
+   example (the one the workbench opens with), which is not part of the user's data. */
+function sampleShown() {
+  if (!state.comp || !state.dataset.length) return !!state.comp;
+  if (state.showSample !== undefined) return state.showSample;
+  if (state.mc || state.fx.length) return true;
+  var ex = EXAMPLES[state.comp.label], c = ex && new O.Composition(ex, readOptions()).oxides;
+  return !ex || O.OXIDES.some(function (k) { return (c[k] || 0) !== (state.comp.oxides[k] || 0); });
+}
+$("withSample").addEventListener("change", function () { state.showSample = this.checked; keepView("sample", this.checked); runProjection(); });
 
 // --------------------------------------------------------------- overlays
 /* Minerals for fractionation vectors: ideal formula units as moles of oxide */
@@ -900,7 +915,7 @@ function renderAssume() {
 }
 function resultRows() {
   var rows = [];
-  if (state.res) rows.push({ i: -1, label: state.comp.label, rep: state.rep, res: state.res, group: "" });
+  if (state.sRes) rows.push({ i: -1, label: state.comp.label, rep: state.rep, res: state.res, group: "" });
   state.dataRes.forEach(function (d, i) { if (d.res) rows.push({ i: i, label: d.label, rep: d.rep, res: d.res, group: dataTag(d), color: dataColor(d), shape: dataShape(d) }); });
   return rows;
 }
@@ -1006,24 +1021,51 @@ function dataShape(d) {
   var sc = symbolsOn() && colorScale();
   return sc ? sc.shapeOf(colorValue(d)) : 0;
 }
-/* data-shape: drawn as this shape on the page (apple.css) and in exported legends */
+/* data-shape: drawn as this shape on the page (apple.css) and in exported legends. state.names holds the texts
+   changed under "Figure...", by the text they replace ("title:" and the column for the heading). */
+state.names = {};
+var legendTexts = [];                      // [key, text] of the last legend, for the fields under "Figure..."
 function legendHTML() {
-  var h = '<span><span class="sw" data-shape="0" style="background:var(--sample)"></span>Sample</span>';
+  var count = $("expCount").checked && {}, h = "";
+  function named(key, text) { var t = state.names[key] !== undefined ? state.names[key] : text; legendTexts.push([key, t]); return t; }
+  function item(key, color, shape, cls, text) {
+    var t = named(key, text || key);
+    h += '<span' + (cls ? ' class="' + cls + '"' : "") + '><span class="sw" data-shape="' + shape + '" style="background:' + esc(color) + '"></span>'
+      + esc(t) + (count && count[color] ? " (n = " + count[color] + ")" : "") + '</span>';
+  }
+  legendTexts = [];
+  if (count) state.dataRes.forEach(function (d) { if (!d.err) { var c = dataColor(d); count[c] = (count[c] || 0) + 1; } });
+  if (state.sRep) item("Sample", "var(--sample)", 0);
   if (state.dataRes.length) {
     var sc = colorScale();
     if (sc) {
-      h += '<span class="lgtitle">' + esc(colorLabel()) + (sc.type === "num" ? " (equal bands)" : "") + ':</span>';
-      sc.entries.forEach(function (e) { h += '<span class="lgin"><span class="sw" data-shape="' + (symbolsOn() && e.shape || 0) + '" style="background:' + esc(e.color) + '"></span>' + esc(e.label) + '</span>'; });
+      var title = named("title:" + state.colorBy, colorLabel() + (sc.type === "num" ? " (equal bands)" : ""));
+      if (title) h += '<span class="lgtitle">' + esc(title) + ':</span>';
+      sc.entries.forEach(function (e) {
+        item(e.label, e.color, symbolsOn() && e.shape || 0, "lgin", state.colorBy === SOURCE ? e.label.replace(/\.(csv|tsv|txt|xlsx|xlsm)\b/i, "") : ""); });
     } else if (state.colorBy === "__color") {
       var seen = {};
-      state.dataRes.forEach(function (d) {
-        var c = dataColor(d); if (seen[c]) return; seen[c] = 1;
-        h += '<span><span class="sw" data-shape="0" style="background:' + esc(c) + '"></span>' + esc(d.group || "Dataset") + '</span>';
-      });
-    } else h += '<span><span class="sw" data-shape="0" style="background:var(--data)"></span>Dataset</span>';
+      state.dataRes.forEach(function (d) { var c = dataColor(d); if (!seen[c]) { seen[c] = 1; item(d.group || "Dataset", c, 0); } });
+    } else {
+      if (count) count["var(--data)"] = count[dataColor(state.dataRes[0])];
+      item("Dataset", "var(--data)", 0);
+    }
   }
-  return h + '<span><span class="sw" data-shape="0" style="background:var(--ref)"></span>Reference phases</span>';
+  item("Reference phases", "var(--ref)", 0);
+  return h;
 }
+function fillLegendTexts() {
+  $("expNames").innerHTML = legendTexts.map(function (x) {
+    return '<input type="text" data-key="' + esc(x[0]) + '" value="' + esc(x[1]) + '" aria-label="' + esc(/^title:/.test(x[0]) ? "Heading of the groups" : "Legend text for " + x[0]) + '">'; }).join("");
+}
+$("expNamesBox").addEventListener("toggle", function () { if (this.open) fillLegendTexts(); });
+$("expNames").addEventListener("change", function (e) {
+  var k = e.target.dataset.key, v = e.target.value.trim();
+  if (v || /^title:/.test(k)) state.names[k] = v; else delete state.names[k];       // an empty field: the text of the file again
+  keepView("names", state.names); renderAll();
+  if (!v) fillLegendTexts();
+});
+$("expCount").addEventListener("change", function () { renderAll(); });
 function fillColorBy(columns, hasColor, groupKey) {
   var sel = $("colorBy"), opts = [["", "One colour"]];
   if (hasColor) opts.push(["__color", "Colour column of the file"]);
@@ -1241,6 +1283,7 @@ function joined(old, records, name) {
   var both = (first ? old.records : part(old.records, old.name)).concat(part(records, name)), all = Object.keys(names);
   both.columns = old.columns.concat(columnsOf(records).filter(function (c) { return !have[key(c)]; })).filter(function (c) { return c !== SOURCE; }).concat(SOURCE);
   both.hasColor = old.records.hasColor || records.hasColor; both.groupKey = SOURCE; both.whole = !!(old.records.whole || records.whole);
+  both.sameNames = old === state.raw || !!old.records.sameNames;       // added to what is on the screen
   both.note = [note(old.records, old.name), note(records, name)].filter(Boolean).join("; ");
   return { records: both, columns: both.columns, name: all.length > 3 ? all[0] + " and " + (all.length - 1) + " more files" : all.join(" + ") };
 }
@@ -1260,6 +1303,8 @@ function loadRecords(records, name, lenient, kept) {
   state.pin = null; state.hover = null;
   if (!kept) keepDataset({ name: name, records: records, columns: cols, hasColor: !!records.hasColor, groupKey: records.groupKey || "", turned: !!records.turned, note: records.note || "", lenient: lenient });
   if (!kept && records.whole) keepView("whole", true);
+  if (!kept) { if (records.sameNames) keepView("names", state.names); else state.names = {};
+    if (state.showSample !== undefined) keepView("sample", state.showSample); }
   buildDataset();
   fillColorBy(cols, !!records.hasColor, records.groupKey || "");
   runProjection();
@@ -1385,6 +1430,7 @@ function restoreAfterReload() {
     if (!d || !Array.isArray(d.records) || state.raw) return;      // or a file was opened in the meantime
     var r = d.records, view = JSON.parse(sessionStorage.getItem(KEY_VIEW)) || {};
     r.columns = d.columns; r.hasColor = d.hasColor; r.groupKey = d.groupKey; r.turned = d.turned; r.note = d.note; r.whole = !!view.whole;
+    state.names = view.names || {}; state.showSample = view.sample;
     loadRecords(r, d.name, !!d.lenient, true);
     if (view.plain) { $("symbols").checked = false; $("symbols").dispatchEvent(new Event("change")); }
     if (view.colorBy !== undefined) { $("colorBy").value = view.colorBy; $("colorBy").dispatchEvent(new Event("change")); }
@@ -1557,7 +1603,7 @@ $("csvFile").addEventListener("change", function () { importAll(this.files); thi
   });
 })();
 $("dropcsv").addEventListener("click", function () {
-  state.dataset = []; state.raw = null; state.pin = null; state.hover = null; $("csvReport").textContent = ""; keepDataset(null);
+  state.dataset = []; state.raw = null; state.showSample = undefined; state.pin = null; state.hover = null; $("csvReport").textContent = ""; keepDataset(null);
   ["colorByRow", "addRow", "addCollection"].forEach(function (id) { $(id).classList.add("hidden"); }); $("csvAdd").checked = false; runProjection(); renderInspector();
 });
 $("csvReport").addEventListener("click", function (e) {
@@ -2211,7 +2257,7 @@ $("dlcsv").addEventListener("click", function () {
 /* components, norm and Mg# of every composition, whatever the projection; the columns of `ohara --table`
    without a projection (_print_components in ohara/cli.py) */
 $("dlnorm").addEventListener("click", function () {
-  var rows = (state.comp ? [{ label: state.comp.label, comp: state.comp, rep: state.rep }] : []).concat(state.dataset);
+  var rows = (state.sRep ? [{ label: state.comp.label, comp: state.comp, rep: state.rep }] : []).concat(state.dataset);
   if (!rows.length) { toast("Nothing calculated yet"); return; }
   var norm = FELSIC.concat(MAFIC), cm = ["C", "M", "A", "S"], bt = ["Di", "Ol", "Ne", "Qz"], n4 = function (v) { return ((v || 0) + 0).toFixed(4); };
   var head = ["label", "yoder_tilley_group", "cmas_subvolume"].concat(cm.map(function (k) { return "CMAS_" + k; }), bt.map(function (k) { return "tetra_" + k; }), norm, ["mg_number"]), own = ownColumns(head);
