@@ -235,11 +235,9 @@ async function projected(page) {
   await test("an Excel workbook is read: second sheet, title row, unnamed sample column, bad value refused with its row", async (page) => {
     await ready(page);
     await page.setInputFiles("#csvFile", require("path").join(__dirname, "suite.xlsx"));
-    await page.waitForSelector("#mapGo", { state: "visible" });
-    await page.click("#mapGo");
     await page.waitForFunction(() => /plotted/.test(document.getElementById("csvReport").textContent));
     const t = await page.textContent("#csvReport");
-    assert(/sheet Data: 2 plotted, 1 skipped/.test(t) && /line 6: SiO2 is 4920/.test(t), t);
+    assert(/sheet Data: 2 plotted \(sample names from the column without a name\), 1 skipped/.test(t) && /line 6: SiO2 is 4920/.test(t), t);
     await page.click('[data-tab="ttab"]');
     assert(/B-1[^]*B-2/.test(await page.textContent("#tabout")), "sample names lost");
   });
@@ -268,12 +266,10 @@ async function projected(page) {
     const load = async (name, text) => page.setInputFiles("#csvFile", { name, mimeType: "text/plain", buffer: Buffer.from(text) });
     const report = (re) => page.waitForFunction((r) => { const t = document.getElementById("csvReport").textContent; return !/^Reading /.test(t) && new RegExp(r).test(t); }, re).then(() => page.textContent("#csvReport"));
     await load("epma.csv", "Point,Comment,SiO2(Mass%),Al2O3(Mass%),MgO(Mass%),CaO(Mass%)\n1,g,50,14,20,15\n2,g,52,12,22,13\n\nMinimum,,50,12,20,13\nMaximum,,52,14,22,15\nAverage,,51,13,21,14\nSigma,,30,20,1,1\nNo. of data 2,,,,,\n");
-    await page.waitForSelector("#mapGo", { state: "visible" }); await page.click("#mapGo");
     let t = await report("plotted");
     assert(/2 plotted \(4 row\(s\) of uncertainties or statistics left out/.test(t), t);
     // the mineral noted with each point colours the points; olivine projected from olivine is said to be uncertain
     await load("probe.csv", "Point,Comment,SiO2(Mass%),Al2O3(Mass%),FeO(Mass%),MgO(Mass%),CaO(Mass%)\n1,Ol,37.59,0,22.6,39,0.03\n2,Ol,37.6,0,22.5,39.1,0.03\n3,Px,52,3,8,20,16\n4,Px,52,3,8,20,16\n");
-    await page.waitForSelector("#mapGo", { state: "visible" }); await page.click("#mapGo");
     await report("probe.csv");
     assert(await page.inputValue("#colorBy") === "Comment", "colour by: " + await page.inputValue("#colorBy"));
     assert(/2 dataset points are almost the projection point itself/.test(await page.textContent("#cap2d")), "caption: " + await page.textContent("#cap2d"));
@@ -296,7 +292,6 @@ async function projected(page) {
     assert(/2 plotted \(of 2 sets of oxides, Feldspar is read/.test(t), t);
     // "#" may head the numbers of the analyses; an analysis given twice is named, and plotted once if wanted
     await load("twice.csv", "#,SiO2,Al2O3,FeO,MgO,CaO\n1,50,14,10,9,11\n2,51,14,10,9,11\n3,50,14,10,9,11\n");
-    await page.waitForSelector("#mapGo", { state: "visible" }); await page.click("#mapGo");
     t = await report("twice.csv");
     assert(/3 plotted/.test(t) && /1 analysis has the oxide values of an earlier one and is plotted twice: line 4 as line 2/.test(t), t);
     await page.click("#onceOnly");
@@ -309,11 +304,11 @@ async function projected(page) {
     assert(/2 plotted/.test(t) && /other columns in line 3, and the rows below follow it/.test(t) && /uncertainty in 1 value\(s\) such as 50 \(1.2\)/.test(t) && /line 5: 'CaO' is negative/.test(t), t);
     // an EDS report: a heading above each image, the names under "Spectrum"; the mineral colours the points, not the image
     const eds = "Image 1\nSpectrum,Phase/Mineral,SiO2,Al2O3,FeO,MgO,CaO\nSpectrum 1,Ol,40,0,20,39,0.1\nSpectrum 2,Cpx,54,1,6,18,21\nImage 2\nSpectrum,Phase/Mineral,SiO2,Al2O3,FeO,MgO,CaO\nSpectrum 3,Ol,41,0,20,39,0.1\nSpectrum 4,Cpx,53,1,6,18,21\n";
-    await load("eds.csv", eds); await page.waitForSelector("#mapGo", { state: "visible" }); await page.click("#mapGo");
+    await load("eds.csv", eds);
     t = await report("eds.csv");
-    assert(/4 plotted \(2 section headings are read as the column group\)/.test(t), t);
+    assert(/4 plotted \(2 section headings are read as the column group; sample names from Spectrum; 1 column\(s\) kept as descriptive: Phase.Mineral\)/.test(t), t);
     assert(await page.inputValue("#colorBy") === "Phase/Mineral", "colour by: " + await page.inputValue("#colorBy"));
-    await load("eds2.csv", eds.replace(/Phase.Mineral/g, "Zz")); await page.waitForSelector("#mapGo", { state: "visible" }); await page.click("#mapGo");
+    await load("eds2.csv", eds.replace(/Phase.Mineral/g, "Zz"));
     await report("eds2.csv");
     assert(/Image 1[^]*Image 2/.test(await page.textContent("#legend2d")), "legend: " + await page.textContent("#legend2d"));
     // no column for a major oxide: said once for the file, with nothing to leave out
@@ -334,7 +329,7 @@ async function projected(page) {
     await page.setInputFiles("#csvFile", { name: "cut.xlsx", mimeType: "application/zip", buffer: zip({ "xl/workbook.xml": "<workbook/>" }).subarray(0, 40) });
     t = await report("cut.xlsx");
     assert(/the end of the file is missing/.test(t), t);
-    await load("x.csv", "XID,Zz,SiO2,Al2O3,MgO,CaO\nX1,1,50,14,20,15\n");
+    await load("x.csv", "XID,K20,SiO2,Al2O3,MgO,CaO\nX1,1,50,14,20,15\n");
     await page.waitForSelector("#mapGo", { state: "visible" });
     assert(/^Reading x\.csv/.test(await page.textContent("#csvReport")), "no progress: " + await page.textContent("#csvReport"));
     assert(await page.$$eval("#mapBody tr", (r) => r.filter((x) => x.cells[0].textContent === "XID").map((x) => x.querySelector("select").value).join()) === "__label", "XID");
@@ -360,7 +355,6 @@ async function projected(page) {
       "xl/workbook.xml": '<workbook xmlns:r="r"><sheets><sheet name="Z" r:id="r0"/></sheets></workbook>',
       "xl/_rels/workbook.xml.rels": '<Relationships><Relationship Id="r0" Target="s0.xml"/></Relationships>',
       "xl/s0.xml": sheet([["", "Host", "", "Vein"], ["Point", "g1", "", "", "", "g2"], same("SiO2", 50), same("Al2O3", 14), same("MgO", 20), same("CaO", 15)], ["B1:C1", "D1:F1", "B2:D2"]) }) });
-    await page.waitForSelector("#mapGo", { state: "visible" }); await page.click("#mapGo");
     t = await report("zones.xlsx");
     assert(/4 plotted/.test(t) && /Host[^]*Vein/.test(await page.textContent("#legend2d")) && !/no value/.test(await page.textContent("#legend2d")), t + await page.textContent("#legend2d"));
   });
@@ -510,8 +504,6 @@ async function projected(page) {
   await test("both CSV files end with the descriptive columns of the dataset's file", async (page) => {
     await ready(page);
     await page.setInputFiles("#csvFile", { name: "g.csv", mimeType: "text/csv", buffer: Buffer.from('label,suite,X,SiO2,Al2O3,MgO,CaO,locality\na,Koyna,7,50,14,9,11,"Pune, W"\nb,Bushe,,48,15,10,11,\n') });
-    await page.waitForSelector("#mapGo", { state: "visible" });          // the column X is asked about
-    await page.click("#mapGo");
     await page.waitForFunction(() => /2 plotted/.test(document.getElementById("csvReport").textContent));
     for (const [tab, id] of [["t2d", "#dlcsv"], ["ttab", "#dlnorm"]]) {
       await page.click('[data-tab="' + tab + '"]');
@@ -529,20 +521,23 @@ async function projected(page) {
       + '"[1]","CFB","RAJMAHAL","RJ-2","12","VOL","50.2","2.6","13.1","3.5","10.2","13.35","9.8","5.4","0.2","0.4","2.5","0.25","0.6","1.1","60"\n'
       + '"[2]","CFB","DECCAN","K-only","13","VOL","","1.1","","","","","","","","0.4","","","","",""\n"[2]","CFB","DECCAN","K-too","14","VOL","","","","","","","","","","0.4","","","","",""\n'
       + '"[2]","CFB","DECCAN","Ni-only","15","VOL","","","","","","","","","","","","","","","70"\n"[2]","CFB","DECCAN","no-Ca","16","VOL","49","2","14","","","12","","7","","","2.4","","","",""\n') });
-    await page.waitForSelector("#mapGo", { state: "visible" });
-    await page.click("#mapGo");
     await page.waitForFunction(() => /plotted/.test(document.getElementById("csvReport").textContent));
     const rep = await page.textContent("#csvReport");
-    assert(/3 plotted \(1 row\(s\) without oxide values left out: Ni-only\), 2 skipped/.test(rep) && /lines 4, 5: the oxides add up to less than 50/.test(rep)
+    assert(/3 plotted \(1 row\(s\) without oxide values left out: Ni-only; 3 column\(s\) kept as descriptive: TECTONIC SETTING, SAMPLE ID, NI\(PPM\)\), 2 skipped/.test(rep) && /lines 4, 5: the oxides add up to less than 50/.test(rep)
       && /line 7: no value for CaO, read as 0/.test(rep), rep);
     assert(await page.inputValue("#colorBy") === "LOCATION", "coloured by " + await page.inputValue("#colorBy"));
     await page.click('[data-tab="ttab"]');
     assert(/MB-1[^]*RJ-2/.test(await page.textContent("#tabout")), "sample names");
-    // a hundred other columns: folded, unless a major oxide may be among them; import and choices stay reachable on a phone
+    // a hundred other columns: not asked about, but shown (folded) on request, unless a major oxide may be among them;
+    // import and choices stay reachable on a phone
     await page.setViewportSize({ width: 390, height: 800 });
     const traces = Array.from({ length: 14 }, (_, i) => "T" + i + "(PPM)"), zeros = traces.map(() => "1").join();
     for (const [cao, open] of [["CaO", false], ["Lime", true]]) {
       await page.setInputFiles("#csvFile", { name: "t.csv", mimeType: "text/csv", buffer: Buffer.from("label," + traces + ",SiO2,Al2O3,MgO," + cao + "\na," + zeros + ",50,14,9,11\n") });
+      if (!open) {
+        await page.waitForFunction(() => /1 plotted \(14 column\(s\) kept as descriptive: T0\(PPM\)/.test(document.getElementById("csvReport").textContent));
+        await page.click("#columnsAgain");
+      }
       await page.waitForSelector("#dlgMap[open]");
       assert(await page.evaluate(() => document.querySelector("#mapBody details").open) === open, cao + ": other columns " + (open ? "folded" : "open"));
       assert(/SiO2/.test(await page.textContent("#mapBody > table")) && !/T3/.test(await page.textContent("#mapBody > table")), "oxides not first");
@@ -829,8 +824,8 @@ async function projected(page) {
     assert(await page.textContent("#csvReport") === rep, "rows are not plotted again");
     // several files at once: one column check for files with the same header, one bad file does not stop the others
     await page.uncheck("#csvAdd", { force: true });
-    const csv = (name, text) => ({ name, mimeType: "text/csv", buffer: Buffer.from(text) }), odd = "label,Mystery,SiO2,Al2O3,MgO,CaO\n";
-    await page.setInputFiles("#csvFile", [csv("a.csv", odd + "a1,x,50,14,9,11\n"), csv("b.xls", "x"), csv("a.csv", odd + "a2,y,48,15,10,11\n"), csv("c.csv", "label,Other,SiO2,Al2O3,MgO,CaO\nc1,z,47,15,10,11\n"),
+    const csv = (name, text) => ({ name, mimeType: "text/csv", buffer: Buffer.from(text) }), odd = "label,K2O new,SiO2,Al2O3,MgO,CaO\n";
+    await page.setInputFiles("#csvFile", [csv("a.csv", odd + "a1,x,50,14,9,11\n"), csv("b.xls", "x"), csv("a.csv", odd + "a2,y,48,15,10,11\n"), csv("c.csv", "label,MnO?,SiO2,Al2O3,MgO,CaO\nc1,z,47,15,10,11\n"),
       csv("d.csv", "label,SiO2,Al2O3,MgO,CaO\nd1,51,14,8,11\n")]);
     await page.waitForSelector("#dlgMap[open]");
     await page.click("#mapGo");
@@ -865,9 +860,9 @@ async function projected(page) {
     await page.waitForSelector("#dlgMap[open]");
     assert(await page.locator("#dropOverlay").isHidden(), "overlay left after drop");
     const picks = await page.$$eval("#mapBody select", (els) => Object.fromEntries(els.map((e) => [e.getAttribute("aria-label").replace(/^Read column | as$/g, ""), e.value])));
-    const want = { "Sample ID": "__label", "Al2O3 wt.%": "Al2O3", "MgO_wt": "MgO", "Na2O %": "Na2O", "Mystery": "__meta" };
+    const want = { "Sample ID": "__label", "MgO_wt": "MgO", "Na2O %": "Na2O", "Mystery": "__meta" };
     Object.keys(want).forEach((k) => assert(picks[k] === want[k], k + " read as " + picks[k] + ": " + JSON.stringify(picks)));
-    assert(!("FeOT" in picks) && !("SiO2 (wt%)" in picks) && !("CaO [%]" in picks) && !("Suite" in picks), "recognised columns offered for mapping");
+    assert(!("FeOT" in picks) && !("SiO2 (wt%)" in picks) && !("Al2O3 wt.%" in picks) && !("CaO [%]" in picks) && !("Suite" in picks), "recognised columns offered for mapping");
     // two columns onto one oxide is refused in the dialog
     await page.selectOption('#mapBody select[aria-label="Read column Mystery as"]', "SiO2");
     await page.click("#mapGo");

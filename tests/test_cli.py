@@ -86,6 +86,19 @@ def test_csv_unknown_header_is_one_clear_error():
     assert rc == 0 and "ignored unrecognised column 'Si02'" in out
 
 
+def test_only_columns_that_may_be_an_oxide_are_refused():
+    """Cations, probe settings and trace elements are descriptive; an oxide or
+    iron that no other column gives is not dropped in silence."""
+    row = "p1,50,14,10,9,11,1.8,3,7"
+    rc, out, err = cli("--csv", _csv("Point,SiO2 wt%,Al2O3,FeO,MgO,CaO,Si,Beam X,MgO(Norm%)\n" + row), "--table")
+    assert rc == 0 and "\np1," in out and "3 column(s) kept as descriptive: Si, Beam X, MgO(Norm%)" in err, err
+    for name in ("MnO new", "Si02", "Na2O(Norm%)"):
+        rc, _, err = cli("--csv", _csv("Point,SiO2 wt%,Al2O3,FeO,MgO,CaO,Si,Beam X," + name + "\n" + row))
+        assert rc == 2 and "'%s'" % name in err and "Beam X" not in err, err
+    rc, _, err = cli("--csv", _csv("Point,SiO2,Al2O3,Fe tot,MgO,CaO,Si,Beam X,Y\n" + row))
+    assert rc == 2 and "'Fe tot'" in err and "'Si'" not in err, err
+
+
 def test_csv_template_is_valid():
     """The template users download must import cleanly: strict headers,
     every row computed, no warnings about the analyses."""

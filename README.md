@@ -2,8 +2,8 @@
 
 **O'Hara projection workbench** - live at <https://tetrascope.vercel.app/app/>
 
-[![Release](https://img.shields.io/badge/release-v0.25.0-blue)](https://github.com/kishangeo/tetrascope/releases/tag/v0.25.0)
-[![DOI v0.25.0](https://zenodo.org/badge/DOI/10.5281/zenodo.25791524.svg)](https://doi.org/10.5281/zenodo.25791524)
+[![Release](https://img.shields.io/badge/release-v0.26.0-blue)](https://github.com/kishangeo/tetrascope/releases/tag/v0.26.0)
+[![DOI v0.26.0](https://zenodo.org/badge/DOI/10.5281/zenodo.25847395.svg)](https://doi.org/10.5281/zenodo.25847395)
 [![DOI all versions](https://zenodo.org/badge/DOI/10.5281/zenodo.24820778.svg)](https://doi.org/10.5281/zenodo.24820778)
 
 Created by [Kishan Tiwari](https://kishangeo.github.io/) ([ORCID 0000-0003-0014-914X](https://orcid.org/0000-0003-0014-914X)).
@@ -287,19 +287,22 @@ To enable the cloud feedback inbox or public share links, edit `app/config.js`.
 **Column names are strict.** Every oxide name must be recognised (case and
 spaces don't matter; FeOT, FeO*, LOI, H2O+/- and similar aliases are
 understood). Components the model does not use (SrO, BaO, SO3, F, Cl, ZrO2 ...)
-are accepted, excluded and listed. Any other name stops the calculation with a
-hint - `Si02` gives "did you mean SiO2?" - because silently dropping it would
-give a wrong result. Descriptive CSV columns (label, rock, locality, total,
-...) are skipped automatically; others can be skipped with `--ignore-columns`
+are accepted, excluded and listed. A name that may be an oxide the calculation
+would miss stops it with a hint - `Si02` gives "did you mean SiO2?" - because
+silently dropping it would give a wrong result. This applies to names like that
+of an oxide, to an oxide or iron that no other column gives, and to every
+unknown name in a file without SiO2, Al2O3, MgO or CaO. Other columns (label,
+rock, locality, total, cations, trace elements, probe settings ...) are kept as
+descriptive and listed; more can be skipped with `--ignore-columns`
 (globs allowed) or, deliberately, with `--lenient` / the "lenient import"
 checkbox, which ignores unknown columns and lists them in the assumptions. In
 the workbench, one or more files (dropped anywhere on the page or
 chosen) are plotted together, as are the chosen sheets of an Excel workbook. A file may also be a table as published
 (samples in columns, titles, a row of units, uncertainties, minimum, maximum and average, groups side by side or below
-each other, several sets of oxides per row such as melt and feldspar), and one with unknown columns opens a column check: every column with its first values and
+each other, several sets of oxides per row such as melt and feldspar), and one with such a column, or with several sets of oxides, opens a column check: every column with its first values and
 how it will be read, and a guess for each unknown one (units such as `(wt%)`,
 `_wt` or `%` are ignored, `Si02` becomes SiO2), which can be changed to another
-oxide, the sample label, or descriptive.
+oxide, the sample label, or descriptive. "Check the columns" in the import report opens it for any other file.
 
 Blank values are ignored, and the laboratory tokens for "not detected" or
 "not analysed" (`n.d.`, `bdl`, `<LOD`, `tr.`, `nil`, `-`, `<0.01`, `n.a.`, `NA`, `NaN`) and the database codes `-999` and `-9999` are read as zero and reported.
@@ -576,8 +579,8 @@ run `python tools/build_definitions.py` and commit the regenerated
 Please cite the original sources of the method (O'Hara 1968; Yoder & Tilley
 1962) and this implementation:
 
-> Tiwari, K. (2026). TetraScope: O'Hara projection workbench (version 0.25.0)
-> [Software]. Zenodo. <https://doi.org/10.5281/zenodo.25791524>
+> Tiwari, K. (2026). TetraScope: O'Hara projection workbench (version 0.26.0)
+> [Software]. Zenodo. <https://doi.org/10.5281/zenodo.25847395>
 
 To cite all versions, use the concept DOI
 [10.5281/zenodo.24820778](https://doi.org/10.5281/zenodo.24820778), which

@@ -134,6 +134,29 @@ def _is_oxide(col):
     return k not in VOLATILES and (k in MW or k in ("FeO*", "Fe2O3*"))
 
 
+_OXIDE_IN = re.compile(r"(si|ti|al|cr|fe|mn|mg|ni|ca|na|k|p)\d?o(?![a-z])", re.I)
+_OXIDE_OF = {re.match("[a-z]+?(?=\\d?o)", k.lower()).group(): k for k in (
+    "SiO2", "TiO2", "Al2O3", "Cr2O3", "FeO", "MnO", "MgO", "NiO", "CaO",
+    "Na2O", "K2O", "P2O5")}
+
+
+def _doubtful(header, unknown):
+    """The unknown columns that may hold an oxide the points would then lack:
+    a name like that of an oxide, an oxide or iron that no other column gives,
+    or any of them where a major oxide is not found (as doubtful() in
+    app/ui.js)."""
+    has = {ALIASES.get(_normkey(h)) for h in header}
+    if has & {"FeO", "FeO*", "Fe2O3", "Fe2O3*"}:
+        has.add("FeO")
+    if not has >= {"SiO2", "Al2O3", "MgO", "CaO"}:
+        return unknown
+    return [h for h in unknown if _is_oxide(h)
+            or "FeO" not in has
+            and re.search("fe(?![a-z])|fe[ot]|iron", h, re.I)
+            or any(_OXIDE_OF[m.lower()] not in has
+                   for m in _OXIDE_IN.findall(h))]
+
+
 def _check_wt_percent(oxides):
     """An oxide over 100 wt% is a typing error (4916 for 49.16), not something
     to normalise away; the web application refuses it too."""
@@ -747,16 +770,24 @@ def read_rows(path, table, patterns, lenient, choice=None):
     nameless = [i for i, h in enumerate(header)
                 if i in filled and i != label_col
                 and (not h or h.startswith("unnamed "))]
-    if nameless and not lenient:
+    if nameless and not lenient and _doubtful(header, [header[nameless[0]]]):
         i = nameless[0]
         raise UsageError(
             "%s: column %d has values (%s) but is without a name. Name it, or "
             "use --lenient." % (path, i + 1, next(
                 "'%s'" % c[i].strip() for _, c in table if _get(c, i).strip())))
     bad = unknown_columns([header[i] for i in use])
-    if bad and not lenient:
+    ask = bad and not lenient and _doubtful(header, [c for c, _ in bad])
+    if bad and not lenient and not ask:
+        use = [i for i in use if header[i] not in {c for c, _ in bad}]
+        sys.stderr.write("ohara: %s: %d column(s) kept as descriptive: %s%s\n"
+                         % (path, len(bad), ", ".join(c for c, _ in bad[:3]),
+                            " and %d more" % (len(bad) - 3) if len(bad) > 3
+                            else ""))
+    if ask:
         # checked once on the header, so a typo is one clear message
         # rather than the same error on every row
+        bad = [(c, h) for c, h in bad if c in ask]
         raise UsageError(
             "%s: unrecognised column%s %s. Rename, list in "
             "--ignore-columns, or use --lenient." % (

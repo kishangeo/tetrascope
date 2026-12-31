@@ -81,7 +81,7 @@ def _to_number(key, val):
     return v
 
 
-_WT_UNIT_RE = re.compile(r"[\[(](wt\.?%?|mass%|%)[\])]$")
+_WT_UNIT_RE = re.compile(r"(?:[\[(](?:wt\.?%?|mass%|%)[\])]|[_,]?(?:wt\.?%|mass%))$")
 _IRON_MARK_RE = re.compile("^(feo|fe2o3)[\u2217\uff0a\u2020\u2021\u00a7#\u1d40]+$")
 IRON_AGREES = 0.02      # iron given twice: relative difference taken for rounding
 

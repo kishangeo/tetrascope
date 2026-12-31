@@ -1302,6 +1302,7 @@ function buildDataset() {
     + (files && (note || skipped.length) ? "</details>" : "")
     + absent + missing + (missing || records.whole ? button("wholeOnly", records.whole, "Plot the rows without a major oxide too", "Leave these out") : "")
     + repeats + (repeats || records.once ? button("onceOnly", records.once, "Plot the repeated analyses too", "Plot each once") : "")
+    + (lastImport && lastImport.of === records ? button("columnsAgain", false, "", "Check the columns") : "")
     + (raw.lost ? TOO_LARGE : "")
     + (records.length ? "" : ' <span class="warn">(no rows below the header line)</span>');
 }
@@ -1429,7 +1430,7 @@ function recordsFromCSV(table, map) {
     // a decimal comma (semicolon or tab files from European spreadsheets) is read as a point
     function dec(v) { v = String(v).trim(); return /^\d*,\d+$/.test(v) ? v.replace(",", ".") : v; }
     use.forEach(function (h) { if (r[h] !== undefined && String(r[h]).trim() !== "") {
-      var bare = h.replace(/\s*[\[(]\s*(wt\.?\s*%?|mass\s*%|%)\s*[\])]$/i, "");       // "SiO2 (wt%)" is kept as SiO2
+      var bare = h.replace(/\s*(?:[\[(]\s*(?:wt\.?\s*%?|mass\s*%|%)\s*[\])]|[_,]?\s*(?:wt\.?\s*%|mass\s*%))$/i, "");       // "SiO2 (wt%)" is kept as SiO2
       var v = CSV.value(r[h]);
       if (v !== dec(r[h]) && /[(\u00b1]|\+\/-/.test(r[h]) && isOxideHeader(h)) { beside = beside || String(r[h]).trim(); besides++; }
       ox[ox.hasOwnProperty(bare) ? h : bare] = v; } });
@@ -1522,15 +1523,16 @@ document.addEventListener("click", function (e) {
   var b = e.target.closest && e.target.closest("[data-tab]");
   if (b) try { sessionStorage.setItem(KEY_TAB, b.dataset.tab); } catch (err) {}
 });
-/* files (or {csv: text, name}), one after the other: a table with unknown columns is shown in the column check, once
-   for all files with the same header line. Plotted together at the end. */
-var importing = false;
-function importAll(sources) {
+/* files (or {csv: text, name}), one after the other: a table with columns that may be a misspelt or missing oxide, or with
+   several sets of oxides, is shown in the column check, once for all files with the same header line; other unknown columns
+   are descriptive. Plotted together at the end. again: the last import, with the column check for each table. */
+var importing = false, lastImport = null;
+function importAll(sources, again) {
   sources = [].slice.call(sources);
   if (!sources.length) return;
   if (importing) { toast("Finish the import that is still open first"); return; }
   importing = true; setMode("dataset");
-  var old = $("csvAdd").checked && state.dataset.length ? state.raw : null, got = old, failed = [], answers = {}, before = $("csvReport").innerHTML;
+  var old = again ? again.old : $("csvAdd").checked && state.dataset.length ? state.raw : null, got = old, failed = [], answers = {}, read = [], quiet = 0, before = $("csvReport").innerHTML;
   var each = function (list, run) { return list.reduce(function (before, x) {
     return before.then(function () { return run(x); }).catch(function (e) { failed.push(x.name + ": " + e.message); }); }, Promise.resolve()); };
   each(sources, function (f) {
@@ -1538,8 +1540,13 @@ function importAll(sources) {
     return Promise.resolve(f.csv !== undefined ? [f] : readFile(f)).then(function (tables) { return each(tables, function (d) {
       var table = readTable(d.csv), key = table.header.join("\n"), add = function (r) {
         got = got ? joined(got, r, d.name) : { records: r, name: d.name, columns: columnsOf(r) }; };
-      var known = answers[key];
-      try { add(known ? recordsFromCSV(table.again(known.set), known.map) : recordsFromCSV(table)); }
+      var known = answers[key], g = known ? { columns: [] } : guesses(table); read.push(d);
+      if (g.columns.length && !again && !doubtful(table.header, g.columns).length && !(table.sets || []).some(function (s, i) { return s.full && i !== table.set; })) {
+        var r = recordsFromCSV(table, g.map), rest = g.columns.filter(function (c) { return c && g.map[c] === "__meta"; }), name = g.columns.filter(function (c) { return g.map[c] === "__label"; });
+        r.note = [r.note, name.length ? "sample names from " + (name[0] || "the column without a name") : "", rest.length ? rest.length + " column(s) kept as descriptive: " + firstOf(rest) : ""].filter(Boolean).join("; ");
+        quiet++; add(r); return;
+      }
+      try { if (again && g.columns.length) throw { unknown: true }; add(known ? recordsFromCSV(table.again(known.set), known.map) : recordsFromCSV(table)); }
       catch (e) {
         if (!e.unknown) throw e;
         return checkColumns(table, d.name).then(function (a) {
@@ -1550,6 +1557,7 @@ function importAll(sources) {
     }); });
   }).then(function () {
     importing = false;
+    if (got !== old) lastImport = quiet || again ? { tables: read, old: old, of: got.records } : null;
     if (got !== old) loadRecords(got.records, got.name, $("csvLenient").checked || !!old && old.lenient);
     var h = failed.map(function (m) { return '<div class="bad">' + esc(m) + '</div>'; }).join("");
     if (got !== old) $("csvReport").insertAdjacentHTML("beforeend", h); else $("csvReport").innerHTML = h || before;
@@ -1620,31 +1628,46 @@ function roleText(h) {
   if (typeof a === "string") return TOTAL_IRON[a] ? esc(TOTAL_IRON[a]) : chemHTML(a);
   return "not used by the model";
 }
+/* the unknown columns of a table and how they are read by default: {columns, map} */
+function guesses(parsed) {
+  var unknown = O.unknownColumns(parsed.header.filter(function (h) { return METADATA.indexOf(h.toLowerCase()) < 0; }))
+    .map(function (b) { return b[0]; }), map = {};
+  // a column without a name before the oxides holds the sample names, as a rule
+  var labelled = parsed.header.some(function (h) { return LABEL_COLS.indexOf(h.toLowerCase()) >= 0 || (h && guessColumn(h) === "__label"); });
+  // one sample label is enough; water and CO2 are not used, so a second column of them (LOI beside H2O) need not be asked about
+  var once = {}; parsed.header.forEach(function (h) { if (unknown.indexOf(h) < 0) once[LABEL_COLS.indexOf(h.toLowerCase()) >= 0 ? "__label" : O.DEFS.aliases[O.normKey(h)]] = 1; });
+  unknown.forEach(function (c) {
+    var g = c === "" && !labelled && parsed.header.indexOf("") < parsed.header.findIndex(isOxideHeader) ? "__label" : guessColumn(c);
+    if (g === "__label" || g === "H2O" || g === "CO2") { if (once[g]) g = "__meta"; else once[g] = 1; }
+    map[c] = g;
+  });
+  return { columns: unknown, map: map };
+}
+/* the unknown columns that may hold an oxide the points would then lack: a name like that of an oxide, an oxide or iron
+   that no other column gives, or any of them where a major oxide is not found (as _doubtful in ohara/cli.py) */
+var OXIDE_OF = { si: "SiO2", ti: "TiO2", al: "Al2O3", cr: "Cr2O3", fe: "FeO", mn: "MnO", mg: "MgO", ni: "NiO", ca: "CaO", na: "Na2O", k: "K2O", p: "P2O5" };
+function doubtful(header, unknown) {
+  var has = {};
+  header.forEach(function (h) { var a = O.DEFS.aliases[O.normKey(h)]; if (a) has[/^Fe/.test(a) ? "FeO" : a] = 1; });
+  if (!MAJOR.every(function (k) { return has[k]; })) return unknown;
+  return unknown.filter(function (h) {
+    return isOxideHeader(h) || !has.FeO && /fe(?![a-z])|fe[ot]|iron/i.test(h)
+      || (h.match(/(si|ti|al|cr|fe|mn|mg|ni|ca|na|k|p)\d?o(?![a-z])/gi) || []).some(function (m) { return !has[OXIDE_OF[m.toLowerCase().replace(/\d?o$/, "")]]; }); });
+}
 var pendingImport = null;
 /* shows the column check; gives {records, map}, or null when it is cancelled */
 function checkColumns(parsed, name) {
-  var unknown = O.unknownColumns(parsed.header.filter(function (h) { return METADATA.indexOf(h.toLowerCase()) < 0; }))
-    .map(function (b) { return b[0]; });
+  var guess = guesses(parsed), unknown = guess.columns;
   var opts = function (sel) {
     return [["__meta", "descriptive (not used; can colour points)"], ["__label", "sample label"]]
       .concat(OXIDE_TARGETS.map(function (o) { return [o, (TOTAL_IRON[o] || o) + " (wt %)"]; }))
       .map(function (o) { return '<option value="' + esc(o[0]) + '"' + (o[0] === sel ? " selected" : "") + '>' + esc(o[1]) + '</option>'; }).join("");
   };
-  // a column without a name before the oxides holds the sample names, as a rule
-  var labelled = parsed.header.some(function (h) { return LABEL_COLS.indexOf(h.toLowerCase()) >= 0 || (h && guessColumn(h) === "__label"); });
-  // one sample label is enough; water and CO2 are not used, so a second column of them (LOI beside H2O) need not be asked about
-  var once = {}; parsed.header.forEach(function (h) { if (unknown.indexOf(h) < 0) once[LABEL_COLS.indexOf(h.toLowerCase()) >= 0 ? "__label" : O.DEFS.aliases[O.normKey(h)]] = 1; });
-  function guess(c) {
-    var g = c === "" && !labelled && parsed.header.indexOf("") < parsed.header.findIndex(isOxideHeader) ? "__label" : guessColumn(c);
-    if (g !== "__label" && g !== "H2O" && g !== "CO2") return g;
-    if (once[g]) return "__meta";
-    once[g] = 1; return g;
-  }
   var found = {}, used = [], rest = [];
   var rows = parsed.header.map(function (c, j) {
     var first = [];
     parsed.records.some(function (r) { var v = String(r[c] === undefined ? "" : r[c]).trim(); if (v) first.push(v); return first.length === 3; });
-    var unk = unknown.indexOf(c) >= 0, g = unk ? guess(c) : "", a = unk ? g : O.DEFS.aliases[O.normKey(c)];
+    var unk = unknown.indexOf(c) >= 0, g = unk ? guess.map[c] : "", a = unk ? g : O.DEFS.aliases[O.normKey(c)];
     if (a) found[a] = 1;
     var row = '<tr' + (unk ? ' class="unk"' : "") + '><td><code>' + esc(c) + '</code></td><td class="muted">' + esc(first.join(", ")) + '</td><td>'
       + (unk ? '<select data-col="' + j + '" aria-label="Read column ' + esc(c) + ' as">' + opts(g) + '</select>' : roleText(c))
@@ -1718,6 +1741,7 @@ $("dropcsv").addEventListener("click", function () {
   ["colorByRow", "addRow", "addCollection"].forEach(function (id) { $(id).classList.add("hidden"); }); $("csvAdd").checked = false; runProjection(); renderInspector();
 });
 $("csvReport").addEventListener("click", function (e) {
+  if (e.target.id === "columnsAgain") { importAll(lastImport.tables, lastImport); return; }
   var id = e.target.id, k = { wholeOnly: "whole", onceOnly: "once" }[id]; if (!k) return;
   var r = state.raw.records; r[k] = !r[k]; keepView(k, r[k]);
   state.raw.key = null; runProjection(); renderInspector(); if ($(id)) $(id).focus();
@@ -2194,10 +2218,10 @@ function showDoc(name) {
   document.querySelectorAll("[data-docpane]").forEach(function (p) { p.classList.toggle("hidden", p.dataset.docpane !== name); });
 }
 document.querySelectorAll("[data-doc]").forEach(function (b) { b.addEventListener("click", function () { showDoc(b.dataset.doc); }); });
-// keep TOOL_VERSION equal to pyproject.toml (tools/build_definitions.py checks it);
+// keep TOOL_VERSION equal to pyproject.toml and TOOL_YEAR to the release date in CITATION.cff (tools/build_definitions.py checks both);
 // TOOL_DOI is the Zenodo concept DOI, which resolves to the latest version
-var TOOL_VERSION = "0.26.0", TOOL_DOI = "10.5281/zenodo.24820778";
-var TOOL_CITE = "Tiwari, K. (2026). TetraScope: O'Hara projection workbench (version " + TOOL_VERSION + ") [Software]. Zenodo. https://doi.org/" + TOOL_DOI;
+var TOOL_VERSION = "0.26.0", TOOL_DOI = "10.5281/zenodo.24820778", TOOL_YEAR = "2026";
+var TOOL_CITE = "Tiwari, K. (" + TOOL_YEAR + "). TetraScope: O'Hara projection workbench (version " + TOOL_VERSION + ") [Software]. Zenodo. https://doi.org/" + TOOL_DOI;
 /* Version badge and What's new (release notes bundled by tools/build_definitions.py) */
 (function () {
   var b = $("verBadge"), seen = null;
@@ -2243,7 +2267,7 @@ $("copyBib").addEventListener("click", function () {
   copyText("@article{OHara1968,\n  author = {O'Hara, M. J.},\n  title = {The bearing of phase equilibria studies in synthetic and natural systems on the origin and evolution of basic and ultrabasic rocks},\n  journal = {Earth-Science Reviews}, volume = {4}, pages = {69--133}, year = {1968}\n}\n"
     + "@article{YoderTilley1962,\n  author = {Yoder, H. S. and Tilley, C. E.},\n  title = {Origin of basalt magmas: an experimental study of natural and synthetic rock systems},\n  journal = {Journal of Petrology}, volume = {3}, pages = {342--532}, year = {1962}\n}\n"
     + "@software{TetraScope,\n  author = {Tiwari, Kishan},\n  title = {TetraScope: O'Hara projection workbench},\n  version = {" + TOOL_VERSION + "},\n"
-    + "  publisher = {Zenodo}, year = {2026},\n  doi = {" + TOOL_DOI + "},\n  url = {https://doi.org/" + TOOL_DOI + "}\n}\n");
+    + "  publisher = {Zenodo}, year = {" + TOOL_YEAR + "},\n  doi = {" + TOOL_DOI + "},\n  url = {https://doi.org/" + TOOL_DOI + "}\n}\n");
 });
 $("privacyCloud").textContent = (cloudOn ? "Google sign-in is available on this site. " : "Google sign-in is not set up on this site. ") + (CONFIG.firebase
   ? "This deployment sends feedback to a cloud database (project " + CONFIG.firebase.projectId + ")."

@@ -251,6 +251,13 @@ def version_mismatches():
             m = re.search(pattern, fh.read(), re.M)
         if not m or m.group(1) != v:
             bad.append("%s (%s)" % (rel, m.group(1) if m else "missing"))
+    years = []                          # of the release, in the citation too
+    for rel, pattern in (("CITATION.cff", r'^date-released:\s*(\d{4})'),
+                         ("app/ui.js", r'TOOL_YEAR = "(\d{4})"')):
+        with open(os.path.join(ROOT, rel), encoding="utf-8") as fh:
+            years += re.findall(pattern, fh.read(), re.M)
+    if len(years) != 2 or years[0] != years[1]:
+        bad.append("year of the release in CITATION.cff and app/ui.js %s" % years)
     return bad
 
 

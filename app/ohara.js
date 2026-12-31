@@ -26,7 +26,7 @@
   var IGNORED = {};
   DEFS.ignored_components.forEach(function (c) { IGNORED[c.toLowerCase()] = c; });
   /* lower case, no spaces, no weight-per-cent unit: "SiO2 (wt%)" is sio2 */
-  function normKey(key) { return String(key).trim().toLowerCase().replace(/\s+/g, "").replace(/[\[(](wt\.?%?|mass%|%)[\])]$/, "").replace(/^(feo|fe2o3)[\u2217\uff0a\u2020\u2021\u00a7#\u1d40]+$/, "$1*"); }
+  function normKey(key) { return String(key).trim().toLowerCase().replace(/\s+/g, "").replace(/(?:[\[(](?:wt\.?%?|mass%|%)[\])]|[_,]?(?:wt\.?%|mass%))$/, "").replace(/^(feo|fe2o3)[\u2217\uff0a\u2020\u2021\u00a7#\u1d40]+$/, "$1*"); }
   var IRON_AGREES = 0.02;     // iron given twice: relative difference taken for rounding
   /* a negative number (a published table may use the minus sign U+2212) */
   function isGain(val) { var s = String(val).trim().replace("\u2212", "-"); return NUMBER_RE.test(s) && parseFloat(s) < 0; }

@@ -342,7 +342,7 @@ they may not, and the difference is informative.</p>
       being added up; only the water and CO<sub>2</sub> columns (H<sub>2</sub>O<sup>+</sup>, H<sub>2</sub>O<sup>&minus;</sup>, LOI) are summed. They do not enter the calculations,
       and a negative LOI (a gain on ignition, from the oxidation of iron) is read as zero and reported.</li>
   <li><b>Database files.</b> GEOROC files can be opened as downloaded: names such as <code>SIO2(WT%)</code> or <code>MgO [wt%]</code> are understood, and
-      the column check lists the oxides first and folds the other columns, which are kept as descriptive. Rows without any oxide are left out, and rows whose oxides add up to less than
+      the hundred other columns are kept as descriptive. Rows without any oxide are left out, and rows whose oxides add up to less than
       50&nbsp;wt% (K<sub>2</sub>O alone, for example) are skipped as incomplete. A row without a value for SiO<sub>2</sub>, Al<sub>2</sub>O<sub>3</sub>, MgO or CaO is plotted with zero
       for it, which moves its point; the import report names these rows, and <i>Leave these out</i> below the names removes them from the plot. On the command line, <code>--complete</code> leaves them out. If no row
       of the file has a value for one of these oxides, the report says so once: all its points then lie on a side of some diagrams (A = 0 without Al<sub>2</sub>O<sub>3</sub>).</li>
@@ -474,12 +474,13 @@ collection, offline use) are tested in Chromium.</p>
       as <code>FeOT</code>; blank = not analysed. Lines starting with <code>#</code> at the top are comments. Optional columns
       <code>fe_ratio</code>, <code>plag_mode</code> and <code>vertex_weights</code> set those options row by row; the other rows follow the options of the form, also when these are changed after loading. Quoted fields and semicolon- or
       tab-separated files work, in UTF-8, UTF-16 or the Windows-1252 that Excel writes as plain CSV; empty columns without a name are left out. Empty rows are left out. Rows that fail are listed with their line numbers; the rest are plotted.
-      <b>Drop files anywhere</b> on the workbench to import them; several files at once are plotted together, coloured by file. If the file has columns that are not recognised (a typo such
-      as <code>Si02</code>, or laboratory headers with units such as <code>SiO2 (wt%)</code>, <code>MgO_wt</code>,
-      <code>Na2O %</code>), a <b>column check</b> lists every column with its first values and how it will be read, and
+      <b>Drop files anywhere</b> on the workbench to import them; several files at once are plotted together, coloured by file. If the file has a column that may be an oxide the points would then lack (a typo such
+      as <code>Si02</code>, a header such as <code>MgO_wt</code> or <code>Na2O %</code>, <code>Fe tot</code> where no other column gives iron, or any unknown column where
+      SiO<sub>2</sub>, Al<sub>2</sub>O<sub>3</sub>, MgO or CaO is not found), a <b>column check</b> lists every column with its first values and how it will be read, and
       offers a choice for the unrecognised ones: an oxide, the sample label, or descriptive (left out of the chemistry
       and available under <i>Colour points by</i>). The guesses ignore units and fix 0/O mix-ups. With <i>lenient import</i>
-      ticked, unrecognised columns are ignored without asking. <b>Excel files</b> (.xlsx, .xlsm) are read directly, on your
+      ticked, unrecognised columns are ignored without asking. Other columns (cations, trace elements, coordinates and settings of the microprobe) are kept as descriptive
+      without a question; the import report says how many and where the sample names come from, and <i>Check the columns</i> below it opens the column check all the same. <b>Excel files</b> (.xlsx, .xlsm) are read directly, on your
       computer like everything else: where several sheets hold a table you choose which to plot, titles above the header are skipped, and formulas
       give their stored results. <b>Tables as published</b> are read too, from Excel and text files alike: samples in columns instead of rows, titles above the
       header, a row of units, section headings, groups side by side or below each other with oxide names of their own, and columns or rows of uncertainties (1s, 2&sigma;, sd, &plusmn;).
