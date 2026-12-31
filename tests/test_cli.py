@@ -1,5 +1,6 @@
 """Command-line behaviour: clean one-line errors (never a traceback), the
 documented exit codes, CSV line numbers, strict column names."""
+import contextlib
 import csv
 import io
 import json
@@ -9,14 +10,26 @@ import sys
 import tempfile
 import zipfile
 
+from ohara.cli import main
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def cli(*args):
-    p = subprocess.run([sys.executable, "-m", "ohara.cli"] + list(args),
-                       cwd=ROOT, capture_output=True, text=True)
-    assert "Traceback" not in p.stderr, p.stderr
-    return p.returncode, p.stdout, p.stderr
+    """In this process, which saves a start of Python for each call; an
+    exception that main() lets through fails the test. The tests that need
+    a process of their own (bytes, encodings) start one."""
+    out, err, was = io.StringIO(), io.StringIO(), os.getcwd()
+    os.chdir(ROOT)
+    try:
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                rc = main(list(args))
+            except SystemExit as exc:            # argparse
+                rc = exc.code
+    finally:
+        os.chdir(was)
+    return rc or 0, out.getvalue(), err.getvalue()
 
 
 def test_rows_without_oxides_and_utf8_output():
