@@ -33,7 +33,7 @@ from .components import (_NUMBER_RE, ALIASES, DEFS, IGNORED, MW, VOLATILES, Inpu
                          _normkey, fe_ratio_from_fo2, parse_oxides, suggest,
                          unknown_columns)
 from .defs import DEFS
-from .geometry import ProjectionError
+from .geometry import LEFT_WARN, ProjectionError
 from .spaces import PROJECTION_BY_ID, PROJECTIONS
 from .xlsx import WorkbookError, read as read_workbook
 
@@ -406,7 +406,7 @@ def _sections(body, j, end):
 
 
 def _turn(rows, j):
-    """(rows, statistics left out, groups left out): a table with one sample
+    """(rows, statistics, groups and copies left out): a table with one sample
     per column as one with a sample per row; as turn() in app/csv.js."""
     width = max(len(c) for _, c in rows)
     starts = [j] + [k for k in range(j + 1, width) if _names_in(rows, k) > 2]
@@ -444,6 +444,7 @@ def _turn(rows, j):
                 for i, (_, c) in zip(to, part):
                     cells[i] = _get(c, k)
                 table.append((_Column(k + 1), cells))
+            own = None if lab is None else to[lab]
             labels = ["" if lab is None else _get(part[lab][1], k)
                       for k in range(start + 1, end)]
             ox = [i for i, h in enumerate(names) if _is_oxide(h)]
@@ -463,22 +464,34 @@ def _turn(rows, j):
                     row[1][at["label", 1]] = "%s %d" % (last, n)
                 if no:
                     errors += 1
-                elif some:
-                    block.append(row + (last,))
+                elif some:                               # "HR" over 29 samples
+                    block.append((row[0], [
+                        v or (getattr(v, "text", "") if i != own
+                              and not _is_oxide(names[i]) else "")
+                        for i, v in enumerate(row[1])], last))
             if block:
                 blocks.append((full, block if filled else
                                [(n, c, head) for n, c, _ in block]))
     if not blocks:
         return None
     kept = [b for full, b in blocks if full] or [b for _, b in blocks]
-    out = [(n, c + [""] * (len(names) - len(c)), g) for b in kept
-           for n, c, g in b]
+    # the same column again further down: copied there for a calculation
+    had, out, copies = set(), [], 0
+    ox = [i for i, h in enumerate(names) if _is_oxide(h)]
+    for n, c, g in (row for b in kept for row in b):
+        key = int(n), tuple(_num(_get(c, i)) for i in ox)
+        if key in had:
+            copies += 1
+            continue
+        if any(key[1]):
+            had.add(key)
+        out.append((n, c + [""] * (len(names) - len(c)), g))
     groups = {g for _, _, g in out if g}
     if 1 < len(groups) <= len(out) / 2 and "group" not in map(str.lower, names):
         names.append("group")
         out = [(n, c + [g], g) for n, c, g in out]
     return ([(line, names)] + [(n, c) for n, c, _ in out],
-            errors, len(blocks) - len(kept))
+            errors, len(blocks) - len(kept), copies)
 
 
 def _same_oxide(h):
@@ -586,7 +599,10 @@ def _arrange(rows, choice=None):
     if not at or at[0] == "col" and not turned:
         return rows, []
     if turned:
-        out, errors, blocks = turned
+        out, errors, blocks, copies = turned
+        if copies:
+            notes.append("%d column(s) that come again further down with the "
+                         "same oxide values are read once" % copies)
         if blocks:
             notes.append("%d group(s) without a full analysis (cations, "
                          "moles) left out" % blocks)
@@ -852,12 +868,13 @@ def _print_table(reports, owns):
         return
     keys = list(rows[0][1]["components"])
     _write_table(["label"] + keys + ["x", "y", "condition_number",
-                                     "yoder_tilley_group", "projection"],
+                                     "left_percent", "yoder_tilley_group",
+                                     "projection"],
                  [[_csv_text(r["label"])]
                   + ["%.4f" % (p["components"][k] + 0.0) for k in keys]
                   + ["%.5f" % (v + 0.0) for v in p["xy"]]
-                  + ["%.2f" % p["condition_number"], r["yoder_tilley_group"],
-                     p["title"]] for r, p, _ in rows],
+                  + ["%.2f" % p["condition_number"], "%.2f" % (100 * p["left"]),
+                     r["yoder_tilley_group"], p["title"]] for r, p, _ in rows],
                  [own for _, _, own in rows])
 
 
@@ -1133,6 +1150,14 @@ def main(argv=None):
             print()
     if empty:       # database files: rows with trace elements or isotopes alone
         _lines("without oxide values left out", empty)
+    near = [r["label"] for r in out for p in r["projections"]
+            if p.get("left", 1) < LEFT_WARN]
+    if near and args.table:
+        sys.stderr.write("ohara: %d point(s) almost the projection point itself"
+                         " (%s%s): less than 10 %% of the composition is left, "
+                         "so the position is mostly analytical error; see "
+                         "left_percent\n" % (len(near), ", ".join(near[:3]),
+                                             ", ..." if len(near) > 3 else ""))
     for path, given in has.items():
         lack = [k for k in ("SiO2", "Al2O3", "MgO", "CaO") if k not in given]
         if given and lack:

@@ -57,21 +57,30 @@ def _cell(c, strings):
     return re.sub(r"\s+", " ", s).strip()
 
 
-def _elements(zf, name, tag):
-    """The elements of that name one after the other, each freed after use."""
+class Covered(str):
+    """The empty cell under a text merged over several columns, which stands
+    for each of them ("HR" over 29 samples): .text."""
+    text = ""
+
+
+def _elements(zf, name, *tags):
+    """The elements of these names one after the other, each freed after use."""
     if zf.getinfo(name).file_size > MAX:
         raise WorkbookError("the sheet is too large")
     with zf.open(name) as fh:
         for _, el in ET.iterparse(fh):
-            if _tag(el) == tag:
+            if _tag(el) in tags:
                 yield el
                 el.clear()
 
 
 def _rows(zf, name, strings):
     """[(row number, cells)] without blank rows."""
-    rows, at = [], 0
-    for r in _elements(zf, name, "row"):
+    rows, at, merged = [], 0, []
+    for r in _elements(zf, name, "row", "mergeCell"):
+        if _tag(r) == "mergeCell":
+            merged.append((r.get("ref") or "").split(":"))
+            continue
         at = int(r.get("r") or 0) or at + 1
         cells, j = {}, -1
         for c in r:
@@ -84,7 +93,26 @@ def _rows(zf, name, strings):
             rows.append((at, [cells.get(k, "") for k in range(last + 1)]))
     # notes to the right of the last heading are a column without a name
     w = max((len(c) for _, c in rows), default=0)
-    return [(n, c + [""] * (w - len(c)) if w < 1000 else c) for n, c in rows]
+    rows = [(n, c + [""] * (w - len(c)) if w < 1000 else c) for n, c in rows]
+    cells = dict(rows)
+    for ref in merged:
+        m = [re.match(r"[A-Z]+(\d+)$", x) for x in ref]
+        if len(m) != 2 or not all(m) or m[0][1] != m[1][1]:
+            continue
+        c, a = cells.get(int(m[0][1]), []), _column(ref[0])
+        if a < len(c) and c[a] and not _is_float(c[a]):
+            for j in range(a + 1, min(_column(ref[1]) + 1, len(c))):
+                if not c[j]:
+                    c[j] = Covered()
+                    c[j].text = c[a]
+    return rows
+
+
+def _is_float(s):
+    try:
+        return float(s) == float(s)
+    except ValueError:
+        return False
 
 
 def read(data):

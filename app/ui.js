@@ -401,7 +401,9 @@ function runProjection() {
   state.dataRes = state.dataset.map(function (d) {
     var r = null, err = null;
     try { r = O.projectSpec(d.comp, spec); } catch (e) { err = e.message; }
-    return { label: d.label, comp: d.comp, res: r, err: err, rep: d.rep, group: d.group, color: d.color, meta: d.meta };
+    var near = !!r && r.left < O.LEFT_WARN;  // olivine projected from olivine: mostly analytical error
+    if (near && state.hideNear) { r = null; err = "almost the projection point itself"; }
+    return { label: d.label, comp: d.comp, res: r, near: near, err: err, rep: d.rep, group: d.group, color: d.color, meta: d.meta };
   });
   state.mc = monteCarlo(spec);
   fillMix();
@@ -953,7 +955,7 @@ var tableStale = false;       // a long table is made when its tab is opened, no
 function renderTable() {
   tableStale = state.dataRes.length > 500 && $("ttab").classList.contains("hidden");
   if (tableStale) { $("tabout").innerHTML = ""; return; }
-  var el = $("tabout"), rows = resultRows(), skipped = state.dataRes.filter(function (d) { return d.err; });
+  var el = $("tabout"), rows = resultRows(), skipped = state.dataRes.filter(function (d) { return d.err && !d.near; });
   var note = skipped.length ? '<div class="callout">' + skipped.length
     + ' dataset composition(s) cannot be shown in this projection: ' + esc(skipped[0].err) + '</div>' : "";
   if (!rows.length) { el.innerHTML = '<div class="muted">Nothing calculated yet.</div>' + note; return; }
@@ -1035,7 +1037,8 @@ function shortNames(labels) {
   return function (l) { return (book ? l.slice(book[0].length) : l).replace(/\.(csv|tsv|txt|xlsx|xlsm)\b/i, ""); };
 }
 var legendTexts = [];                      // [key, text] of the last legend, for the fields under "Figure..."
-function legendHTML() {
+function legendHTML(flat) {                  // flat: the diagram, where points near the projection point may be left out
+  var shown = flat && state.hideNear && {}; if (shown) state.dataRes.forEach(function (d) { if (!d.near) shown[dataColor(d)] = 1; });
   var count = $("expCount").checked && {}, h = "";
   function named(key, text) { var t = state.names[key] !== undefined ? state.names[key] : text; legendTexts.push([key, t]); return t; }
   function item(key, color, shape, cls, text) {
@@ -1053,7 +1056,7 @@ function legendHTML() {
       if (title) h += '<span class="lgtitle">' + esc(title) + ':</span>';
       var short = shortNames(sc.entries.map(function (e) { return e.label; }));
       sc.entries.forEach(function (e) {
-        item(e.label, e.color, symbolsOn() && e.shape || 0, "lgin", short(e.label)); });
+        if (!shown || shown[e.color]) item(e.label, e.color, symbolsOn() && e.shape || 0, "lgin", short(e.label)); });
     } else if (state.colorBy === "__color") {
       var seen = {};
       state.dataRes.forEach(function (d) { var c = dataColor(d); if (!seen[c]) { seen[c] = 1; item(d.group || "Dataset", c, 0); } });
@@ -1362,6 +1365,7 @@ function loadRecords(records, name, lenient, kept) {
   if (!kept) keepDataset({ name: name, records: records, columns: cols, hasColor: !!records.hasColor, groupKey: records.groupKey || "", turned: !!records.turned, note: records.note || "", lenient: lenient });
   if (!kept && records.whole) keepView("whole", true);
   if (!kept && records.once) keepView("once", true);
+  if (!kept && state.hideNear) keepView("hideNear", true);
   if (!kept && records.totals) keepView("totals", records.totals);
   if (!kept) { if (records.sameNames) keepView("names", state.names); else state.names = {};
     if (state.showSample !== undefined) keepView("sample", state.showSample); }
@@ -1451,6 +1455,7 @@ function recordsFromCSV(table, map) {
   var sets = table.sets || [];
   out.note = [out.turned ? "one sample per column" : "", sets.length ? "of " + sets.length + " sets of oxides, " + sets[table.set].name + " is read" : "",
     (table.moved || []).length ? "the header comes again with other columns in line" + (table.moved.length > 1 ? "s " : " ") + firstOf(table.moved) + ", and the rows below follow it" : "",
+    table.copies ? table.copies + " column(s) that come again further down with the same oxide values are read once" : "",
     table.headed ? table.headed + " section headings are read as the column group" : "",
     besides ? "the uncertainty in " + besides + " value(s) such as " + beside + " is not used" : "",
     table.errors ? table.errors + (out.turned ? " column(s)" : " row(s)") + " of uncertainties or statistics left out" : "",
@@ -1464,11 +1469,12 @@ function recordsFromCSV(table, map) {
   var like = ["suite", "series", "unit", "formation", "rock type", "rock", "lithology", "type",
               "locality", "location", "region", "province", "volcano", "site", "rock name", "tectonic setting"].map(function (n) { return col([n]); }).filter(Boolean);
   // or the mineral a microprobe file notes with each point ("Comment": Ol, Opx), where the notes repeat
-  var noted = ["phase", "mineral", "phase/mineral", "mineral/phase", "mineral phase", "comment", "comments"].map(function (n) { return col([n]); }).filter(function (h) {
+  var noted = ["phase", "mineral", "phase/mineral", "mineral/phase", "mineral phase", "comment", "comments"].map(function (n) { return col([n]); })
+    .concat(out.turned ? parsed.header.filter(function (h) { return /^row \d+$/.test(h); }) : []).filter(function (h) {
     var n = {}, k = 0; if (h) out.forEach(function (r) { var v = r.meta[h]; if (v && !n["=" + v]) { n["=" + v] = 1; k++; } });
     return k > 1 && k <= 12 && k <= out.length / 2; });
-  // section headings read as a group come after a column the author has made
-  out.groupKey = (table.headed ? "" : groupKey) || like.filter(function (h) {
+  // a group made of section headings or sample names comes after a column the author has made
+  out.groupKey = (table.headed || table.named ? "" : groupKey) || like.filter(function (h) {
     return out.some(function (r) { return r.meta[h] && r.meta[h] !== out[0].meta[h]; }); })[0] || noted[0] || groupKey || like[0] || "";
   return out;
 }
@@ -1504,7 +1510,7 @@ function restoreAfterReload() {
     if (!d || !Array.isArray(d.records) || state.raw) return;      // or a file was opened in the meantime
     var r = d.records, view = JSON.parse(sessionStorage.getItem(KEY_VIEW)) || {};
     r.columns = d.columns; r.hasColor = d.hasColor; r.groupKey = d.groupKey; r.turned = d.turned; r.note = d.note; r.whole = !!view.whole; r.once = !!view.once; r.totals = view.totals;
-    state.names = view.names || {}; state.showSample = view.sample;
+    state.names = view.names || {}; state.showSample = view.sample; state.hideNear = !!view.hideNear;
     loadRecords(r, d.name, !!d.lenient, true);
     if (view.plain) { $("symbols").checked = false; $("symbols").dispatchEvent(new Event("change")); }
     if (view.colorBy !== undefined) { $("colorBy").value = view.colorBy; $("colorBy").dispatchEvent(new Event("change")); }
@@ -1708,7 +1714,7 @@ $("csvFile").addEventListener("change", function () { importAll(this.files); thi
   });
 })();
 $("dropcsv").addEventListener("click", function () {
-  state.dataset = []; state.raw = null; state.showSample = undefined; state.pin = null; state.hover = null; $("csvReport").textContent = ""; keepDataset(null);
+  state.dataset = []; state.raw = null; state.showSample = undefined; state.hideNear = false; state.pin = null; state.hover = null; $("csvReport").textContent = ""; keepDataset(null);
   ["colorByRow", "addRow", "addCollection"].forEach(function (id) { $(id).classList.add("hidden"); }); $("csvAdd").checked = false; runProjection(); renderInspector();
 });
 $("csvReport").addEventListener("click", function (e) {
@@ -1721,6 +1727,10 @@ $("csvReport").addEventListener("click", function (e) {
   if (lo >= 0 && hi > lo) keepView("totals", r.totals = [lo, hi]);      // otherwise the fields go back to what is in use
   state.raw.key = null; runProjection(); renderInspector();
 }); });
+$("cap2d").addEventListener("click", function (e) {
+  if (e.target.id !== "nearOut") return;
+  state.hideNear = !state.hideNear; keepView("hideNear", state.hideNear); runProjection(); renderInspector(); if ($("nearOut")) $("nearOut").focus();
+});
 $("symbols").addEventListener("change", function () {
   renderAll(); keepView("plain", !this.checked);
 });
@@ -2355,11 +2365,11 @@ function ownColumns(head) {
 $("dlcsv").addEventListener("click", function () {
   var rows = resultRows(); if (!rows.length) return;
   var keys = Object.keys(rows[0].res.components);
-  var head = ["label"].concat(keys, ["x", "y", "condition_number", "yoder_tilley_group", "projection"]), own = ownColumns(head);
+  var head = ["label"].concat(keys, ["x", "y", "condition_number", "left_percent", "yoder_tilley_group", "projection"]), own = ownColumns(head);
   var out = [head.concat(own.names).map(csvCell).join(",")];
   rows.forEach(function (r) {
     out.push([r.label].concat(keys.map(function (k) { return r.res.components[k].toFixed(4); }),
-      [r.res.xy[0].toFixed(5), r.res.xy[1].toFixed(5), r.res.conditionNumber.toFixed(2), r.rep.ytGroup, r.res.title], own.of(state.dataRes[r.i])).map(csvCell).join(","));
+      [r.res.xy[0].toFixed(5), r.res.xy[1].toFixed(5), r.res.conditionNumber.toFixed(2), (100 * r.res.left).toFixed(2), r.rep.ytGroup, r.res.title], own.of(state.dataRes[r.i])).map(csvCell).join(","));
   });
   download("tetrascope_" + diagramName() + "_coordinates.csv", "text/csv", out.join("\r\n"));
 });

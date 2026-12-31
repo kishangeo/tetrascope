@@ -52,6 +52,10 @@
     text = stripComments(text)[0];
     var d = delimiter || detectDelimiter(text);
     var rows = [], row = [], field = "", i = 0, inQ = false, n = text.length, line = 1;
+    function add() {                         // a cell covered by a merged one (see xlsx.js) is empty, its text is kept aside
+      if (field[0] === "\uE000") { (row.merged = row.merged || {})[row.length] = field.slice(1); field = ""; }
+      row.push(field); field = "";
+    }
     while (i < n) {
       var ch = text[i];
       if (inQ) {
@@ -63,9 +67,9 @@
         field += ch; i++; continue;
       }
       if (ch === '"' && field === "") { inQ = true; i++; continue; }
-      if (ch === d) { row.push(field); field = ""; i++; continue; }
+      if (ch === d) { add(); i++; continue; }
       if (ch === "\r" || ch === "\n") {
-        row.push(field); field = "";
+        add();
         row.line = line++; rows.push(row); row = [];
         if (ch === "\r" && text[i + 1] === "\n") i++;
         i++; continue;
@@ -73,7 +77,7 @@
       field += ch; i++;
     }
     if (inQ) throw new Error("unterminated quoted field in CSV");
-    if (field !== "" || row.length) { row.push(field); row.line = line; rows.push(row); }
+    if (field !== "" || row.length) { add(); row.line = line; rows.push(row); }
     return rows.filter(function (r) {
       return !(r.length === 1 && r[0].trim() === "");
     });
@@ -218,7 +222,8 @@
           return at[id]; });
         var list = [], labels = [];
         for (k = start + 1; k < end; k++) {
-          var s = []; part.forEach(function (r, i) { s[to[i]] = r[k] === undefined ? "" : r[k]; });
+          var s = []; s.over = {}; part.forEach(function (r, i) { s[to[i]] = r[k] === undefined ? "" : r[k];
+            if (r.merged && r.merged[k] && i !== lab && !isOxide(names[to[i]])) s.over[to[i]] = r.merged[k]; });       // "HR" over 29 samples
           s.line = k + 1; list.push(s); labels.push(lab < 0 ? "" : part[lab][k]);
         }
         var no = statistics(labels, list, names, isOxide), last = "", n = 1, block = [], filled = false;
@@ -230,7 +235,7 @@
           if (l) { last = no[i] ? "" : l; n = 1; }
           else if (last && some) { s[at["label\n1"]] = last + " " + ++n; filled = true; }
           s.group = last;
-          if (no[i]) errors++; else if (some) block.push(s);
+          if (no[i]) errors++; else if (some) { Object.keys(s.over).forEach(function (n) { s[n] = s[n] || s.over[n]; }); block.push(s); }
         });
         if (!filled) block.forEach(function (s) { s.group = head; });
         if (block.length) blocks.push(block);
@@ -239,14 +244,18 @@
     if (!blocks.length) return null;
     var full = blocks.filter(function (b) { return b.full; });       // the others give cations or moles
     if (!full.length) full = blocks;
+    var had = {}, copies = 0;               // the same column again further down with the same oxides: copied there for a calculation
     full.forEach(function (b) { b.forEach(function (s) {
+      var key = names.map(function (h, i) { return isOxide(h) && number(s[i]) || ""; }).join(), at = s.line + ":" + key;
+      if (had[at]) { copies++; return; } had[at] = /\d/.test(key);
       var r = names.map(function (_, i) { return s[i] === undefined ? "" : s[i]; }); r.line = s.line; out.push(r); if (s.group) groups["=" + s.group] = 1; r.group = s.group || ""; }); });
     var k2 = Object.keys(groups).length;
-    if (k2 > 1 && k2 <= out.length / 2 && !names.some(function (h) { return /^group$/i.test(h); })) {
+    var named = k2 > 1 && k2 <= out.length / 2 && !names.some(function (h) { return /^group$/i.test(h); });
+    if (named) {
       names.push("group"); out.forEach(function (r) { r.push(r.group); });
     }
     names.line = line;
-    return { rows: [names].concat(out), errors: errors, blocks: blocks.length - full.length };
+    return { rows: [names].concat(out), errors: errors, blocks: blocks.length - full.length, copies: copies, named: named };
   }
   /* Tables as published: titles above the header, samples in columns, a row of units, error columns that
      all have the same name, several sets of oxides (set: the number of the one to read). isLabel(name) tells
@@ -311,7 +320,7 @@
     out.used = used.length; return out;
   }
   function arrange(rows, isOxide, isLabel, set) {
-    var at = layout(rows, isOxide), turned = false, errors = 0, blocks = 0, sets = [], out;
+    var at = layout(rows, isOxide), turned = false, errors = 0, blocks = 0, sets = [], out, t = {};
     if (!at) return { rows: rows, turned: false, errors: 0, sets: [] };
     if (at.row !== undefined) {
       out = rows.slice(at.row); sets = setsOf(rows, at.row, isOxide);
@@ -322,7 +331,7 @@
         out[0] = h0;
       }
     } else {
-      var t = turn(rows, at.col, isOxide, isLabel);
+      t = turn(rows, at.col, isOxide, isLabel);
       if (!t) return { rows: rows, turned: false, errors: 0, sets: [] };
       turned = true; out = t.rows; errors = t.errors; blocks = t.blocks;
     }
@@ -358,7 +367,7 @@
       seen[name.toLowerCase()] = 1; return name;
     });
     head.line = out[0].line; out[0] = head;
-    return { rows: out, turned: turned, errors: errors, blocks: blocks, sets: sets, set: set, moved: moved, headed: headed ? headed.used : 0 };
+    return { rows: out, turned: turned, errors: errors, blocks: blocks, sets: sets, set: set, moved: moved, headed: headed ? headed.used : 0, copies: t.copies, named: t.named };
   }
 
   /* Rows as objects keyed by the (trimmed) header. With isOxide(name) and isLabel(name), the table is
@@ -366,7 +375,7 @@
   function parseObjects(text, delimiter, isOxide, isLabel, set) {
     if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
     var sc = stripComments(text), offset = sc[1];
-    var rows = parse(sc[0], delimiter), turned = false, errors = 0, blocks = 0, sets = [], moved = [], headed = 0;
+    var rows = parse(sc[0], delimiter), turned = false, errors = 0, blocks = 0, sets = [], moved = [], headed = 0, copies = 0, named = false;
     if (!rows.length) return { header: [], records: [] };
     if (isOxide) {
       isOxide = once(isOxide);
@@ -375,7 +384,7 @@
         if (!layout(r, isOxide)) return false;
         rows = r; return true;
       });
-      var a = arrange(rows, isOxide, isLabel, set); rows = a.rows; turned = a.turned; errors = a.errors; blocks = a.blocks; sets = a.sets; set = a.set; moved = a.moved || []; headed = a.headed || 0;
+      var a = arrange(rows, isOxide, isLabel, set); rows = a.rows; turned = a.turned; errors = a.errors; blocks = a.blocks; sets = a.sets; set = a.set; moved = a.moved || []; headed = a.headed || 0; copies = a.copies || 0; named = !!a.named;
       if (turned) offset = 0;
     }
     // spreadsheets often export empty columns (no name, no values): leave them out
@@ -400,7 +409,7 @@
       if (r.length > header.length) o.__extra = r.length - header.length;
       return o;
     });
-    return { header: header, records: records, turned: turned, errors: errors, blocks: blocks, sets: sets, set: set, headed: headed, moved: moved.map(function (l) { return l + offset; }) };
+    return { header: header, records: records, turned: turned, errors: errors, blocks: blocks, sets: sets, set: set, headed: headed, copies: copies, named: named, moved: moved.map(function (l) { return l + offset; }) };
   }
 
   return { value: value, decode: decode, parse: parse, parseObjects: parseObjects, layout: layout, detectDelimiter: detectDelimiter };

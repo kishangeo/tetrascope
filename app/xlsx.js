@@ -69,6 +69,17 @@
     for (var i = 0; i < rows.length; i++) if (!rows[i]) rows[i] = [];
     return rows;
   }
+  /* a text in a cell merged over several columns stands for each of them: the cells it covers get it behind the mark
+     U+E000, which parse() in csv.js reads as an empty cell that knows its text */
+  function merged(rows, doc) {
+    var w = rows.reduce(function (n, r) { return Math.max(n, r.length); }, 0);
+    all(doc, "mergeCell").forEach(function (m) {
+      var ref = (m.getAttribute("ref") || "").split(":"), n = (/\d+$/.exec(ref[0]) || [0])[0], r = rows[n - 1], a = column(ref[0]), b = Math.min(column(ref[1]), w - 1);
+      if (!r || (/\d+$/.exec(ref[1] || "") || [0])[0] !== n || !r[a] || !isNaN(r[a])) return;
+      for (var j = a + 1; j <= b; j++) if (!r[j]) { while (r.length < j) r.push(""); r[j] = "\uE000" + r[a]; }
+    });
+    return rows;
+  }
   function quote(s) { return /[",;\t]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
   function csv(rows) {
     var w = rows.reduce(function (n, r) { return Math.max(n, r.length); }, 0);      // notes to the right of the last heading are a column without a name
@@ -104,7 +115,7 @@
           var rows = rowsOf(doc, strings);
           var table = isTable(rows);
           if (table || !first && rows.some(function (r) { return r.some(Boolean); })) {
-            var t = { text: csv(rows), sheet: sheets[i].name };
+            var t = { text: csv(merged(rows, doc)), sheet: sheets[i].name };
             first = first || t; if (table) tables.push(t);
           }
           return next(i + 1);

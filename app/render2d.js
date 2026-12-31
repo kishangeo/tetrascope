@@ -495,7 +495,7 @@ function draw2D() {
   ring2D();
   $("z2out").disabled = $("z2reset").disabled = Z === 1;
   wrap.classList.toggle("zoomed", Z > 1);      // touch drags pan the diagram instead of scrolling the page
-  $("legend2d").innerHTML = legendHTML() + liqLegend()
+  $("legend2d").innerHTML = legendHTML(true) + liqLegend()
     + (state.curves && state.curves.match.length ? '<span><span class="sw" style="background:var(--ink);opacity:.75"></span>O&rsquo;Hara (1968) boundaries, ' + esc(curvePressures().join(", ")) + '</span>' : "")
     + mixLegend();
 
@@ -532,10 +532,11 @@ function draw2D() {
     + (beyond.length === 1 ? " plots" : " plot") + " beyond the edge of the diagram, outside the volume this projection covers"
     + (beyond.length > 1 ? " (" + beyond.slice(0, 6).join(", ") + (beyond.length > 6 ? " and " + (beyond.length - 6) + " more" : "") + ")" : "")
     + (beyond.some(function (l) { return !/ \(sample\)$/.test(l); }) ? "; dataset points of this kind are drawn hollow." : ".");
-  var near = state.dataRes.filter(function (d) { return d.res && d.res.left < O.LEFT_WARN; }), n1 = near.length === 1;
+  var near = state.dataRes.filter(function (d) { return d.near; }), n1 = near.length === 1;
   if (near.length) cap += " " + near.length + " dataset point" + (n1 ? " is" : "s are") + " almost the projection point itself, with less than 10 % of the composition left in the diagram"
     + " (" + near.slice(0, 3).map(function (d) { return d.label; }).join(", ") + (near.length > 3 ? " and " + (near.length - 3) + " more" : "") + "): "
-    + (n1 ? "its position is" : "their positions are") + " uncertain, choose another projection for " + (n1 ? "it." : "them.");
+    + (state.hideNear ? "left out of this diagram, its table and its CSV file."
+      : (n1 ? "its position is" : "their positions are") + " mostly analytical error; choose another projection for " + (n1 ? "it" : "them") + ", or leave " + (n1 ? "it" : "them") + " out of this one.");
   var hidden = items.filter(function (i) { return !i.placed; }).length;
   if (hidden) cap += " " + hidden + " label(s) omitted to avoid overlaps; hover or tap the points.";
   if (wanted && !showDataLabels) cap += " More than " + MAX_LABELLED + " dataset points are in view, too many to label; zoom in to see their names.";
@@ -544,7 +545,8 @@ function draw2D() {
   else if (offDiagram.length) cap += " Outside the visible diagram: " + offDiagram.slice(0, 6).join(", ")
     + (offDiagram.length > 6 ? " and " + (offDiagram.length - 6) + " more" : "") + " (see the results table).";
   $("cap2d").innerHTML = esc(cap).replace(/\b(Fo|En|An|Wo)(\d+)\b/g, "$1<sub>$2</sub>")        // mineral formulae, not the names of samples
-    .replace(/[(A-Z][A-Za-z0-9.()]*Si[\d.]*O\d|\bFe3O4\b/g, function (f) { return f.replace(/([A-Za-z)])(\d[\d.]*)/g, "$1<sub>$2</sub>"); });
+    .replace(/[(A-Z][A-Za-z0-9.()]*Si[\d.]*O\d|\bFe3O4\b/g, function (f) { return f.replace(/([A-Za-z)])(\d[\d.]*)/g, "$1<sub>$2</sub>"); })
+    + (near.length ? ' <button type="button" class="btn ghost sm" id="nearOut">' + (state.hideNear ? (n1 ? "Plot it too" : "Plot them too") : (n1 ? "Leave it out" : "Leave them out")) + "</button>" : "");
 }
 var measureCtx = document.createElement("canvas").getContext("2d");
 function measureText(text, size, weight) {

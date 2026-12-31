@@ -277,6 +277,13 @@ async function projected(page) {
     await report("probe.csv");
     assert(await page.inputValue("#colorBy") === "Comment", "colour by: " + await page.inputValue("#colorBy"));
     assert(/2 dataset points are almost the projection point itself/.test(await page.textContent("#cap2d")), "caption: " + await page.textContent("#cap2d"));
+    // and can be left out of that diagram: its legend, table and CSV; another projection shows them again
+    const dots = () => page.$$eval("#svgwrap svg [data-i]", (d) => d.filter((x) => x.dataset.i >= 0).length);
+    assert(await dots() === 4, "points: " + await dots());
+    await page.click('[data-tab="t2d"]'); await page.click("#nearOut");
+    assert(await dots() === 2 && !/Ol/.test(await page.textContent("#legend2d")) && /Px/.test(await page.textContent("#legend2d")), "left out: " + await dots() + await page.textContent("#legend2d"));
+    assert(/left out of this diagram/.test(await page.textContent("#cap2d")) && !/cannot be shown/.test(await page.textContent("#tabout")), await page.textContent("#cap2d"));
+    await page.click("#nearOut"); assert(await dots() === 4, "plotted again: " + await dots());
     await load("runs.csv", ",,,Melt,,,,,Feldspar,,,,\nRun,T,,SiO2,Al2O3,MgO,CaO,,SiO2,Al2O3,MgO,CaO\nr1,1200,,50,14,20,15,,45,35,0.1,19\nr2,1250,,51,14,20,14,,46,34,0.1,19\n");
     await page.waitForSelector("#mapSet", { state: "visible" });
     assert(await page.$$eval("#mapSet option", (o) => o.map((x) => x.textContent).join()) === "Melt (2 analyses),Feldspar (2 analyses)", "sets");
@@ -334,7 +341,7 @@ async function projected(page) {
     await page.keyboard.press("Escape");
     t = await report("cut.xlsx");
     // two sheets with a table and one without
-    const sheet = (rows) => '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' + rows.map((r) => "<row>" + r.map((c) => '<c t="inlineStr"><is><t>' + c + "</t></is></c>").join("") + "</row>").join("") + "</sheetData></worksheet>";
+    const sheet = (rows, merged) => '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' + rows.map((r) => "<row>" + r.map((c) => '<c t="inlineStr"><is><t>' + c + "</t></is></c>").join("") + "</row>").join("") + "</sheetData><mergeCells>" + (merged || []).map((m) => '<mergeCell ref="' + m + '"/>').join("") + "</mergeCells></worksheet>";
     const head = ["label", "SiO2", "Al2O3", "MgO", "CaO"], names = ["Read me", "Ol", "Px"];
     await page.setInputFiles("#csvFile", { name: "b.xlsx", mimeType: "application/zip", buffer: zip({
       "xl/workbook.xml": '<workbook xmlns:r="r"><sheets>' + names.map((n, i) => '<sheet name="' + n + '" r:id="r' + i + '"/>').join("") + "</sheets></workbook>",
@@ -347,6 +354,15 @@ async function projected(page) {
     t = await report("b.xlsx");
     assert(/3 plotted/.test(t) && !/earlier one/.test(t), t);
     assert(/Ol[^]*Px/.test(await page.textContent("#legend2d")) && !/xlsx/.test(await page.textContent("#legend2d")), "legend: " + await page.textContent("#legend2d"));
+    // a text in a merged cell stands for every sample it covers, though not for the empty column E
+    const same = (n, v) => [n, v, v, v, "", v];
+    await page.setInputFiles("#csvFile", { name: "zones.xlsx", mimeType: "application/zip", buffer: zip({
+      "xl/workbook.xml": '<workbook xmlns:r="r"><sheets><sheet name="Z" r:id="r0"/></sheets></workbook>',
+      "xl/_rels/workbook.xml.rels": '<Relationships><Relationship Id="r0" Target="s0.xml"/></Relationships>',
+      "xl/s0.xml": sheet([["", "Host", "", "Vein"], ["Point", "g1", "", "", "", "g2"], same("SiO2", 50), same("Al2O3", 14), same("MgO", 20), same("CaO", 15)], ["B1:C1", "D1:F1", "B2:D2"]) }) });
+    await page.waitForSelector("#mapGo", { state: "visible" }); await page.click("#mapGo");
+    t = await report("zones.xlsx");
+    assert(/4 plotted/.test(t) && /Host[^]*Vein/.test(await page.textContent("#legend2d")) && !/no value/.test(await page.textContent("#legend2d")), t + await page.textContent("#legend2d"));
   });
 
   await test("a row of the dataset opens as the single sample with the same result; Undo brings the last one back", async (page) => {

@@ -1,5 +1,7 @@
 """Command-line behaviour: clean one-line errors (never a traceback), the
 documented exit codes, CSV line numbers, strict column names."""
+import csv
+import io
 import json
 import os
 import subprocess
@@ -214,6 +216,13 @@ def test_totals_outside_the_limits_are_left_out():
     assert "line 3: the oxides add up to less than 97 wt%\n" in err and "good," in out and "low," not in out
 
 
+def test_points_near_the_projection_point_are_named():
+    path = _csv("label,SiO2,FeO,MgO,CaO\nol,37.6,22.5,39.1,0.03\npx,52,8,22,16\n")
+    rc, out, err = cli("--csv", path, "--projection", "cmas_ol_CS_MS_A", "--table")
+    left = {r["label"]: float(r["left_percent"]) for r in csv.DictReader(io.StringIO(out))}
+    assert rc == 0 and left["ol"] < 10 < left["px"] and "1 point(s) almost the projection point itself (ol)" in err, err
+
+
 def test_incomplete_row_is_refused():
     rc, out, err = cli("--csv", _csv("label,SiO2,MgO,K2O\na,50,50,\nb,,,0.4\n"), "--table")
     assert rc == 1 and "line 3" in err and "less than 50 wt%" in err and "a," in out
@@ -259,26 +268,33 @@ def test_samples_in_columns():
 def test_workbook_sheets_and_repeated_analyses():
     row = '<row r="%d">%s</row>'
     cell = lambda i, v: ('<c r="%s"><v>%s</v></c>' if isinstance(v, float) else '<c r="%s" t="inlineStr"><is><t>%s</t></is></c>') % (i, v)
-    def sheet(rows):
-        return '<worksheet xmlns="urn:x"><sheetData>%s</sheetData></worksheet>' % "".join(
-            row % (n, "".join(cell("ABCDEF"[j] + str(n), v) for j, v in enumerate(r))) for n, r in rows)
+    def sheet(rows, merged=()):
+        return '<worksheet xmlns="urn:x"><sheetData>%s</sheetData><mergeCells>%s</mergeCells></worksheet>' % ("".join(
+            row % (n, "".join(cell("ABCDEF"[j] + str(n), v) for j, v in enumerate(r))) for n, r in rows),
+            "".join('<mergeCell ref="%s"/>' % m for m in merged))
     head = ["#", "SiO2", "Al2O3", "FeO", "MgO", "CaO"]
     a, b = [50.1, 14.0, 10.0, 9.0, 11.000000000000004], [41.0, 1.0, 9.0, 48.0, 1.0]
     sheets = [("Notes", [(1, ["text"])]), ("Melt", [(2, ["Table 1"]), (3, head), (4, ["m1"] + a)]),
-              ("Rock", [(1, head), (2, ["r1"] + b), (3, ["r2"] + a)])]
+              ("Rock", [(1, head), (2, ["r1"] + b), (3, ["r2"] + a)]),
+              # a sample per column; Host over B and C, Vein over D to F of which F is empty, grain g1 over B to D
+              ("Zones", [(1, ["Table 2. Zones"]), (2, ["Locality", "Host", "", "Vein"]), (3, ["Point", "g1", "", "", "g2"])]
+               + [(4 + i, [head[1 + i]] + [v[i]] * 4) for i, v in enumerate([a] * 5)], ["A1:E1", "B2:C2", "D2:F2", "B3:D3"])]
     fd, path = tempfile.mkstemp(suffix=".xlsx")
     os.close(fd)
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("xl/workbook.xml", '<workbook xmlns:r="urn:r"><sheets>%s</sheets></workbook>' % "".join(
-            '<sheet name="%s" r:id="r%d"/>' % (n, i) for i, (n, _) in enumerate(sheets)))
+            '<sheet name="%s" r:id="r%d"/>' % (n, i) for i, (n, *_) in enumerate(sheets)))
         z.writestr("xl/_rels/workbook.xml.rels", "<Relationships>%s</Relationships>" % "".join(
-            '<Relationship Id="r%d" Target="s%d.xml"/>' % (i, i) for i in range(3)))
-        for i, (_, rows) in enumerate(sheets):
-            z.writestr("xl/s%d.xml" % i, sheet(rows))
+            '<Relationship Id="r%d" Target="s%d.xml"/>' % (i, i) for i in range(len(sheets))))
+        for i, s in enumerate(sheets):
+            z.writestr("xl/s%d.xml" % i, sheet(*s[1:]))
     try:
         rc, out, err = cli("--csv", path, "--table")
         assert rc == 0 and out.count("\n") == 2 and "\nm1," in out and "sheet 'Melt' is read" in err, err
-        rc, out, err = cli("--csv", path, "--sheet", "*", "--table")
+        rc, out, err = cli("--csv", path, "--sheet", "Zones", "--table")
+        assert rc == 0 and [(r["label"], r["Locality"]) for r in csv.DictReader(io.StringIO(out))] == [
+            ("g1", "Host"), ("g1 2", "Host"), ("g1 3", "Vein"), ("g2", "Vein")], out + err
+        rc, out, err = cli("--csv", path, "--sheet", "[MR]*", "--table")
         assert rc == 0 and out.count("\n") == 4 and "sheet Rock line 3 as " in err and "sheet Melt line 4)" in err, err
         rc, out, err = cli("--csv", path, "--sheet", "melt", "--sheet", "rock", "--table", "--unique")
         assert rc == 0 and out.count("\n") == 3 and "r2" not in out and "1 analysis(es)" in err, err
@@ -368,7 +384,7 @@ def test_table_output():
     path2 = _csv('label,suite,SiO2 (wt%),Al2O3,MgO,CaO,x,LOI,color\na,"K, 1\r\n2",49.5,13.5,11,10.5,7,"1,2",red\nb,=E,50,14,9,11\n')
     p = subprocess.run([sys.executable, "-m", "ohara.cli", "--csv", path2, "--lenient", "--projection", "cmas_ol_CS_MS_A", "--table"], cwd=ROOT, capture_output=True)
     rows = list(_c.reader(p.stdout.decode("utf-8").splitlines(True)))
-    assert [r[9:] for r in rows] == [["suite", "x (file)", "LOI"], ["K, 1\r\n2", "7", "1.2"], ["'=E", "", ""]], (rows, p.stderr)
+    assert [r[10:] for r in rows] == [["suite", "x (file)", "LOI"], ["K, 1\r\n2", "7", "1.2"], ["'=E", "", ""]], (rows, p.stderr)
     # without a projection: norm and components, in the columns of the workbench's file
     rc, out, err = cli("--csv", path, "--table")
     rows = list(_c.reader(out.splitlines()))
