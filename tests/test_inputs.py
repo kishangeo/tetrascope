@@ -46,8 +46,24 @@ def test_fe_ratio_must_be_between_0_and_1():
     Composition(BASALT, fe_ratio=1.0)
 
 
-def test_total_iron_cannot_be_mixed_with_split_iron():
+def test_total_iron_beside_feo_or_fe2o3_alone():
+    """The missing one is the difference; the same total under another name is
+    not used; more than the total, or both at odds with it, is refused."""
     assert _raises(Composition, dict(BASALT, FeOT=10.0))
+    rest = {k: v for k, v in BASALT.items() if k not in ("FeO", "Fe2O3")}
+    f = 2 * 71.844 / 159.687
+    want = Composition(dict(rest, FeO=8.0, Fe2O3=3.0)).cmas_vec
+    for given in (dict(FeO=8.0), dict(Fe2O3=3.0)):
+        c = Composition(dict(rest, FeOT=8.0 + 3.0 * f, **given))
+        assert np.allclose(c.cmas_vec, want, rtol=1e-4), given
+        assert any("is the difference between the total iron and" in n for n in c.assumptions)
+    want = Composition(dict(rest, FeOT=10.0)).cmas_vec
+    for given in (dict(FeO=10.0), dict(FeO=9.9), dict(Fe2O3=11.11), dict(Fe2O3=10.7)):
+        c = Composition(dict(rest, FeOT=10.0, **given))
+        assert np.allclose(c.cmas_vec, want), given
+        assert any("once more" in n for n in c.assumptions)
+    assert _raises(Composition, dict(rest, FeOT=10.0, FeO=10.5))
+    assert _raises(Composition, dict(rest, FeOT=10.0, Fe2O3=12.0))
 
 
 def test_iron_given_twice_must_agree():

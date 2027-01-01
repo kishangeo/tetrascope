@@ -311,6 +311,12 @@ async function projected(page) {
     await load("eds2.csv", eds.replace(/Phase.Mineral/g, "Zz"));
     await report("eds2.csv");
     assert(/Image 1[^]*Image 2/.test(await page.textContent("#legend2d")), "legend: " + await page.textContent("#legend2d"));
+    // a summary below a table of analyses, total iron beside FeO alone, a table without oxides
+    await load("below.csv", "Sample,a,b,,,\nSiO2,50,51,,,\nAl2O3,14,13,,,\nFeOT,10,10,,,\nFeO,8,,,,\nMgO,9,8,,,\nCaO,11,12,,,\n\n,name,MgO,FeO,MgO,FeO\n,a,9,8,8,10\n");
+    t = await report("below.csv");
+    assert(/2 plotted/.test(t) && /1 analysis has total iron beside FeO or Fe2O3 alone; the other one is the difference/.test(t), t);
+    await load("none.csv", "x,t,T,t,T\n1,2,3,4,5\n"); t = await report("none.csv");
+    assert(/no row or column with the names of oxides/.test(t) && !/more than once/.test(t), t);
     // no column for a major oxide: said once for the file, with nothing to leave out
     await load("noal.csv", "Sample,SiO2,MgO,FeO,CaO\na,50,8,10,12\nb,49,9,10,12\n"); t = await report("noal.csv");
     assert(/2 plotted/.test(t) && /no value for Al2O3 in any row, read as 0; check/.test(t) && !(await page.isVisible("#wholeOnly")), t);

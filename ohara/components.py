@@ -84,6 +84,8 @@ def _to_number(key, val):
 _WT_UNIT_RE = re.compile(r"(?:[\[(](?:wt\.?%?|mass%|%)[\])]|[_,]?(?:wt\.?%|mass%))$")
 _IRON_MARK_RE = re.compile("^(feo|fe2o3)[\u2217\uff0a\u2020\u2021\u00a7#\u1d40]+$")
 IRON_AGREES = 0.02      # iron given twice: relative difference taken for rounding
+FE2O3_IS_TOTAL = 0.05   # Fe2O3 alone within 5 % of the total iron is that total (in GEOROC 7 of 10 such analyses)
+BY_DIFFERENCE = " is the difference between the total iron and "
 
 
 @lru_cache(4096)
@@ -219,14 +221,30 @@ def parse_oxides(raw, fe_ratio=0.15, lenient=False):
         ox[k] += v
 
     if fe_total is not None and split_iron:
-        both = ox["FeO"] > 0 and ox["Fe2O3"] > 0
-        split = ox["FeO"] + ox["Fe2O3"] * (2 * MW["FeO"]) / MW["Fe2O3"]
-        if not both or abs(split - fe_total) > IRON_AGREES * fe_total:
-            raise InputError("give either total iron (FeO*/FeOT/Fe2O3T) or "
-                             "FeO and Fe2O3, not both")
-        notes.append("FeO and Fe2O3 used as given; the total iron agrees with "
-                     "them and was not used")
-    elif fe_total is not None:
+        as_feo = (2 * MW["FeO"]) / MW["Fe2O3"]
+        split = ox["FeO"] + ox["Fe2O3"] * as_feo
+        only = ("FeO" if not ox["Fe2O3"] > 0
+                else None if ox["FeO"] > 0 else "Fe2O3")
+        near = FE2O3_IS_TOTAL if only == "Fe2O3" else IRON_AGREES
+        if (split - fe_total > near * fe_total
+                or not only and fe_total - split > near * fe_total):
+            raise InputError("the total iron (FeO*/FeOT/Fe2O3T) does not agree "
+                             "with FeO and Fe2O3; leave out one of the two")
+        if only and fe_total - split <= near * fe_total:
+            ox["FeO"] = ox["Fe2O3"] = 0.0       # the same total once more
+            notes.append("'%s' is the total iron once more and was not used"
+                         % only)
+        else:
+            if only == "FeO":
+                ox["Fe2O3"] = (fe_total - split) / as_feo
+            elif only:
+                ox["FeO"] = fe_total - split
+            notes.append(("Fe2O3" if only == "FeO" else "FeO") + BY_DIFFERENCE
+                         + only if only else
+                         "FeO and Fe2O3 used as given; the total iron agrees "
+                         "with them and was not used")
+            fe_total = None
+    if fe_total is not None:
         feo_tot = fe_total
         n_tot = feo_tot / MW["FeO"]
         n_fe3 = n_tot * fe_ratio

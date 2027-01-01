@@ -352,7 +352,9 @@ they may not, and the difference is informative.</p>
       are left out and named. <i>Oxide total from &hellip; to &hellip;</i> below the dataset sets other limits, such as 98 to 102 for microprobe analyses of anhydrous minerals (<code>--totals 98 102</code> on the command line).</li>
   <li><b>Iron.</b> Total iron is recognised as <code>FeOT</code>, <code>FeO*</code>, <code>FeO(total)</code>, <code>TFeO</code>, <code>Fe2O3T</code>, <code>TFe2O3</code> and the like, and as FeO or Fe<sub>2</sub>O<sub>3</sub> with the
       mark of a footnote (<code>FeO#</code>, <code>FeO&dagger;</code>). With total iron, the Fe<sup>3+</sup>/&Sigma;Fe ratio (atomic, 0&ndash;1; default 0.15) splits it. Where a table gives total iron beside FeO and Fe<sub>2</sub>O<sub>3</sub>, or as both FeOT and
-      Fe<sub>2</sub>O<sub>3</sub>T, the two must agree within 2&nbsp;%: the measured FeO and Fe<sub>2</sub>O<sub>3</sub> are then used, else the first total. The choice of ratio moves
+      Fe<sub>2</sub>O<sub>3</sub>T, the two must agree within 2&nbsp;%: the measured FeO and Fe<sub>2</sub>O<sub>3</sub> are then used, else the first total. Beside FeO or Fe<sub>2</sub>O<sub>3</sub> alone,
+      the other one is the difference (Fe<sub>2</sub>O<sub>3</sub> = 1.111 (FeOT &minus; FeO)), as in many database rows with FeO measured by titration; FeO within 2&nbsp;% or Fe<sub>2</sub>O<sub>3</sub> within 5&nbsp;% of the
+      total is that total once more, and the ratio splits it. The choice of ratio moves
       points: Fe<sub>2</sub>O<sub>3</sub> goes to A and FeO to M in CMAS, and magnetite in the norm consumes FeO.</li>
   <li><b>Every assumption is listed</b> with the result (e.g. "albite recast as the equivalent weight of anorthite",
       "normative hypersthene recast as olivine + silica").</li>
@@ -470,7 +472,7 @@ collection, offline use) are tested in Chromium.</p>
       into any oxide field; the whole analysis is read. Values copied without names fill the fields in the order of the form.</li>
   <li><b>CSV</b>: start from the <a href="tetrascope_template.csv" download>CSV template</a> (also under <i>Dataset &rarr; Download CSV
       template</i>). One analysis per row, header row of oxide names in wt%; a <code>label</code> column names the points;
-      descriptive columns (rock, locality, notes, total &hellip;) are ignored; give either FeO + Fe<sub>2</sub>O<sub>3</sub> or total iron
+      descriptive columns (rock, locality, notes, total &hellip;) are ignored; give FeO + Fe<sub>2</sub>O<sub>3</sub> or total iron
       as <code>FeOT</code>; blank = not analysed. Lines starting with <code>#</code> at the top are comments. Optional columns
       <code>fe_ratio</code>, <code>plag_mode</code> and <code>vertex_weights</code> set those options row by row; the other rows follow the options of the form, also when these are changed after loading. Quoted fields and semicolon- or
       tab-separated files work, in UTF-8, UTF-16 or the Windows-1252 that Excel writes as plain CSV; empty columns without a name are left out. Empty rows are left out. Rows that fail are listed with their line numbers; the rest are plotted.

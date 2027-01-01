@@ -321,7 +321,9 @@ notation; negative, `NaN`, `Infinity`, hex and text values are rejected with
 a message naming the oxide. The atomic Fe3+/ΣFe
 ratio (used only when total iron is given) must lie in 0-1. Total iron may stand beside
 FeO and Fe2O3, or be given both as FeOT and Fe2O3T, only where the two agree within 2 %
-(the measured FeO and Fe2O3 are used, else the first total); otherwise the analysis is refused. An analysis with no non-volatile oxide
+(the measured FeO and Fe2O3 are used, else the first total); otherwise the analysis is refused.
+Beside FeO or Fe2O3 alone, the other one is the difference, unless the value is the same total
+once more (FeO within 2 %, Fe2O3 within 5 %). An analysis with no non-volatile oxide
 is rejected; an anhydrous total outside 97-102 wt% is accepted with a warning.
 
 ### CMAS (O'Hara 1968, caption to Fig.4)

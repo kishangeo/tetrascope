@@ -334,6 +334,17 @@ def test_workbook_sheets_and_repeated_analyses():
         os.remove(path)
 
 
+def test_summary_below_a_table_total_iron_beside_feo_and_no_oxides():
+    """A small MgO-FeO table below, named twice across, does not hide the analyses above it."""
+    path = _csv("Sample,a,b,,,\nSiO2,50,51,,,\nAl2O3,14,13,,,\nFeOT,10,10,,,\nFeO,8,,,,\nMgO,9,8,,,\nCaO,11,12,,,\n\n"
+                ",name,MgO,FeO,MgO,FeO\n,a,9,8,8,10\n")
+    rc, out, err = cli("--csv", path, "--table")
+    assert rc == 0 and [r.split(",")[0] for r in out.splitlines()[1:]] == ["a", "b"], out + err
+    assert "1 analysis(es) with total iron beside FeO or Fe2O3 alone" in err, err
+    rc, _, err = cli("--csv", _csv("x,t,T,t,T\n1,2,3,4,5\n"))
+    assert rc == 2 and "no oxide column" in err, err
+
+
 def test_header_repeated_in_another_order_and_uncertainties():
     """The rows below a second header follow its own order; 50 (1.2) and -0.01 are read, -0.2 is refused."""
     text = ("Sample,SiO2,Al2O3,Cr2O3,MgO,CaO\na,50 (1.2),14(1),-0.01,20,12\n\nSample,SiO2 wt%,Cr2O3,Al2O3,MgO,CaO\n"

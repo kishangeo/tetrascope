@@ -114,7 +114,9 @@
     for (i = 0; i < Math.min(rows.length, 60); i++) {
       var names = {}; rows[i].forEach(function (c) { if (isOxide(plain(c))) names[plain(c).toLowerCase()] = 1; });
       var n = Object.keys(names).length;
-      if (n > 1 && rows[i].filter(isNumber).length <= n) return { row: i };
+      if (n < 2 || rows[i].filter(isNumber).length > n) continue;
+      for (j = 0; j < 3; j++) if (namesIn(rows.slice(0, i), j, isOxide) > Math.max(n, 2)) return { col: j };      // a summary below the table
+      return { row: i };
     }
     for (j = 0; j < 3; j++) if (namesIn(rows, j, isOxide) > 2) return { col: j };
     return null;
@@ -400,6 +402,7 @@
       if (k && seen[k] && dup.indexOf(h) < 0) dup.push(h);
       seen[k] = true;
     });
+    if (dup.length && isOxide && !header.some(isOxide)) throw new Error("no row or column with the names of oxides (SiO2, MgO) in this table");
     if (dup.length) throw new Error("column" + (dup.length > 1 ? "s " : " ") + dup.join(", ")
       + (dup.length > 1 ? " appear" : " appears") + " more than once in the header");
     // rows with separators but no values: the empty rows below a spreadsheet's table

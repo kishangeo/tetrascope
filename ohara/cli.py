@@ -304,6 +304,9 @@ def _layout(rows):
     for i, (_, cells) in enumerate(rows[:60]):
         n = len({_plain(c).lower() for c in cells if _is_oxide(c)})
         if n > 1 and sum(map(_is_number, cells)) <= n:
+            for j in range(3):                  # a summary below the table
+                if _names_in(rows[:i], j) > max(n, 2):
+                    return "col", j
             return "row", i
     for j in range(3):
         if _names_in(rows, j) > 2:
@@ -746,6 +749,10 @@ def read_rows(path, table, patterns, lenient, choice=None):
         if not h and i in filled:
             unnamed += 1
             header[i] = "unnamed %d" % unnamed if unnamed > 1 else ""
+    if not any(map(_is_oxide, header)):
+        raise UsageError("%s line %d: no oxide column in the header line, and "
+                         "no table with one sample per column"
+                         % (path, top))
     lower = [h.lower() for h in header]
     dup = sorted({h for h in lower if h and lower.count(h) > 1})
     if dup:
@@ -763,10 +770,6 @@ def read_rows(path, table, patterns, lenient, choice=None):
         label_col = 0                           # sample names without a heading
     use = [i for i, h in enumerate(header)
            if h and i != label_col and not _is_ignored(h, patterns)]
-    if not any(map(_is_oxide, header)):
-        raise UsageError("%s line %d: no oxide column in the header line, and "
-                         "no table with one sample per column"
-                         % (path, top))
     nameless = [i for i, h in enumerate(header)
                 if i in filled and i != label_col
                 and (not h or h.startswith("unnamed "))]
@@ -1181,6 +1184,11 @@ def main(argv=None):
             print()
     if empty:       # database files: rows with trace elements or isotopes alone
         _lines("without oxide values left out", empty)
+    iron = sum(any("difference between the total iron" in a
+                   for a in r["assumptions"]) for r in out)
+    if iron and args.csv:
+        sys.stderr.write("ohara: %d analysis(es) with total iron beside FeO or "
+                         "Fe2O3 alone; the other one is the difference\n" % iron)
     near = [r["label"] for r in out for p in r["projections"]
             if p.get("left", 1) < LEFT_WARN]
     if near and args.table:

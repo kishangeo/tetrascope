@@ -1291,6 +1291,8 @@ function buildDataset() {
   var place = function (r) { return (r.from ? r.turned : records.turned) ? "column " + r.line : "line " + r.line; };
   var repeats = again.length ? "<div>" + esc(again.length + (again.length > 1 ? " analyses have" : " analysis has") + " the oxide values of an earlier one and " + (again.length > 1 ? "are" : "is") + " plotted twice: "
     + firstOf(again.map(function (p) { return place(p[0]) + of(p[0].from) + " as " + place(p[1]) + (p[1].from !== p[0].from ? of(p[1].from) : ""); }))) + "</div>" : "";
+  var iron = state.dataset.filter(function (d) { return d.comp.assumptions.some(function (a) { return /difference between the total iron/.test(a); }); }).length;
+  iron = iron ? "<div>" + esc(iron + (iron > 1 ? " analyses have" : " analysis has") + " total iron beside FeO or Fe2O3 alone; the other one is the difference") + "</div>" : "";
   var button = function (id, on, back, out) { return '<button type="button" class="btn ghost sm" id="' + id + '" style="margin-top:4px">' + (on ? back : out) + "</button>"; };
   $("csvReport").innerHTML = esc(raw.name) + ": " + state.dataset.length + " plotted" + (note && !files ? " (" + note + ")" : "")
     + (skipped.length ? ', <span class="warn">' + bad + " skipped</span>" : "")
@@ -1300,7 +1302,7 @@ function buildDataset() {
         return "<li>" + esc((s.line ? (s.turned ? "column" : "line") + (s.at.length > 1 ? "s " : " ") : "") + firstOf(s.at) + of(s.from) + ": " + s.why) + "</li>"; }).join("")
       + (skipped.length > 8 ? "<li>and " + (skipped.length - 8) + " more reasons</li>" : "") + "</ul>" : "")
     + (files && (note || skipped.length) ? "</details>" : "")
-    + absent + missing + (missing || records.whole ? button("wholeOnly", records.whole, "Plot the rows without a major oxide too", "Leave these out") : "")
+    + iron + absent + missing + (missing || records.whole ? button("wholeOnly", records.whole, "Plot the rows without a major oxide too", "Leave these out") : "")
     + repeats + (repeats || records.once ? button("onceOnly", records.once, "Plot the repeated analyses too", "Plot each once") : "")
     + (lastImport && lastImport.of === records ? button("columnsAgain", false, "", "Check the columns") : "")
     + (raw.lost ? TOO_LARGE : "")

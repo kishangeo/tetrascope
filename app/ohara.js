@@ -28,6 +28,8 @@
   /* lower case, no spaces, no weight-per-cent unit: "SiO2 (wt%)" is sio2 */
   function normKey(key) { return String(key).trim().toLowerCase().replace(/\s+/g, "").replace(/(?:[\[(](?:wt\.?%?|mass%|%)[\])]|[_,]?(?:wt\.?%|mass%))$/, "").replace(/^(feo|fe2o3)[\u2217\uff0a\u2020\u2021\u00a7#\u1d40]+$/, "$1*"); }
   var IRON_AGREES = 0.02;     // iron given twice: relative difference taken for rounding
+  var FE2O3_IS_TOTAL = 0.05;  // Fe2O3 alone within 5 % of the total iron is that total (in GEOROC 7 of 10 such analyses)
+  var BY_DIFFERENCE = " is the difference between the total iron and ";
   /* a negative number (a published table may use the minus sign U+2212) */
   function isGain(val) { var s = String(val).trim().replace("\u2212", "-"); return NUMBER_RE.test(s) && parseFloat(s) < 0; }
   /* spelling hint, same rule as ohara.components.suggest */
@@ -259,11 +261,21 @@
       ox[k] += v;
     });
     if (feTotal !== null && splitIron) {
-      var split = ox.FeO + ox.Fe2O3 * (2 * MW.FeO) / MW.Fe2O3;
-      if (!(ox.FeO > 0 && ox.Fe2O3 > 0) || Math.abs(split - feTotal) > IRON_AGREES * feTotal)
-        throw InputError("give either total iron (FeO*/FeOT/Fe2O3T) or FeO and Fe2O3, not both");
-      notes.push("FeO and Fe2O3 used as given; the total iron agrees with them and was not used");
-    } else if (feTotal !== null) {
+      var asFeO = (2 * MW.FeO) / MW.Fe2O3, split = ox.FeO + ox.Fe2O3 * asFeO;
+      var only = ox.Fe2O3 > 0 ? ox.FeO > 0 ? null : "Fe2O3" : "FeO", near = only === "Fe2O3" ? FE2O3_IS_TOTAL : IRON_AGREES;
+      if (split - feTotal > near * feTotal || !only && feTotal - split > near * feTotal)
+        throw InputError("the total iron (FeO*/FeOT/Fe2O3T) does not agree with FeO and Fe2O3; leave out one of the two");
+      if (only && feTotal - split <= near * feTotal) {           // the same total once more, under another name
+        ox.FeO = ox.Fe2O3 = 0;
+        notes.push("'" + only + "' is the total iron once more and was not used");
+      } else {
+        if (only === "FeO") ox.Fe2O3 = (feTotal - split) / asFeO; else if (only) ox.FeO = feTotal - split;
+        notes.push(only ? (only === "FeO" ? "Fe2O3" : "FeO") + BY_DIFFERENCE + only
+          : "FeO and Fe2O3 used as given; the total iron agrees with them and was not used");
+        feTotal = null;
+      }
+    }
+    if (feTotal !== null) {
       var nTot = feTotal / MW.FeO, nFe3 = nTot * feRatio;
       ox.Fe2O3 += nFe3 / 2 * MW.Fe2O3;
       ox.FeO += (nTot - nFe3) * MW.FeO;
