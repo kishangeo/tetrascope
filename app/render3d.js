@@ -369,10 +369,10 @@ setInterval(function () {
    below, 440 units across at 85 mm (so the 11-unit names print at 6 pt) and up to 760 on a wider page */
 $("dl3d").addEventListener("click", function () {
   var o = U.exportOptions(), mm = o.width === "screen" ? null : Number(o.width), root = document.documentElement,
-      prev = root.getAttribute("data-theme"), shown = [ctx, inset];
+      prev = root.getAttribute("data-theme"), shown = [ctx, inset, FONT];
   var w = mm ? Math.min(760, Math.max(440, 440 * mm / 85)) : cv.clientWidth, h = mm ? w * 0.9 : cv.clientHeight, k = (mm ? mm / 25.4 * o.dpi : w * o.dpi / 96) / w;
   var c = document.createElement("canvas"), rows = 0, items = [];
-  root.setAttribute("data-theme", "light");
+  root.setAttribute("data-theme", "light"); FONT = o.font === "times" ? "'Times New Roman', Times, serif" : "Arial, Helvetica, sans-serif";
   try {
     ctx.font = "11px " + FONT;
     if (o.legend) { // measured first: the canvas needs its height
@@ -399,7 +399,7 @@ $("dl3d").addEventListener("click", function () {
     });
     if (o.bg !== "transparent") { ctx.globalCompositeOperation = "destination-over"; ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, w, H); }
   } finally {
-    fig = null; ctx = shown[0]; inset = shown[1];
+    fig = null; ctx = shown[0]; inset = shown[1]; FONT = shown[2];
     if (prev === null) root.removeAttribute("data-theme"); else root.setAttribute("data-theme", prev);
     draw3D();
   }

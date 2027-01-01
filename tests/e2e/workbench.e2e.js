@@ -464,7 +464,9 @@ async function projected(page) {
     await page.setInputFiles("#csvFile", SUITES);
     await page.waitForFunction(() => /5 plotted/.test(document.getElementById("csvReport").textContent));
     await page.click('[data-tab="t2d"]');
-    await page.click(".expopts > summary"); await page.selectOption("#expWidth", "120"); await page.check("#expCount", { force: true }); await page.click("#expNamesBox > summary");
+    await page.click(".expopts > summary");
+    await page.waitForFunction(() => { const p = document.querySelector(".expopts-panel").getBoundingClientRect(); return p.width && p.left >= document.getElementById("svgwrap").closest(".pane").getBoundingClientRect().left; }, null, { timeout: 3000 });      // not cut off at 1280 px
+    await page.selectOption("#expWidth", "120"); await page.check("#expCount", { force: true }); await page.click("#expNamesBox > summary");
     await page.fill('#expNames input[aria-label="Colour of Bushe"]', "#123456"); await page.selectOption('#expNames select[aria-label="Symbol of Bushe"]', "3");
     await page.fill('#expNames input[aria-label="Legend text for Neral"]', "Upper Neral"); await page.keyboard.press("Tab");
     await Promise.all([page.waitForEvent("download"), page.click("#dlpng")]); const open = () => page.evaluate(() => document.querySelector("details.expopts").open);
@@ -498,9 +500,38 @@ async function projected(page) {
     await page.waitForSelector(".toast"); await page.waitForTimeout(200);
     assert(before && await page.locator("#svgwrap svg").count() === 1, "a damaged file leaves no diagram");
     const evil = JSON.parse(saved); evil.view.looks.Bushe.c = "red;background-image:url(//x.test/a)"; evil.dataset.records[0].color = '"><img src=x>'; evil.view.names.Neral = "<img src=x onerror=alert(1)>";
+    evil.dataset.name = evil.dataset.note = evil.view.names.Neral + ".csv"; evil.dataset.columns.push(evil.view.names.Neral); evil.dataset.records.forEach((r) => { r.label = r.from = r.meta.suite = r.line = "<img src=x>" + r.label; });
     await page.setInputFiles("#csvFile", { name: "x.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(evil)) });
-    await page.waitForFunction(() => /5 plotted/.test(document.getElementById("csvReport").textContent));
-    assert(!/x\.test/.test(await page.innerHTML("#legend2d")) && await page.locator("#legend2d img, #svgwrap img, #tabout img").count() === 0, "an edited file");
+    await page.waitForFunction(() => /<img.*5 plotted/.test(document.getElementById("csvReport").textContent));
+    await page.click('#svgwrap [data-i="2"]');                 // it lies free; a1 is hidden
+    assert(!/x\.test/.test(await page.innerHTML("#legend2d")) && await page.locator('img[src="x"]').count() === 0, "an edited file");
+  });
+
+  await test("a dataset is counted by Yoder & Tilley group, and coloured by it: table, renamed and hidden groups, copy, own colour for each", async (page) => {
+    await ready(page);
+    assert(!(await page.isVisible("#ytBox")), "shown without a dataset");
+    await page.click('[data-mode="dataset"]'); await page.setInputFiles("#csvFile", { name: "s.csv", mimeType: "text/csv", buffer: Buffer.from(
+      "label,suite,SiO2,Al2O3,MgO,CaO,Na2O\nq1,Upper,55,14,8,11,2\nq2,Lower,54,14,8,11,2\no1,Upper,48,15,12,11,2\nn1,Lower,42,14,12,13,4\nn2,Lower,41,14,12,13,4\nm1,Lower,41,0,50,0,0\n") });
+    await page.waitForFunction(() => /6 plotted/.test(document.getElementById("csvReport").textContent));
+    const table = () => page.$$eval("#ytout tr", (r) => r.map((x) => [...x.children].map((c) => c.textContent).join(" ")).join(" | "));
+    const first = await table();
+    assert(first === "suite Qz Ol+Hy Ne other n | Upper 1 1 – – 2 | Lower 1 – 2 1 4 | All 2 1 2 1 6 | % 33 17 33 17 ", "table: " + first);
+    await page.evaluate(() => { navigator.clipboard.writeText = (t) => { window.copied = t; return Promise.resolve(); }; });
+    await page.click("#ytout .copytsv"); const tsv = await page.evaluate(() => window.copied);
+    assert(/^suite\t1\. tholeiite, oversaturated\t3\. olivine/.test(tsv) && /\nLower\t1\t0\t2\t1\t4\n/.test(tsv), "copied: " + tsv);
+    await page.click('[data-tab="t2d"]'); await page.locator('#legend2d [data-key="Upper"]').click();
+    assert(/^suite Qz Ne other n \| Lower 1 2 1 4 \| %/.test(await table()) && /4 analyses/i.test(await page.textContent("#ytSum")), "hidden group: " + await table());
+    await page.click("#legend2d [data-showall]");
+    await page.selectOption("#colorBy", "__yt");
+    const look = () => page.$$eval("#legend2d .lgb", (b) => b.map((x) => x.dataset.key + getComputedStyle(x.firstChild).backgroundColor));
+    const all = await look();
+    assert(all.length === 4 && /^1\. tholeiite, oversaturated/.test(all[0]) && /^3\./.test(all[1]) && /^5\. alkali basaltrgb/.test(all[2]) && /^feldspar-free/.test(all[3]), "legend: " + all.join("; "));
+    assert(/^ Qz Ol\+Hy Ne other n \| All 2/.test(await table()) && !/suite|Group/.test(await page.textContent("#tabout tr")) && await page.locator("#tabout td:last-child .sw").count() === 6, "coloured by group: " + await table());
+    // another dataset without the first groups: the colour of a group is the same
+    await page.setInputFiles("#csvFile", { name: "n.csv", mimeType: "text/csv", buffer: Buffer.from("label,SiO2,Al2O3,MgO,CaO,Na2O\nn1,42,14,12,13,4\nn2,41,14,12,13,4\n") });
+    await page.waitForFunction(() => /2 plotted/.test(document.getElementById("csvReport").textContent));
+    await page.selectOption("#colorBy", "__yt"); const two = await look();
+    assert(two.length === 1 && two[0] === all[2], "colour differs: " + two + " / " + all[2]);
   });
 
   await test("groups differ in symbol: diagram, table, legend, export, selection ring, and the switch survives a reload", async (page) => {
@@ -903,7 +934,7 @@ async function projected(page) {
     assert(/2 skipped/.test(rep) && /line 3 of own.csv: the oxides add up/.test(rep) && /line 6 of db.csv/.test(rep) && /line 5 of db.csv: no value for CaO/.test(rep), rep);
     assert(await page.inputValue("#colorBy") === "source file", "coloured by " + await page.inputValue("#colorBy"));
     const cols = await page.$$eval("#colorBy option", (els) => els.map((e) => e.value));
-    assert(cols.join() === ",__mg,Location,SiO2,Al2O3,MgO,CaO,source file", "columns: " + cols);
+    assert(cols.join() === ",__mg,__yt,Location,SiO2,Al2O3,MgO,CaO,source file", "columns: " + cols);
     assert(await page.evaluate(() => [...document.querySelectorAll("#layer-data [data-i]")].pop().dataset.i) === "0", "the single sample is not on top");
     const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#dlcsv")]);
     assert(/mine,.*Koyna,own.csv\r\nd1,.*ETNA,db.csv/.test(fs.readFileSync(await dl.path(), "utf8")), "file names in the CSV");
@@ -1037,11 +1068,14 @@ async function projected(page) {
     await page.click('[data-tab="t2d"]');
     const [svgDl] = await Promise.all([page.waitForEvent("download"), page.click("#dlsvg")]);
     const svg = fs.readFileSync(await svgDl.path(), "utf8");
-    assert(svg.startsWith("<svg") && svg.includes("from olivine (M₂S) into CS-MS-A"), "SVG export wrong");
+    assert(svg.startsWith("<svg") && svg.replace(/<[^>]+>/g, "").includes("from olivine (M2S) into CS-MS-A"), "SVG export wrong");
+    // for Word, Illustrator and CorelDRAW: no outline over the letters, no characters Arial lacks
+    assert(!/paint-order|[\u2080-\u2089]/.test(svg.replace(/<title>[^<]*/g, "")) && /font-family="Arial/.test(svg) && /M<tspan dy="[\d.]+" font-size="[\d.]+">2<\/tspan><tspan dy="-[\d.]+">S/.test(svg), "text of the SVG file");
+    assert([...svg.matchAll(/<text [^>]*stroke="[^>]*>/g)].every((m) => /fill="#ffffff"/.test(m[0])), "an outline on a text with its own colour");
     assert(await page.locator(".toast", { hasText: "Downloaded tetrascope_from-" }).count() > 0, "no confirmation after export");
     // the default 85 mm figure: no text smaller than 6 pt once printed at that width
     const mmW = Number((svg.match(/width="([\d.]+)mm"/) || [])[1]), vbW = Number(svg.match(/viewBox="0 0 ([\d.]+)/)[1]);
-    const minPt = Math.min(...[...svg.matchAll(/font-size="([\d.]+)"/g)].map(m => Number(m[1]))) * mmW / vbW / (25.4 / 72);
+    const minPt = Math.min(...[...svg.matchAll(/<text [^>]*font-size="([\d.]+)"/g)].map(m => Number(m[1]))) * mmW / vbW / (25.4 / 72);
     assert(mmW === 85 && minPt >= 5.95, "85 mm figure has " + minPt.toFixed(2) + " pt text");
     assert(/M<sub>2<\/sub>S/.test(await page.innerHTML("#projout")) && (await page.locator("#proj option").first().textContent()).includes("M₂S"), "formula subscripts missing in the projection panel");
     assert((svg.match(/<circle/g) || []).length >= 26, "SVG missing points");
@@ -1070,6 +1104,12 @@ async function projected(page) {
     const [svg3] = await Promise.all([page.waitForEvent("download"), page.click("#dlsvg")]);
     const vb3 = fs.readFileSync(await svg3.path(), "utf8").match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/);
     assert(vb3[2] / vb3[1] < 0.5, "binary figure keeps the gap under the title: " + vb3[0]);
+    // without its title, in Times; the page itself stays as it was
+    await page.uncheck("#expTitle", { force: true }); await page.selectOption("#expFont", "times");
+    const [svg4] = await Promise.all([page.waitForEvent("download"), page.click("#dlsvg")]);
+    const t4 = fs.readFileSync(await svg4.path(), "utf8"), vb4 = t4.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/);
+    assert(!/class="hd"|sub-projection of/.test(t4) && /font-family="'Times/.test(t4) && vb3[2] - vb4[2] > 40, "no title, Times: " + vb3[0] + " " + vb4[0]);
+    assert(await page.locator("#svgwrap .hd").count() === 3 && /^Segoe/.test(await page.getAttribute("#svgwrap svg", "font-family")), "the diagram on the page changed");
     await page.evaluate(() => { const s = document.getElementById("proj"); s.value = "cmas_ol_CS_MS_A"; s.dispatchEvent(new Event("change", { bubbles: true })); });
     const [csvDl] = await Promise.all([page.waitForEvent("download"), page.click("#dlcsv")]);
     const lines = fs.readFileSync(await csvDl.path(), "utf8").trim().split(/\r?\n/);

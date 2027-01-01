@@ -796,7 +796,7 @@ window.addEventListener("scroll", function () {
 // -------------------------------------------------------------- rendering
 function renderAll() {
   hideHelp();
-  renderClass(); renderWarnings(); renderProj(); renderMC(); renderComp(); renderAssume(); renderTable();
+  renderYT(); renderClass(); renderWarnings(); renderProj(); renderMC(); renderComp(); renderAssume(); renderTable();
   draw3D(); draw2D(); renderInspector();
 }
 function groupNumber(g) { var m = /^(\d)\./.exec(g || ""); return m ? m[1] : "0"; }
@@ -819,6 +819,34 @@ function renderClass() {
     h += '<tr><td>' + esc(p.plane) + '</td><td class="n">' + esc(p.sign).replace("-", "\u2212") + '</td><td>' + esc(p.side) + '</td></tr>';
   });
   el.innerHTML = h + '</table>';
+}
+/* The dataset by Yoder & Tilley group: how many analyses of each legend entry fall in each. Hidden rows are left out. */
+var YT = ["1. tholeiite, oversaturated", "2. tholeiite, saturated / hypersthene basalt", "3. olivine tholeiite, undersaturated", "4. olivine basalt", "5. alkali basalt"];
+var YT_NORM = ["Qz", "Hy", "Ol+Hy", "Ol", "Ne", "other"];      // the normative minerals that define them
+function ytName(rep) { return rep.ytGroup.split(" (")[0]; }
+function countYT() {
+  var sc = state.colorBy !== "__yt" && colorScale(), split = sc || state.colorBy === "__color", rows = Object.create(null), all = [0, 0, 0, 0, 0, 0], n = 0;
+  if (sc) sc.entries.forEach(function (e) { rows[e.label] = null; });           // in the order of the legend
+  state.dataset.forEach(function (d) {
+    if (d.rec.off) return;
+    var g = (Number(groupNumber(d.rep.ytGroup)) || 6) - 1, k = split ? entryKey(d) : "", r = rows[k] = rows[k] || { n: 0, of: [0, 0, 0, 0, 0, 0], color: dataColor(d), shape: dataShape(d) };
+    r.of[g]++; r.n++; all[g]++; n++;
+  });
+  return { n: n, all: all, used: all.map(function (_, i) { return i; }).filter(function (i) { return all[i]; }),
+           rows: split ? Object.keys(rows).filter(function (k) { return rows[k]; }).map(function (k) { rows[k].name = entryText(k); return rows[k]; }) : [] };
+}
+function renderYT() {
+  $("ytBox").classList.toggle("hidden", state.dataset.length < 2);
+  if (state.dataset.length < 2) return;
+  var t = countYT(), cells = function (of) { return t.used.map(function (i) { return '<td class="n">' + (of[i] || "&ndash;") + '</td>'; }).join(""); };
+  $("ytSum").textContent = "Dataset: " + t.n + " analys" + (t.n === 1 ? "is" : "es");
+  $("ytout").innerHTML = !t.n ? '<span class="muted">All rows are hidden.</span>' : '<table class="planes"><tr><th>' + esc(t.rows.length ? colorLabel() : "") + '</th>'
+    + t.used.map(function (i) { return '<th class="n" title="' + esc(YT[i] || "outside the five groups") + '">' + YT_NORM[i] + '</th>'; }).join("") + '<th class="n">n</th></tr>'
+    + t.rows.map(function (r) { return '<tr><td><span class="sw" data-shape="' + r.shape + '" style="background:' + esc(r.color) + '"></span>' + esc(r.name) + '</td>' + cells(r.of) + '<td class="n">' + r.n + '</td></tr>'; }).join("")
+    + (t.rows.length === 1 ? "" : '<tr class="sum"><td>All</td>' + cells(t.all) + '<td class="n">' + t.n + '</td></tr>')
+    + '<tr><td>%</td>' + cells(t.all.map(function (v) { return !v ? 0 : 2000 * v < t.n ? "&lt;0.1" : (100 * v / t.n).toFixed(t.n < 100 ? 0 : 1); })) + '<td></td></tr></table>'
+    + '<div class="sub">Yoder &amp; Tilley groups by their normative minerals: '
+    + t.used.map(function (i) { return YT_NORM[i] + " = " + (YT[i] ? esc(YT[i].slice(3)) : "outside the five groups"); }).join("; ") + '. ' + copyBtn("yt") + '</div>';
 }
 /* The norm group and the CMAS subvolume can disagree near a dividing plane:
    say why instead of leaving two contradicting labels. Groups 2 and 4 lie on
@@ -872,6 +900,10 @@ function copyBtn(what) {
 }
 function resultTSV(what) {
   var r = state.rep, p = state.res, keys, vals, lab = (state.comp && state.comp.label) || "sample";
+  if (what === "yt") {
+    var t = countYT(), line = function (name, of, n) { return [name].concat(t.used.map(function (i) { return of[i]; }), n).join("\t"); };
+    return [line(t.rows.length ? colorLabel() : "", YT.concat("outside the five groups"), "n")].concat(t.rows.map(function (x) { return line(x.name, x.of, x.n); }), line("All", t.all, t.n)).join("\n") + "\n";
+  }
   if (what === "cmas") { keys = ["C", "M", "A", "S"]; vals = keys.map(function (k) { return r.cmasPct[k]; }); }
   else if (what === "basalt") { keys = ["Di", "Ol", "Ne", "Qz"]; vals = keys.map(function (k) { return r.basaltPct[k]; }); }
   else { keys = Object.keys(p.components); vals = keys.map(function (k) { return p.components[k]; }); }
@@ -967,15 +999,16 @@ function renderTable() {
   if (q) rows = rows.filter(function (r) { return (r.label + "\n" + (r.group || "")).toLowerCase().indexOf(q) >= 0; });
   $("findN").textContent = q ? rows.length + " of " + all : "";
   if (!rows.length) { el.innerHTML = '<div class="muted">No sample or group with this text.</div>' + note; return; }
-  var keys = Object.keys(rows[0].res.components), groups = rows.some(function (r) { return r.group; });
+  var keys = Object.keys(rows[0].res.components), byYT = state.colorBy === "__yt", groups = !byYT && rows.some(function (r) { return r.group; });
+  var mark = function (r) { return r.i >= 0 ? '<span class="sw" data-shape="' + r.shape + '" style="background:' + esc(r.color) + '"></span>' : ""; };
   var h = '<table><tr>' + sortHead("label", "Sample") + (groups ? sortHead("group", esc(colorLabel())) : "") + keys.map(function (k) { return sortHead(k, chemHTML(k), "n"); }).join("")
     + sortHead("x", "x", "n xy") + sortHead("y", "y", "n xy") + sortHead("yt", "Yoder &amp; Tilley group") + '</tr>';
   var more = !tableAll && rows.length > TABLE_ROWS, short = shortNames(rows.filter(function (r) { return r.i >= 0; }).map(function (r) { return r.group; }));
   sortRows(rows).slice(0, more ? TABLE_ROWS : rows.length).forEach(function (r) {
     h += '<tr data-i="' + r.i + '" tabindex="0"><td>' + esc(r.label) + '</td>'
-      + (groups ? '<td>' + (r.i >= 0 ? '<span class="sw" data-shape="' + r.shape + '" style="background:' + esc(r.color) + '"></span>' : "") + esc(short(r.group || "")) + '</td>' : "")
+      + (groups ? '<td>' + mark(r) + esc(short(r.group || "")) + '</td>' : "")
       + keys.map(function (k) { return '<td class="n">' + fmt(r.res.components[k], 2) + '</td>'; }).join("")
-      + '<td class="n xy">' + fmt(r.res.xy[0], 4) + '</td><td class="n xy">' + fmt(r.res.xy[1], 4) + '</td><td>' + esc(r.rep.ytGroup.split(" (")[0]) + '</td></tr>';
+      + '<td class="n xy">' + fmt(r.res.xy[0], 4) + '</td><td class="n xy">' + fmt(r.res.xy[1], 4) + '</td><td>' + (byYT ? mark(r) : "") + esc(ytName(r.rep)) + '</td></tr>';
   });
   el.innerHTML = (more ? '<div class="callout">First ' + TABLE_ROWS + ' of ' + rows.length + ' rows, in the order chosen. The CSV has them all. <button type="button" class="btn ghost sm" id="tableAll">Show all</button></div>' : "") + h + '</table>' + note;
   markTable();
@@ -983,7 +1016,7 @@ function renderTable() {
 
 // --------------------------------------------------------- dataset colours
 /* state.colorBy: "" one colour | "__color" the CSV colour column |
-   "__mg" Mg# | any CSV column (text -> categories, numbers -> 6 bands) */
+   "__mg" Mg# | "__yt" Yoder & Tilley group | any CSV column (text -> categories, numbers -> 6 bands) */
 var COLORS = window.OharaColors, scaleCache = null;
 function mgNumber(comp) {
   var mg = (comp.oxides.MgO || 0) / O.MW.MgO, fe = (comp.oxides.FeO || 0) / O.MW.FeO;
@@ -992,11 +1025,12 @@ function mgNumber(comp) {
 function colorValue(d) {
   var c = state.colorBy;
   if (c === "__mg") return mgNumber(d.comp);
+  if (c === "__yt") return ytName(d.rep);
   if (!c || c === "__color") return d.group || "";
   return d.meta && d.meta[c] !== undefined && d.meta[c] !== null ? d.meta[c] : "";
 }
 function colorLabel() {
-  return state.colorBy === "__mg" ? "Mg#" : !state.colorBy || state.colorBy === "__color" ? "Group" : state.colorBy;
+  return state.colorBy === "__mg" ? "Mg#" : state.colorBy === "__yt" ? "Yoder & Tilley group" : !state.colorBy || state.colorBy === "__color" ? "Group" : state.colorBy;
 }
 function dataTag(d) {
   var v = colorValue(d);
@@ -1006,7 +1040,8 @@ function colorScale() {
   if (!state.colorBy || state.colorBy === "__color" || !COLORS) return null;
   var dark = effectiveTheme() === "dark";
   if (scaleCache && scaleCache.ds === state.dataset && scaleCache.by === state.colorBy && scaleCache.dark === dark) return scaleCache.s;
-  scaleCache = { ds: state.dataset, by: state.colorBy, dark: dark, s: COLORS.scale(state.dataset.map(colorValue), dark, state.looks) };
+  scaleCache = { ds: state.dataset, by: state.colorBy, dark: dark,
+    s: COLORS.scale((state.colorBy === "__yt" ? YT : []).concat(state.dataset.map(colorValue)), dark, state.looks) };    // a group of Yoder & Tilley has its colour in every dataset
   return scaleCache.s;
 }
 function dataColor(d) {
@@ -1033,9 +1068,14 @@ function legendKey(d) {
   var sc = colorScale();
   return sc ? sc.entryOf(colorValue(d)).label : state.colorBy === "__color" ? dataColor(d) : "Dataset";
 }
+function entryKey(d) { return state.colorBy === "__color" ? d.group || "Dataset" : legendKey(d); }      // with the key of its text
+function entryText(k) {
+  var sc = colorScale();
+  return own(state.names, k) ? state.names[k] : sc ? shortNames(sc.entries.map(function (e) { return e.label; }))(k) : k;
+}
 function dataGroup(d) {
   var sc = colorScale(), k = sc && sc.sizeOf && legendKey(d);
-  return k ? (own(state.names, k) ? state.names[k] : shortNames(sc.entries.map(function (e) { return e.label; }))(k)) : null;
+  return k ? entryText(k) : null;
 }
 function dotR() { return Number($("dotSize").value); }
 function symbolsOn() { return $("symbols").checked; }
@@ -1086,7 +1126,7 @@ function legendHTML(flat) {                  // flat: the diagram, where points 
       if (title) h += '<span class="lgtitle">' + esc(title) + ':</span>';
       var short = shortNames(sc.entries.map(function (e) { return e.label; }));
       sc.entries.forEach(function (e) {
-        if (!(flat && state.hideNear) || tally[e.label]) item(e.label, e.color, symbolsOn() && e.shape || 0, "lgin", short(e.label), e.label); });
+        if (tally[e.label] || sc.type === "num" && !(flat && state.hideNear)) item(e.label, e.color, symbolsOn() && e.shape || 0, "lgin", short(e.label), e.label); });
     } else if (state.colorBy === "__color") {
       var seen = {};
       state.dataRes.forEach(function (d) { var c = dataColor(d); if (!seen[c]) { seen[c] = 1; item(d.group || "Dataset", c, 0, "", "", c); } });
@@ -1142,6 +1182,11 @@ $("expNames").addEventListener("change", function (e) {
   if (!v) fillLegendTexts();
 });
 $("expCount").addEventListener("change", function () { renderAll(); });
+document.querySelector("details.expopts").addEventListener("toggle", function () {      // its panel hangs from the right end of the button: kept inside the pane
+  var p = this.querySelector(".expopts-panel"); p.style.right = "";
+  var over = p.getBoundingClientRect().left - this.closest(".pane").getBoundingClientRect().left - 8;
+  if (this.open && over < 0) p.style.right = over + "px";
+});
 document.addEventListener("click", function (e) {      // a click elsewhere closes the figure options, except on the buttons that use them (isTrusted: not the link of a download)
   var box = document.querySelector("details.expopts[open]");
   if (box && e.isTrusted && !e.target.closest("details.expopts, #dlsvg, #dlpng, #dl3d")) box.open = false;
@@ -1149,7 +1194,7 @@ document.addEventListener("click", function (e) {      // a click elsewhere clos
 function fillColorBy(columns, hasColor, groupKey) {
   var sel = $("colorBy"), opts = [["", "One colour"]];
   if (hasColor) opts.push(["__color", "Colour column of the file"]);
-  opts.push(["__mg", "Mg# (molar, Fe\u00b2\u207a)"]);
+  opts.push(["__mg", "Mg# (molar, Fe\u00b2\u207a)"], ["__yt", "Yoder & Tilley group (from the norm)"]);
   columns.forEach(function (c) { opts.push([c, c]); });
   sel.innerHTML = opts.map(function (o) { return '<option value="' + esc(o[0]) + '">' + esc(o[1]) + '</option>'; }).join("");
   state.colorBy = hasColor && groupKey !== SOURCE ? "__color" : groupKey || "";
@@ -1197,7 +1242,7 @@ function renderInspector() {
   if (!row) { el.classList.add("hidden"); el.innerHTML = ""; if (i !== null) state.pin = null; return; }
   var ox = row.comp.oxides, oxs = OXIDE_FIELDS.filter(function (k) { return ox[k] > 0; })
     .map(function (k) { return chemHTML(k) + "&nbsp;" + fmt(ox[k], 2); }).join(" &middot; ");
-  var tag = row.sample ? "sample" : dataTag(row), mg = mgNumber(row.comp);
+  var tag = row.sample ? "sample" : state.colorBy === "__yt" ? "" : dataTag(row), mg = mgNumber(row.comp);
   var h = '<div class="insp-head"><b>' + esc(row.label) + '</b>' + (tag ? ' <span class="muted">[' + esc(tag) + ']</span>' : "")
     + '<button class="btn ghost sm" id="inspClose" aria-label="Clear the selection">&times;</button></div>';
   h += '<div>' + esc(row.rep.ytGroup) + (mg !== "" ? ' &middot; Mg# ' + fmt(mg, 1) : "") + '</div>';
@@ -1365,7 +1410,7 @@ function buildDataset() {
     + firstOf(again.map(function (p) { return place(p[0]) + of(p[0].from) + " as " + place(p[1]) + (p[1].from !== p[0].from ? of(p[1].from) : ""); }))) + "</div>" : "";
   var iron = state.dataset.filter(function (d) { return d.comp.assumptions.some(function (a) { return /difference between the total iron/.test(a); }); }).length;
   iron = iron ? "<div>" + esc(iron + (iron > 1 ? " analyses have" : " analysis has") + " total iron beside FeO or Fe2O3 alone; the other one is the difference") + "</div>" : "";
-  var button = function (id, on, back, out) { return '<button type="button" class="btn ghost sm" id="' + id + '" style="margin-top:4px">' + (on ? back : out) + "</button>"; };
+  var button = function (id, on, back, out) { return '<button type="button" class="btn ghost sm" id="' + id + '" style="margin:4px 6px 0 0">' + (on ? back : out) + "</button>"; };
   $("csvReport").innerHTML = esc(raw.name) + ": " + state.dataset.length + " plotted" + (note && !files ? " (" + note + ")" : "")
     + (skipped.length ? ', <span class="warn">' + bad + " skipped</span>" : "")
     + (files && (note || skipped.length) ? "<details><summary>What was left out</summary>" + note : "")

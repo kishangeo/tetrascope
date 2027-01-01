@@ -156,6 +156,7 @@ var SVG_W = 640, SVG_H = 650, PAD = 74, TOP = 96;
    leaves 5 px labels; text is scaled up there (labels are placed at that size,
    so they still avoid each other). Exported figures always use FS = 1. */
 var MAX_LABELLED = 300;       // more names than this overlap anyway, and placing them takes seconds
+var SCREEN_FACE = "Segoe UI, Arial, sans-serif", FACES = { arial: "Arial, Helvetica, sans-serif", times: "'Times New Roman', Times, serif" }, face = SCREEN_FACE;
 var FS = 1, exporting = false, exportFS = 1, fsTimer = null;
 window.addEventListener("resize", function () { clearTimeout(fsTimer); fsTimer = setTimeout(draw2D, 200); });  // e.g. a phone turned sideways
 function draw2D() {
@@ -209,9 +210,12 @@ function draw2D() {
   }
   function inView(p) { return p[0] >= bounds.x0 && p[0] <= bounds.x1 && p[1] >= bounds.y0 && p[1] <= bounds.y1; }
   function txt(x, y, t, anchor, size, fill, weight) {
-    return '<text x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" text-anchor="' + anchor + '" font-size="' + +(size * FS).toFixed(1)
-      + '" fill="' + fill + '"' + (weight ? ' font-weight="' + weight + '"' : "")
-      + ' stroke="' + panel + '" stroke-width="3" stroke-linejoin="round" paint-order="stroke">' + esc(t) + '</text>';
+    var px = +(size * FS).toFixed(1), at = '<text x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" text-anchor="' + anchor + '" font-size="' + px + '"' + (weight ? ' font-weight="' + weight + '"' : ""),
+      halo = ' stroke="' + panel + '" stroke-width="3" stroke-linejoin="round"';
+    if (!exporting) return at + ' fill="' + fill + '"' + halo + ' paint-order="stroke">' + esc(t) + '</text>';
+    // Word, Illustrator and others ignore paint-order and would paint the outline over the letters: in a file it is a text of its own, below
+    t = lowered(esc(t), px);
+    return '<g>' + at + ' fill="' + panel + '"' + halo + '>' + t + '</text>' + at + ' fill="' + fill + '">' + t + '</text></g>';
   }
   function ln(a, b, c, w, dash, op) {
     return '<line x1="' + a[0].toFixed(1) + '" y1="' + a[1].toFixed(1) + '" x2="' + b[0].toFixed(1) + '" y2="' + b[1].toFixed(1)
@@ -220,14 +224,14 @@ function draw2D() {
   }
   function mix(a, b, f) { return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; }
 
-  s.push('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + SVG_W + ' ' + H + '" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" font-family="Segoe UI, Arial, sans-serif" role="img" aria-label="' + esc(spec.title || "projection") + '">');
+  s.push('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + SVG_W + ' ' + H + '" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" font-family="' + face + '" role="img" aria-label="' + esc(spec.title || "projection") + '">');
   s.push('<rect class="bg" width="100%" height="100%" fill="' + panel + '"/>');
   // title block: grows less than the labels, so its three lines still fit above the apex;
   // a line too long for the width is set smaller rather than cut off at the edges
   var k = Math.min(FS, 1.6), hf = k / FS, hy = FS > 1.45 ? [24, 45, 63] : FS > 1 ? [26, 48, 67] : [30, 50, 67];
   function head(y, t, size, col, w) {
     t = subs(t); size *= hf; size = Math.min(size, size * (SVG_W - 24) / Math.max(1, measureText(t, size, w)));
-    s.push(txt(SVG_W / 2, y, t, "middle", size, col, w).replace("<text", '<text class="hd"'));
+    s.push(txt(SVG_W / 2, y, t, "middle", size, col, w).replace(/^<\w+/, '$& class="hd"'));
   }
   head(hy[0], spec.title || "", 15, ink, 600);
   head(hy[1], "Projected from " + spec.points.join(" + ") + " · weight per cent", 12, muted);
@@ -554,8 +558,14 @@ function draw2D() {
 }
 var measureCtx = document.createElement("canvas").getContext("2d");
 function measureText(text, size, weight) {
-  measureCtx.font = (weight || 400) + " " + size * FS + "px Segoe UI, Arial, sans-serif";
+  measureCtx.font = (weight || 400) + " " + size * FS + "px " + face;
   return measureCtx.measureText(String(text)).width;
+}
+/* subscript digits as lowered ordinary ones, for figure files: Arial has no characters for them. html: escaped text */
+function lowered(html, px) {
+  var by = (0.2 * px).toFixed(1);
+  return html.replace(/([\u2080-\u2089]+)([^\u2080-\u2089]*)/g, function (m, d, rest) {
+    return '<tspan dy="' + by + '" font-size="' + (0.7 * px).toFixed(1) + '">' + d.replace(/./g, function (c) { return c.charCodeAt(0) - 0x2080; }) + '</tspan>' + (rest ? '<tspan dy="-' + by + '">' + rest + '</tspan>' : ""); });
 }
 function shortLabel(l) { l = String(l); return l.length > 22 ? l.slice(0, 21) + "…" : l; }
 
@@ -566,12 +576,13 @@ function shortLabel(l) { l = String(l); return l.length > 22 ? l.slice(0, 21) + 
 var EXPORT_KEY = "tetrascope.exportOptions";
 function exportOptions() {
   return { width: $("expWidth").value, dpi: Number($("expDpi").value), bg: $("expBg").value,
-           labels: $("expLabels").checked, legend: $("expLegend").checked, count: $("expCount").checked };
+           font: $("expFont").value, title: $("expTitle").checked, labels: $("expLabels").checked, legend: $("expLegend").checked, count: $("expCount").checked };
 }
 function setExportOptions(saved) {
   if (!saved) return;
-  [["expWidth", saved.width], ["expDpi", saved.dpi], ["expBg", saved.bg]].forEach(function (x) {
+  [["expWidth", saved.width], ["expDpi", saved.dpi], ["expBg", saved.bg], ["expFont", saved.font]].forEach(function (x) {
     var el = $(x[0]), was = el.value; if (x[1]) el.value = String(x[1]); if (el.selectedIndex < 0) el.value = was; });
+  $("expTitle").checked = saved.title !== false;
   if (typeof saved.labels === "boolean") $("expLabels").checked = saved.labels;
   if (typeof saved.legend === "boolean") $("expLegend").checked = saved.legend;
   $("expCount").checked = saved.count === true;
@@ -582,7 +593,7 @@ function storeExportOptions() { try { localStorage.setItem(EXPORT_KEY, JSON.stri
   var saved = null;
   try { saved = JSON.parse(localStorage.getItem(EXPORT_KEY) || "null"); } catch (e) { saved = null; }
   setExportOptions(saved);
-  ["expWidth", "expDpi", "expBg", "expLabels", "expLegend", "expCount"].forEach(function (id) {
+  ["expWidth", "expDpi", "expBg", "expFont", "expTitle", "expLabels", "expLegend", "expCount"].forEach(function (id) {
     $(id).addEventListener("change", storeExportOptions);
   });
 })();
@@ -597,7 +608,7 @@ function exportFigure(o) {
   var MIN_PT = 6, ptPerUnit = mm ? mm / SVG_W / (25.4 / 72) : 0;
   exportFS = mm ? Math.min(2.2, Math.max(1, MIN_PT / (9.5 * ptPerUnit))) : 1;
   try {
-    exporting = true; draw2D();
+    exporting = true; face = FACES[o.font]; draw2D();
     if (o.legend) Array.prototype.forEach.call($("legend2d").querySelectorAll(":not(.off) > .sw, .lgtitle"), function (sw) {
       if (sw.classList.contains("lgtitle")) legend.push({ c: null, t: sw.textContent.trim() });
       else legend.push({ c: getComputedStyle(sw).backgroundColor, shape: sw.dataset.shape, t: sw.parentNode.textContent.trim(), grouped: sw.parentNode.classList.contains("lgin") });
@@ -614,14 +625,14 @@ function exportFigure(o) {
       Array.prototype.forEach.call(svg.querySelectorAll("text, line, circle, ellipse, path, polygon, polyline"), function (el) {
         if (o.labels || !el.closest(".plabel")) {
           var b = el.getBBox(); if (!b.width && !b.height) return;
-          if (el.classList.contains("hd")) { hdBot = Math.max(hdBot, b.y + b.height); return; }
+          if (el.closest(".hd")) { hdBot = Math.max(hdBot, b.y + b.height); return; }
           bottom = Math.max(bottom, b.y + b.height); top = Math.min(top, b.y);
         }
       });
       probe.remove(); probe.removeChild(svg);
     }
   } finally {
-    exporting = false;
+    exporting = false; face = SCREEN_FACE;
     if (prev === null) root.removeAttribute("data-theme"); else root.setAttribute("data-theme", prev);
     draw2D();
   }
@@ -629,7 +640,12 @@ function exportFigure(o) {
   var vb = svg.viewBox.baseVal, w = vb.width, h = vb.height;
   /* a binary diagram sits low on screen to leave room for stacked labels; in a figure the
      unused part of that room is closed up so the axis follows the title block */
-  var lift = hdBot > 0 && top < Infinity ? top - hdBot - 18 * exportFS : 0;
+  var lift = hdBot > 0 && top < Infinity ? top - hdBot - 18 * exportFS : 0, view = svg.querySelector("#clip2d rect");
+  if (!o.title) {                            // the diagram, or the frame of a zoomed one, moves up to the edge
+    Array.prototype.forEach.call(svg.querySelectorAll(".hd"), function (el) { el.remove(); });
+    if (view) { top = +view.getAttribute("y"); bottom = top + +view.getAttribute("height"); }
+    lift = top - 8;
+  }
   if (lift > 0) {
     Array.prototype.forEach.call(svg.children, function (el) {
       if (el.tagName !== "defs" && !el.classList.contains("bg") && !el.classList.contains("hd")) el.setAttribute("transform", "translate(0 " + (-lift).toFixed(1) + ")");
@@ -653,7 +669,7 @@ function exportFigure(o) {
        entry starts a fresh row; an entry too long for one column takes two or three */
     var row = 0, col = 0, inGroup = false;
     function newRow() { if (col > 0) { row++; col = 0; } }
-    measureCtx.font = 12 * k + "px Segoe UI, Arial, sans-serif";
+    measureCtx.font = 12 * k + "px " + FACES[o.font];
     legend.forEach(function (it) {
       var span = it.c ? Math.min(per, Math.ceil((15 * k + measureCtx.measureText(it.t).width + 8) / colW)) : per;
       if (!it.c || (inGroup && !it.grouped)) newRow();
@@ -666,7 +682,7 @@ function exportFigure(o) {
       else r.setAttribute("x", x); if (it.shape === undefined) { r.setAttribute("y", y + 4 * k); r.setAttribute("width", 10 * k); r.setAttribute("height", 10 * k); r.setAttribute("rx", 2); }
       r.setAttribute("fill", it.c);
       var t = document.createElementNS(NS, "text");
-      t.setAttribute("x", it.c ? x + 15 * k : x); t.setAttribute("y", y + 13 * k); t.textContent = it.t;
+      t.setAttribute("x", it.c ? x + 15 * k : x); t.setAttribute("y", y + 13 * k); t.innerHTML = lowered(esc(it.t), 12 * k);
       if (it.c) g.appendChild(r); else t.setAttribute("font-weight", "600");
       g.appendChild(t);
     });
