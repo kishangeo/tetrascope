@@ -94,16 +94,20 @@ def _decimal_comma(value):
     return v.replace(",", ".") if re.match(r"^\d*,\d+$", v) else value
 
 
+# a cell of a spreadsheet saved as text: no value, as in xlsx.py
+_SHEET_ERROR = re.compile(r"#(N/A|NV|DIV/0!|[A-Z]+[!?])$")
+# a footnote mark (or %) after a value
+_MARK = re.compile(r"(?<=[0-9)])\s*(?:%|[*\u2020\u2021\u00a7]+)$")
 # a value with its uncertainty: 53.87 (1.06), 39.6(5), 50.1 \u00b1 0.3
 _WITH_ERROR = re.compile(r"([<~]?\s*[-+\u2212]?(?:[0-9]+[.,\u00b7]?[0-9]*|[.,\u00b7][0-9]+))\s*"
                          r"(?:\(\s*<?\s*[0-9.,\u00b7]+\s*\)?|(?:\u00b1|\+/-)\s*[0-9.,\u00b7]+)$")
 
 
 def _value(cell):
-    """The text of an oxide cell as the engine reads it: without the
-    uncertainty, with a point for a decimal comma or a raised point, and with
+    """The text of an oxide cell as the engine reads it: without a footnote
+    mark, % or the uncertainty, with a point for a decimal comma or a raised point, and with
     an ordinary minus sign."""
-    v = cell.strip()
+    v = _MARK.sub("", cell.strip())
     m = _WITH_ERROR.match(v)
     v = m.group(1) if m else v
     if re.match(r"[-\u2212]?[0-9]*[,\u00b7][0-9]+$", v):
@@ -719,6 +723,8 @@ def _table(path, lines, skip):
         reader, rows = csv.reader(io.StringIO(text, newline=""), delimiter=d), []
         try:
             for cells in reader:
+                cells = ["" if c[:1] == "#" and _SHEET_ERROR.match(c) else c
+                         for c in cells]
                 if any(c.strip() for c in cells):
                     rows.append((reader.line_num + skip, cells))
         except csv.Error as exc:

@@ -305,7 +305,7 @@ how it will be read, and a guess for each unknown one (units such as `(wt%)`,
 oxide, the sample label, or descriptive. "Check the columns" in the import report opens it for any other file.
 
 Blank values are ignored, and the laboratory tokens for "not detected" or
-"not analysed" (`n.d.`, `bdl`, `<LOD`, `tr.`, `nil`, `-`, `<0.01`, `n.a.`, `NA`, `NaN`) and the database codes `-999` and `-9999` are read as zero and reported.
+"not analysed" (`n.d.`, `bdl`, `<LOD`, `tr.`, `nil`, `-`, `<0.01`, `n.a.`, `NA`, `NaN`, `not detected`, `n.m.`) and the database codes `-999` and `-9999` are read as zero and reported.
 Values of components the model does not use are not read at all. The same
 oxide may appear only once (two columns that both mean SiO2 are an error,
 not a sum); water and CO2 columns (H2O+, H2O-, LOI) are summed,

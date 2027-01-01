@@ -47,12 +47,14 @@
   }
 
   /* each row carries the line of the text it ends on (row.line), as Python's csv.reader counts them */
+  var SHEET_ERROR = /^#(N\/A|NV|DIV\/0!|[A-Z]+[!?])$/;
   function parse(text, delimiter) {
     if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
     text = stripComments(text)[0];
     var d = delimiter || detectDelimiter(text);
     var rows = [], row = [], field = "", i = 0, inQ = false, n = text.length, line = 1;
     function add() {                         // a cell covered by a merged one (see xlsx.js) is empty, its text is kept aside
+      if (field[0] === "#" && SHEET_ERROR.test(field)) field = "";                 // no value, as in xlsx.js
       if (field[0] === "\uE000") { (row.merged = row.merged || {})[row.length] = field.slice(1); field = ""; }
       row.push(field); field = "";
     }
@@ -98,10 +100,10 @@
   function number(v) { return parseFloat(String(v).replace(",", ".")); }
   /* a value with its uncertainty: 53.87 (1.06), 39.6(5), 50.1 \u00b1 0.3 */
   var WITH_ERROR = /^([<~]?\s*[-+\u2212]?(?:\d+[.,\u00b7]?\d*|[.,\u00b7]\d+))\s*(?:\(\s*<?\s*[\d.,\u00b7]+\s*\)?|(?:\u00b1|\+\/-)\s*[\d.,\u00b7]+)$/;
-  /* the text of an oxide cell as the engine reads it: without the uncertainty, with a point for a decimal comma or a
+  /* the text of an oxide cell as the engine reads it: without a footnote mark, % or the uncertainty, with a point for a decimal comma or a
      raised point, and with an ordinary minus sign */
   function value(v) {
-    v = String(v === undefined ? "" : v).trim();
+    v = String(v === undefined ? "" : v).trim().replace(/([\d)])\s*(?:%|[*\u2020\u2021\u00a7]+)$/, "$1");
     var m = WITH_ERROR.exec(v); if (m) v = m[1];
     return /^[-\u2212]?\d*[,\u00b7]\d+$/.test(v) ? v.replace(/[,\u00b7]/, ".").replace("\u2212", "-") : /^\u2212[\d.]+$/.test(v) ? "-" + v.slice(1) : v;
   }

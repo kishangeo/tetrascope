@@ -51,7 +51,7 @@ def test_rows_without_oxides_and_utf8_output():
 
 def _csv(text):
     fd, path = tempfile.mkstemp(suffix=".csv")
-    with os.fdopen(fd, "w", newline="") as fh:
+    with os.fdopen(fd, "w", newline="", encoding="utf-8") as fh:
         fh.write(text)
     return path
 
@@ -323,7 +323,7 @@ def test_workbook_sheets_and_repeated_analyses():
         rc, out, err = cli("--csv", path, "--sheet", "[MR]*", "--table")
         assert rc == 0 and out.count("\n") == 4 and "sheet Rock line 3 as " in err and "sheet Melt line 4)" in err, err
         rc, out, err = cli("--csv", path, "--sheet", "melt", "--sheet", "rock", "--table", "--unique")
-        assert rc == 0 and out.count("\n") == 3 and "r2" not in out and "1 analysis(es)" in err, err
+        assert rc == 0 and out.count("\n") == 3 and "\nr2," not in out and "1 analysis(es)" in err, err
         rc, _, err = cli("--csv", path, "--sheet", "Notes")
         assert rc == 2 and "'Melt', 'Rock'" in err
         with open(path, "r+b") as fh:
@@ -343,6 +343,17 @@ def test_summary_below_a_table_total_iron_beside_feo_and_no_oxides():
     assert "1 analysis(es) with total iron beside FeO or Fe2O3 alone" in err, err
     rc, _, err = cli("--csv", _csv("x,t,T,t,T\n1,2,3,4,5\n"))
     assert rc == 2 and "no oxide column" in err, err
+
+
+def test_footnote_marks_spreadsheet_errors_and_detection_limits():
+    head = "Sample,SiO2,Al2O3,MgO,CaO,TiO2,K2O\n"
+    rc, want, _ = cli("--csv", _csv(head + "a,50,14,20,12,0,0.2\n"), "--table")
+    for row in ("a,50*,14.0\u2020,20 %,12,#DIV/0!,0.2", "a,50 (1)*,14,20,12,not detected,0.2", "a,50,14,20,12,\u22640.01,0.2**",
+                "a,50,14,20,12,#N/A,0.2"):
+        rc, out, err = cli("--csv", _csv(head + row + "\n"), "--table")
+        assert rc == 0 and out == want, (row, out, err)
+    for bad in ("50a", "about 50", "50 51"):
+        assert cli("--csv", _csv(head + "a,%s,14,20,12,0,0.2\n" % bad), "--table")[0] != 0, bad
 
 
 def test_header_repeated_in_another_order_and_uncertainties():

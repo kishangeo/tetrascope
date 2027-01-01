@@ -107,6 +107,8 @@ LENIENT_AND_UNUSED = [
     dict(oxides={"SiO2": 48, "MgO": 10, "CaO": 11, "Al2O3": 15, "LOI": "\u22120.3",
                  "FeO": 8, "Fe2O3": 3, "FeOT": 10.7}, lenient=False),
     dict(oxides={"SiO2": 48, "MgO": 10, "CaO": 11, "Al2O3": 15, "FeO": 8, "FeOT": 10.7}, lenient=False),
+    dict(oxides={"SiO2": 48, "MgO": 10, "CaO": 11, "Al2O3": 15, "K2O": "<0,01", "MnO": "\u22640.01", "NiO": "0.01>",
+                 "Cr2O3": "not detected", "TiO2": "n.m.", "P2O5": "b.d.*", "Na2O": "bld"}, lenient=False),
     dict(oxides={"SiO2": 48, "MgO": 10, "CaO": 11, "Al2O3": 15, "Fe2O3": 3, "FeOT": 10.7}, lenient=False),
     dict(oxides={"SiO2": 48, "MgO": 10, "CaO": 11, "Al2O3": 15, "FeO": 10.6, "FeOT": 10.7}, lenient=False),
     dict(oxides={"SiO2": 48, "MgO": 10, "CaO": 11, "Al2O3": 15, "Fe2O3": 11.4, "Fe2O3T": 11.9}, lenient=False),

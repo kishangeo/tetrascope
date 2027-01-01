@@ -45,7 +45,10 @@
   var COND_FAIL = 1e10, COND_WARN = 1e3, LEFT_WARN = 0.1, REL_TOL = 1e-9;
   var NUMBER_RE = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
   // laboratory tokens for "not detected / below detection / trace", read as 0
-  var NOT_DETECTED_RE = /^(n\.?d\.?|n\.?\/?a\.?|nan|b\.?d\.?(l\.?)?|<\s*(d\.?l\.?|b\.?d\.?l\.?|lod|loq|lld|mdl)|tr\.?|trace|nil|-9999?(\.0*)?|-{1,3}|[\u2012-\u2015\u2212\u2500]|<\s*(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?)$/i;
+  var NOT_DETECTED_RE = new RegExp("^(n\\.?\\/?a\\.?|n\\.? ?[dmr]\\.{0,2}|nan|b\\.? ?d\\.?( ?l)?\\.{0,2}|b\\.?l\\.?d\\.?"
+    + "|not (detected|determined|analy[sz]ed|measured|reported)|below (the )?(detection|d\\.?l\\.?)( limit)?"
+    + "|[<\u2264]\\s*(d\\.?l\\.?|b\\.?d\\.?l\\.?|lod|loq|lld|mdl)|tr\\.?|traces?|nil|none|null|-9999?(\\.0*)?|-{1,3}|[\u2012-\u2015\u2212\u2500]"
+    + "|[<\u2264]\\s*([0-9]+[.,]?[0-9]*|[.,][0-9]+)(e[+-]?[0-9]+)?|([0-9]+[.,]?[0-9]*|[.,][0-9]+)\\s*>)\\s*[*\u2020\u2021\u00a7]*$", "i");
 
   var NORM_MW = {};
   Object.keys(DEFS.norm_recipes).forEach(function (k) {

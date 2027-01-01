@@ -336,7 +336,7 @@ they may not, and the difference is informative.</p>
       the detection limit: down to &minus;0.05&nbsp;wt% they are read as zero and reported. A value with its uncertainty, <code>53.87 (1.06)</code>, <code>39.6(5)</code> or <code>50.1&nbsp;&plusmn;&nbsp;0.3</code>, is read without it.
       A value over 100&nbsp;wt% (101.5, to allow for the analysis of a quartz) is a typing error (4916 for 49.16), not something to normalise away: the form refuses it, and a CSV row
       with one is skipped with the reason. A decimal comma (<code>49,16</code>) is read as a point, in the form and in semicolon- or tab-separated files.
-      Laboratory entries for <i>not detected</i> or <i>not analysed</i> (<code>n.d.</code>, <code>bdl</code>, <code>&lt;LOD</code>, <code>tr.</code>, <code>nil</code>, <code>-</code>,
+      Laboratory entries for <i>not detected</i> or <i>not analysed</i> (<code>n.d.</code>, <code>not detected</code>, <code>n.m.</code>, <code>bdl</code>, <code>&lt;LOD</code>, <code>tr.</code>, <code>nil</code>, <code>-</code>,
       <code>&lt;0.01</code>, <code>n.a.</code>, <code>NA</code>, <code>NaN</code>) and the database codes <code>-999</code> and <code>-9999</code> are read as zero and reported. Values of components the model does not use are not read at all.</li>
   <li><b>Each oxide once.</b> The same oxide in two columns (for example <code>SiO2</code> and <code>sio2</code>) is an error rather than
       being added up; only the water and CO<sub>2</sub> columns (H<sub>2</sub>O<sup>+</sup>, H<sub>2</sub>O<sup>&minus;</sup>, LOI) are summed. They do not enter the calculations,
