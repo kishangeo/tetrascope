@@ -214,7 +214,10 @@ Three panes: input on the left, diagrams in the middle, an inspector on the righ
   every 10 % on all edges, labels placed without overlaps. Dataset points are
   coloured by any column (*Colour points by*: group, suite, locality, an oxide
   or Mg#), as categories, each with its own colour and symbol, or six
-  equal-width bands, with the legend in exports too. Export as SVG, PNG or CSV;
+  equal-width bands, with the legend in exports too. A click on a group in the
+  legend hides it, a double-click shows it alone; *Hide this point* in the
+  inspector leaves out one analysis. Groups can be given the texts, colours and
+  symbols of your other figures (*Figure…*). Export as SVG, PNG or CSV;
   figure presets set the width for journal columns (85, 120, 175 mm), the PNG
   resolution (300-1200 dpi, written into the file), a white or transparent
   background, and whether labels and legend are included. Zoom (buttons,
@@ -222,7 +225,11 @@ Three panes: input on the left, diagrams in the middle, an inspector on the righ
   corner apart at constant symbol size, *Fit* zooms to the points, and the
   zoomed grid lines are named and numbered; exports show the current view, and
   the SVG comes in named layers (frame, data, boundaries, fractionation,
-  labels, legend and so on) for Inkscape or Illustrator.
+  labels, legend and so on) for Inkscape or Illustrator, with an object for
+  each group of points.
+* **Save work to a file**: dataset, legend, hidden rows, sample, overlays,
+  diagram and figure options in one JSON file, to go on later or to let a
+  co-author remake a figure. Drop it on the page to open it.
 * **Inspector**: Yoder & Tilley group, CMAS subvolume and the side of each
   dividing plane; warnings as callouts; the projected position with its
   condition number; CMAS and Di-Ol-Ne-Qz percentages; the CIPW norm in two
@@ -416,7 +423,7 @@ presets have condition numbers below 20.
 | `test_redox` | Fe<sup>3+</sup>/ΣFe from fO<sub>2</sub> (Kress & Carmichael 1991): reference values, monotonic in fO<sub>2</sub>, identical in both engines, CLI option |
 | `test_liquids` | experimental CMAS liquids: complete rows, the printed norms of Presnall et al. (1979) reproduced, Milholland & Presnall (1998) Table 7 recalculated, the change from quartz- to olivine-normative melts with pressure |
 | `test_curves` | O'Hara's digitised boundaries: each figure tied to its projection, curves meet at his invariant points, Fig. 9 end points on the triangle edges, Fig. 10 olivine apex, tie triangles closed |
-| `test_e2e` | Chromium end-to-end (58 workflows): first load, manual links, CSV upload (quoted comma), strict headers, groups and per-row settings, legend texts, share-link round trips (with overlays, multi-stage path and zoom, and malformed links), SVG/CSV export, fractionation, FC/AFC paths and their CSV, mixing, 2-D and 3-D zoom with mouse, keys and touch, collection across reloads, theme, sign-in loading under the Content-Security-Policy, offline reload with QR (runs when `npm install` has been done) |
+| `test_e2e` | Chromium end-to-end (60 workflows): first load, manual links, CSV upload (quoted comma), strict headers, groups and per-row settings, legend texts, hidden groups and points, work saved to a file, share-link round trips (with overlays, multi-stage path and zoom, and malformed links), SVG/CSV export, fractionation, FC/AFC paths and their CSV, mixing, 2-D and 3-D zoom with mouse, keys and touch, collection across reloads, theme, sign-in loading under the Content-Security-Policy, offline reload with QR (runs when `npm install` has been done) |
 | `test_ui_modules_js` | colour scales, PNG resolution chunk, and the fractionation, mixing and FC/AFC mass balance (`petro.js`), in Node |
 | `test_zenodo_metadata` | `.zenodo.json` agrees with `CITATION.cff` (title, description, keywords, licence, ORCID, reference DOIs) |
 

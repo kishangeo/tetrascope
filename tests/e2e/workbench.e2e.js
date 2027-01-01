@@ -392,7 +392,7 @@ async function projected(page) {
     await page.setInputFiles("#csvFile", [f("one.csv", 3), f("two.csv", 2)]);
     await page.waitForFunction(() => /5 plotted/.test(document.getElementById("csvReport").textContent));
     await page.click('[data-tab="t2d"]');
-    const legend = () => page.$$eval("#legend2d > span", (els) => els.map((e) => e.textContent).join("|"));
+    const legend = () => page.$$eval("#legend2d > *", (els) => els.map((e) => e.textContent).join("|"));
     // the example the workbench opens with is not part of the user's data: left out until it is edited or asked for
     const inTable = () => page.locator('#tabout tr[data-i="-1"]').count();
     assert(/^source file:\|one\|two\|Reference phases/.test(await legend()) && await page.locator('#svgwrap [data-i="-1"]').count() === 0 && await inTable() === 0, "example among the data: " + await legend());
@@ -416,6 +416,91 @@ async function projected(page) {
     await page.setInputFiles("#csvFile", [f("one.csv", 1), f("two.csv", 1)]);
     await page.waitForFunction(() => /2 plotted/.test(document.getElementById("csvReport").textContent));
     assert(/^Sample\|source file:\|/.test(await legend()), "texts of the last dataset: " + await legend());
+  });
+
+  const SUITES = { name: "suites.csv", mimeType: "text/csv", buffer: Buffer.from("label,suite,SiO2,Al2O3,MgO,CaO\na1,Koyna,50,14,9,11\nb1,Bushe,48,15,10,11\nc1,Neral,51,13,8,10\na2,Koyna,49,14,8,11\nb2,Bushe,47,15,11,11\n") };
+  await test("groups and single points can be hidden from the legend and the inspector: diagrams, table, CSV and figure files, after a reload", async (page) => {
+    await ready(page);
+    await page.setInputFiles("#csvFile", SUITES);
+    await page.waitForFunction(() => /5 plotted/.test(document.getElementById("csvReport").textContent));
+    await page.click('[data-tab="t2d"]');
+    const dots = () => page.$$eval("#svgwrap [data-i]", (e) => e.map((x) => /^\w+/.exec(x.textContent)[0]).sort().join());
+    const entry = (n, id) => page.locator("#" + (id || "legend2d") + ' [data-key="' + n + '"]');
+    const file = async (sel) => { const [d] = await Promise.all([page.waitForEvent("download"), page.click(sel)]); return fs.readFileSync(await d.path(), "utf8"); };
+    await entry("Koyna").click();
+    assert(await dots() === "b1,b2,c1" && await entry("Koyna").getAttribute("aria-pressed") === "false", "hidden: " + await dots());
+    assert(await page.evaluate(() => document.activeElement.dataset.key) === "Koyna", "focus lost");
+    assert(await page.locator("#tabout tr[data-i]").count() === 3 && /2 row\(s\) hidden/.test(await page.textContent("#tabout")), "table");
+    const svg = await file("#dlsvg");
+    assert(/<g id="data-Bushe"/.test(svg) && !/Koyna|hidden/.test(svg), "figure");
+    assert((await file("#dlcsv")).split("\r\n").length === 4, "coordinates"); await page.click('[data-tab="ttab"]');
+    assert((await file("#dlnorm")).split("\r\n").length === 4, "norms");
+    await page.click('[data-tab="t3d"]'); await entry("Koyna", "legend3d").click(); await page.click('[data-tab="t2d"]');
+    assert(await dots() === "a1,a2,b1,b2,c1", "back from the 3-D legend: " + await dots());
+    await entry("Neral").dblclick(); assert(await dots() === "c1", "only these: " + await dots());
+    await entry("Neral").dblclick(); assert(await dots() === "a1,a2,b1,b2,c1", "all again: " + await dots());
+    await page.click('#svgwrap [data-i="3"]'); await page.click("#inspHide");
+    assert(await dots() === "a1,b1,b2,c1" && !(await page.isVisible("#inspector")), "one point: " + await dots());
+    await page.click(".toast button"); assert(await dots() === "a1,a2,b1,b2,c1", "undo: " + await dots());
+    await entry("Bushe").focus(); await page.keyboard.press("Enter");
+    await page.selectOption("#colorBy", "__mg");                     // the rows stay hidden under other colours and settings
+    await page.selectOption("#dotSize", "6"); await page.reload();
+    await page.waitForFunction(() => window.tetrascopeReady && /plotted/.test(document.getElementById("csvReport").textContent));
+    assert(await dots() === "a1,a2,c1" && await page.getAttribute("#svgwrap circle[data-i]", "r") === "6", "after a reload: " + await dots());
+    await page.click("#legend2d [data-showall]"); assert(await dots() === "a1,a2,b1,b2,c1" && !(await page.locator("[data-showall]").count()), "show all: " + await dots());
+    await page.click('[data-mode="dataset"]'); await page.selectOption("#colorBy", "suite"); await entry("Koyna").click();      // and when another file is added
+    await page.check("#csvAdd", { force: true });
+    await page.setInputFiles("#csvFile", { name: "more.csv", mimeType: "text/csv", buffer: Buffer.from("label,suite,SiO2,Al2O3,MgO,CaO\nk1,constructor,50,15,9,12\nk2,toString,49,15,9,12\n") });
+    await page.waitForFunction(() => /7 plotted/.test(document.getElementById("csvReport").textContent));
+    await page.selectOption("#colorBy", "suite");
+    assert(await dots() === "b1,b2,c1,k1,k2" && /Ko[^]*constructor ?toString ?Ref/.test(await page.textContent("#legend2d")), "file added: " + await dots() + await page.textContent("#legend2d"));
+    await entry("constructor").click(); await page.reload();
+    await page.waitForFunction(() => window.tetrascopeReady && /plotted/.test(document.getElementById("csvReport").textContent));
+    assert(await dots() === "b1,b2,c1,k2", "after a reload, two files: " + await dots());
+  });
+
+  await test("work saved to a file opens again with its dataset, colours, symbols, hidden rows, diagram and figure options; Undo; other files are refused", async (page) => {
+    await ready(page);
+    await page.setInputFiles("#csvFile", SUITES);
+    await page.waitForFunction(() => /5 plotted/.test(document.getElementById("csvReport").textContent));
+    await page.click('[data-tab="t2d"]');
+    await page.click(".expopts > summary"); await page.selectOption("#expWidth", "120"); await page.check("#expCount", { force: true }); await page.click("#expNamesBox > summary");
+    await page.fill('#expNames input[aria-label="Colour of Bushe"]', "#123456"); await page.selectOption('#expNames select[aria-label="Symbol of Bushe"]', "3");
+    await page.fill('#expNames input[aria-label="Legend text for Neral"]', "Upper Neral"); await page.keyboard.press("Tab");
+    await Promise.all([page.waitForEvent("download"), page.click("#dlpng")]); const open = () => page.evaluate(() => document.querySelector("details.expopts").open);
+    assert(await open(), "the figure options close when the figure is saved");
+    await page.locator('#legend2d [data-key="Koyna"]').click(); assert(!(await open()), "the figure options stay open over the page");
+    await page.evaluate(() => { const s = document.getElementById("proj"); s.selectedIndex = 2; s.dispatchEvent(new Event("change")); });
+    await page.fill("#totMin", "60"); await page.keyboard.press("Tab"); await page.click('[data-tab="t3d"]'); await page.click("#zoomFit"); await page.click('[data-tab="t2d"]');
+    const view = () => page.evaluate(() => [document.getElementById("legend2d").innerHTML, document.getElementById("svgwrap").innerHTML, document.getElementById("csvReport").textContent,
+      document.getElementById("expWidth").value, document.getElementById("totMin").value, document.getElementById("label").value, document.getElementById("proj").value].join("\n"));
+    const was = await view();
+    assert(/background:#123456/.test(was) && /data-shape="3"/.test(was) && /Upper Neral \(n = 1\)/.test(was), was.slice(0, 900));
+    const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#saveWork")]);
+    assert(/^tetrascope_suites_\d{4}-\d\d-\d\d\.json$/.test(dl.suggestedFilename()), dl.suggestedFilename());
+    const saved = fs.readFileSync(await dl.path()), work = { name: "work.json", mimeType: "application/json", buffer: saved };
+    // another window, another dataset and sample
+    await page.evaluate(() => { sessionStorage.clear(); localStorage.clear(); }); await page.goto("about:blank"); await ready(page);
+    await page.click('[data-tab="t2d"]'); await page.evaluate(() => document.getElementById("loadYT").click());
+    await page.setInputFiles("#csvFile", work); await page.waitForFunction(() => /suites.csv: 5 plotted/.test(document.getElementById("csvReport").textContent));
+    assert(await view() === was, "not the same view:\n" + (await view()).slice(0, 1500));
+    await page.reload(); await page.waitForFunction(() => window.tetrascopeReady && /plotted/.test(document.getElementById("csvReport").textContent));
+    assert(await page.textContent("#legend2d") === await page.evaluate((h) => { const d = document.createElement("div"); d.innerHTML = h; return d.textContent; }, was.split("\n")[0]), "after a reload");
+    await page.evaluate(() => document.getElementById("dropcsv").click()); await page.setInputFiles("#csvFile", work);
+    await page.click(".toast button"); assert(await page.textContent("#csvReport") === "" && await page.locator('#svgwrap [data-i="-1"]').count() === 1, "undo");
+    for (const bad of ["{}", "[1", '{"tetrascope":"1","state":{"v":1},"dataset":{"records":[null],"columns":[]}}']) {
+      await page.setInputFiles("#csvFile", { name: "x.json", mimeType: "application/json", buffer: Buffer.from(bad) });
+      await page.waitForFunction(() => [...document.querySelectorAll(".toast")].some((t) => /not a file saved by TetraScope/.test(t.textContent)));
+      await page.evaluate(() => document.querySelectorAll(".toast").forEach((t) => t.remove()));
+    }
+    const half = JSON.parse(saved), before = await page.textContent("#legend2d"); half.dataset.records[0].oxides = { SiO2: {} }; half.view.totals = "x"; half.view.off = 3; half.dataset.groupKey = { a: 1 }; half.view.looks.Bushe = null;
+    await page.setInputFiles("#csvFile", { name: "x.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(half)) });
+    await page.waitForSelector(".toast"); await page.waitForTimeout(200);
+    assert(before && await page.locator("#svgwrap svg").count() === 1, "a damaged file leaves no diagram");
+    const evil = JSON.parse(saved); evil.view.looks.Bushe.c = "red;background-image:url(//x.test/a)"; evil.dataset.records[0].color = '"><img src=x>'; evil.view.names.Neral = "<img src=x onerror=alert(1)>";
+    await page.setInputFiles("#csvFile", { name: "x.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(evil)) });
+    await page.waitForFunction(() => /5 plotted/.test(document.getElementById("csvReport").textContent));
+    assert(!/x\.test/.test(await page.innerHTML("#legend2d")) && await page.locator("#legend2d img, #svgwrap img, #tabout img").count() === 0, "an edited file");
   });
 
   await test("groups differ in symbol: diagram, table, legend, export, selection ring, and the switch survives a reload", async (page) => {
@@ -576,6 +661,9 @@ async function projected(page) {
     assert(await page.locator("#tabout tr[data-i]").count() === 1000 && /First 1000 of 1120 rows/.test(await page.textContent("#tabout")), "long table not shortened");
     await page.click("#tableAll");
     assert(await page.locator("#tabout tr[data-i]").count() === 1120 && !(await page.locator("#tableAll").count()), "show all");
+    const found = (t) => page.fill("#find", t).then(() => page.$$eval("#tabout tr[data-i]", (e) => e.length + " " + (e[0] ? e[0].cells[0].textContent : ""))), name = await page.evaluate(() => document.querySelector("#tabout tr[data-i='700'] td").textContent);
+    assert(/^[1-9]\d* /.test(await found(name.toUpperCase())) && / of 1120$/.test(await page.textContent("#findN")), "find: " + name + ", " + await found(name));
+    assert(await found("no such sample") === "0 " && /No sample or group/.test(await page.textContent("#tabout")) && /^1120 /.test(await found("")), "nothing found");
     await page.selectOption("#space", "basalt");
     assert(/Ol/.test(await page.textContent("#tabout tr")), "table not redrawn in view");
   });
@@ -734,8 +822,9 @@ async function projected(page) {
     await page.click("#btnShare");
     assert(/dataset compositions are not in the link/.test(await page.textContent("#shareNote")), "no note on dataset rows");
     await page.keyboard.press("Escape");
-    await page.emulateMedia({ media: "print" });
+    await page.click('[data-tab="t2d"]'); await page.emulateMedia({ media: "print" });
     await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
+    assert(await page.locator('#legend2d [data-key]').first().isVisible(), "legend of the dataset not printed");
     assert(await page.locator("#oxgrid").isVisible() && await page.locator("#assumeout").isVisible(), "analysis or assumptions missing in print");
     for (const s of ["#btnShare", "#modeDataset", "#calc", ".viewbar", "footer"]) assert(await page.locator(s).first().isHidden(), s + " printed");
     await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));

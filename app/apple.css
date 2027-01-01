@@ -297,7 +297,7 @@ th[aria-sort=descending] .sortb::after{content:" \2193"}
 
 /* printing: the diagram or table on view, the results, the assumptions and the analysis; no controls */
 @media print{
-  .actions,.seg,.viewbar,.hud,.tip,.toast,footer,button:not(.sortb),#modeDataset,#modeCollection,#modeSample > *{display:none !important}
+  .actions,.seg,.viewbar,.hud,.tip,.toast,footer,button:not(.sortb):not([data-key]),.lgb.off,#find,#findN,#modeDataset,#modeCollection,#modeSample > *{display:none !important}
   .pane{border:0 !important;padding:0;overflow:visible !important;height:auto !important}
   main.wrap{display:flex !important;flex-direction:column;height:auto !important}
   .pane[aria-label="Input"]{order:3}

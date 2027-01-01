@@ -1,7 +1,8 @@
 /* TetraScope - colour scales for dataset points.
  * Author: Kishan Tiwari
  *
- * scale(values, dark) -> {type, entries: [{label, color, shape}], colorOf(value), shapeOf(value)}
+ * scale(values, dark, looks) -> {type, entries: [{label, color, shape}], entryOf(value), colorOf(value), shapeOf(value)}
+ *   looks: the author's own {label: {c: "#rrggbb", s: shape}} for some of the entries
  *   text values    -> "cat": up to 12 colours in order of first appearance,
  *                     the rest share a grey "other" entry
  *   numeric values -> "num": 6 equal-width bands between min and max
@@ -34,11 +35,20 @@
     return x.toFixed(d);
   }
 
-  function scale(values, dark) {
+  function scale(values, dark, looks) {
     var grey = dark ? GREY_DARK : GREY_LIGHT, present = values.filter(function (v) { return !blank(v); });
     var anyBlank = present.length < values.length;
     var numeric = present.length > 0 && present.every(isNum);
-    var entries = [], colorOf;
+    var entries = [], none = { label: "", color: grey, shape: 0 };
+    function done(s) {
+      entries.forEach(function (e) {
+        var l = looks && looks.hasOwnProperty(e.label) && looks[e.label] || {};
+        e.color = l.c || e.color; e.shape = l.s === undefined ? e.shape || 0 : l.s;
+      });
+      s.entries = entries;
+      s.colorOf = function (v) { return s.entryOf(v).color; }; s.shapeOf = function (v) { return s.entryOf(v).shape; };
+      return s;
+    }
     if (numeric) {
       var lo = Infinity, hi = -Infinity;          // a loop: Math.min.apply overflows the stack on ~100k rows
       present.forEach(function (v) { v = Number(v); if (v < lo) lo = v; if (v > hi) hi = v; });
@@ -46,13 +56,11 @@
       if (span === 0) entries.push({ label: short(lo, 0), color: seq[2] });
       else for (var b = 0; b < BANDS; b++)
         entries.push({ label: short(lo + span * b / BANDS, span) + "–" + short(lo + span * (b + 1) / BANDS, span), color: seq[b] });
-      colorOf = function (v) {
-        if (blank(v) || !isNum(v)) return grey;
-        if (span === 0) return seq[2];
-        return seq[Math.min(BANDS - 1, Math.max(0, Math.floor((Number(v) - lo) / span * BANDS)))];
-      };
       if (anyBlank) entries.push({ label: "no value", color: grey });
-      return { type: "num", min: lo, max: hi, entries: entries, colorOf: colorOf, shapeOf: function () { return 0; } };
+      return done({ type: "num", min: lo, max: hi, entryOf: function (v) {
+        if (blank(v) || !isNum(v)) return anyBlank ? entries[entries.length - 1] : none;
+        return entries[span === 0 ? 0 : Math.min(BANDS - 1, Math.max(0, Math.floor((Number(v) - lo) / span * BANDS)))];
+      } });
     }
     var pal = dark ? CAT_DARK : CAT_LIGHT, order, count, index, name = function (v) { return String(v).trim(); };
     function group() {
@@ -72,12 +80,8 @@
     var rank = function (v) { var i = blank(v) ? undefined : index[name(v)]; return i !== undefined && i < keep ? i : -1; };    // -1: grey
     if (order.length > keep) entries.push({ label: "other (" + (order.length - keep) + ")" + (anyBlank ? " or no value" : ""), color: grey });
     if (anyBlank && !(order.length > keep)) entries.push({ label: "no value", color: grey });
-    colorOf = function (v) {
-      var i = rank(v); return i < 0 ? grey : pal[i];
-    };
-    var shapeOf = function (v) { var i = rank(v); return i < 0 ? 0 : CAT_SHAPE[i]; };
-    return { type: "cat", entries: entries, colorOf: colorOf, shapeOf: shapeOf,
-             sizeOf: function (v) { return rank(v) < 0 ? Infinity : count[name(v)]; } };
+    return done({ type: "cat", entryOf: function (v) { var i = rank(v); return entries[i < 0 ? keep : i] || none; },
+             sizeOf: function (v) { return rank(v) < 0 ? Infinity : count[name(v)]; } });
   }
 
   /* the shapes cover about the same area as a circle of radius r */

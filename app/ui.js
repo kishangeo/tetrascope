@@ -400,6 +400,7 @@ function runProjection() {
   }
   state.dataRes = state.dataset.map(function (d) {
     var r = null, err = null;
+    if (d.rec.off) return { label: d.label, comp: d.comp, res: null, off: true, err: "hidden", rep: d.rep, group: d.group, color: d.color, meta: d.meta };
     try { r = O.projectSpec(d.comp, spec); } catch (e) { err = e.message; }
     var near = !!r && r.left < O.LEFT_WARN;  // olivine projected from olivine: mostly analytical error
     if (near && state.hideNear) { r = null; err = "almost the projection point itself"; }
@@ -951,14 +952,21 @@ $("tabout").addEventListener("click", function (e) {
   renderTable();
   [].forEach.call(this.querySelectorAll("[data-sort]"), function (x) { if (x.dataset.sort === c) x.focus(); });
 });
+$("find").addEventListener("input", function () { renderTable(); });
 var tableStale = false;       // a long table is made when its tab is opened, not at every change
 function renderTable() {
   tableStale = state.dataRes.length > 500 && $("ttab").classList.contains("hidden");
   if (tableStale) { $("tabout").innerHTML = ""; return; }
-  var el = $("tabout"), rows = resultRows(), skipped = state.dataRes.filter(function (d) { return d.err && !d.near; });
+  var el = $("tabout"), rows = resultRows(), skipped = state.dataRes.filter(function (d) { return d.err && !d.near && !d.off; });
   var note = skipped.length ? '<div class="callout">' + skipped.length
     + ' dataset composition(s) cannot be shown in this projection: ' + esc(skipped[0].err) + '</div>' : "";
-  if (!rows.length) { el.innerHTML = '<div class="muted">Nothing calculated yet.</div>' + note; return; }
+  if (hiddenRows()) note = '<div class="callout">' + hiddenRows() + ' row(s) hidden in the legend or the inspector: not in the diagrams, this table and its CSV files. ' + SHOW_ALL + 'Show all</button></div>' + note;
+  if (!rows.length) { $("find").classList.add("hidden"); $("findN").textContent = ""; el.innerHTML = (note ? "" : '<div class="muted">Nothing calculated yet.</div>') + note; return; }
+  var all = rows.length, q = all > 1 ? $("find").value.trim().toLowerCase() : "";
+  $("find").classList.toggle("hidden", all < 2);
+  if (q) rows = rows.filter(function (r) { return (r.label + "\n" + (r.group || "")).toLowerCase().indexOf(q) >= 0; });
+  $("findN").textContent = q ? rows.length + " of " + all : "";
+  if (!rows.length) { el.innerHTML = '<div class="muted">No sample or group with this text.</div>' + note; return; }
   var keys = Object.keys(rows[0].res.components), groups = rows.some(function (r) { return r.group; });
   var h = '<table><tr>' + sortHead("label", "Sample") + (groups ? sortHead("group", esc(colorLabel())) : "") + keys.map(function (k) { return sortHead(k, chemHTML(k), "n"); }).join("")
     + sortHead("x", "x", "n xy") + sortHead("y", "y", "n xy") + sortHead("yt", "Yoder &amp; Tilley group") + '</tr>';
@@ -998,13 +1006,14 @@ function colorScale() {
   if (!state.colorBy || state.colorBy === "__color" || !COLORS) return null;
   var dark = effectiveTheme() === "dark";
   if (scaleCache && scaleCache.ds === state.dataset && scaleCache.by === state.colorBy && scaleCache.dark === dark) return scaleCache.s;
-  scaleCache = { ds: state.dataset, by: state.colorBy, dark: dark, s: COLORS.scale(state.dataset.map(colorValue), dark) };
+  scaleCache = { ds: state.dataset, by: state.colorBy, dark: dark, s: COLORS.scale(state.dataset.map(colorValue), dark, state.looks) };
   return scaleCache.s;
 }
 function dataColor(d) {
   var sc = colorScale();
   if (sc) return sc.colorOf(colorValue(d));
   if (state.colorBy === "__color" && d.color) return d.color;
+  if (state.colorBy !== "__color" && state.looks.Dataset && state.looks.Dataset.c) return state.looks.Dataset.c;
   var dark = effectiveTheme();             // read once per theme: a computed style for each of 10 000 points is slow
   if (!plainColor || plainColor.dark !== dark) plainColor = { dark: dark, c: cssVar("--data") };
   return plainColor.c;
@@ -1013,19 +1022,31 @@ var plainColor = null;
 /* the dataset in drawing order, as indices: grey points first, then the groups from the largest to the smallest,
    so that a few samples are not hidden by the thousands of a database */
 function dataOrder() {
-  var sc = colorScale(), all = state.dataRes.map(function (_, i) { return i; });
-  if (!sc || !sc.sizeOf) return all;
+  var sc = colorScale(), all = state.dataRes.map(function (_, i) { return i; }), on = function (i) { return !state.dataRes[i].off; };
+  if (!sc || !sc.sizeOf) return all.filter(on);
   var size = all.map(function (i) { return sc.sizeOf(colorValue(state.dataRes[i])); });
-  return all.sort(function (a, b) { return size[a] === size[b] ? a - b : size[b] - size[a]; });
+  var at = all.map(function (i) { return sc.entries.indexOf(sc.entryOf(colorValue(state.dataRes[i]))); });
+  return all.filter(on).sort(function (a, b) { return size[a] === size[b] ? at[a] - at[b] || a - b : size[b] - size[a]; });
 }
+/* the legend entry a dataset point belongs to, and its name in a figure where the points of an entry are drawn together */
+function legendKey(d) {
+  var sc = colorScale();
+  return sc ? sc.entryOf(colorValue(d)).label : state.colorBy === "__color" ? dataColor(d) : "Dataset";
+}
+function dataGroup(d) {
+  var sc = colorScale(), k = sc && sc.sizeOf && legendKey(d);
+  return k ? (own(state.names, k) ? state.names[k] : shortNames(sc.entries.map(function (e) { return e.label; }))(k)) : null;
+}
+function dotR() { return Number($("dotSize").value); }
 function symbolsOn() { return $("symbols").checked; }
 function dataShape(d) {
   var sc = symbolsOn() && colorScale();
-  return sc ? sc.shapeOf(colorValue(d)) : 0;
+  return sc ? sc.shapeOf(colorValue(d)) : symbolsOn() && !state.colorBy && state.looks.Dataset && state.looks.Dataset.s || 0;
 }
 /* data-shape: drawn as this shape on the page (apple.css) and in exported legends. state.names holds the texts
-   changed under "Figure...", by the text they replace ("title:" and the column for the heading). */
-state.names = {};
+   changed under "Figure...", by the text they replace ("title:" and the column for the heading); state.looks the
+   colours and symbols chosen there, {text of the file: {c: "#rrggbb", s: shape}}. */
+state.names = {}; state.looks = {};
 /* names of source files as short as they stay clear: no file extension, and of the sheets of one workbook the sheet alone */
 function bookOf(labels) {
   var book = /^.*, sheet /.exec(labels[0] || "");
@@ -1036,18 +1057,27 @@ function shortNames(labels) {
   var book = bookOf(labels);
   return function (l) { return (book ? l.slice(book[0].length) : l).replace(/\.(csv|tsv|txt|xlsx|xlsm)\b/i, ""); };
 }
-var legendTexts = [];                      // [key, text] of the last legend, for the fields under "Figure..."
+var legendTexts = [];                      // [key, text, colour, shape] of the last legend, for the fields under "Figure..."
+function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }       // a group may be called "constructor"
+var SHOW_ALL = '<button type="button" class="btn ghost sm" data-showall>';
+function hiddenRows() { return state.dataRes.filter(function (d) { return d.off; }).length; }
+/* an entry of the dataset is a switch: it hides its points and brings them back (data-key: see legendKey) */
 function legendHTML(flat) {                  // flat: the diagram, where points near the projection point may be left out
-  var shown = flat && state.hideNear && {}; if (shown) state.dataRes.forEach(function (d) { if (!d.near) shown[dataColor(d)] = 1; });
-  var count = $("expCount").checked && {}, h = "";
-  function named(key, text) { var t = state.names[key] !== undefined ? state.names[key] : text; legendTexts.push([key, t]); return t; }
-  function item(key, color, shape, cls, text) {
-    var t = named(key, text || key);
-    h += '<span' + (cls ? ' class="' + cls + '"' : "") + '><span class="sw" data-shape="' + shape + '" style="background:' + esc(color) + '"></span>'
-      + esc(t) + (count && count[color] ? " (n = " + count[color] + ")" : "") + '</span>';
+  var tally = Object.create(null), count = $("expCount").checked, h = "";       // by entry: rows, those not hidden, those in this diagram
+  state.dataRes.forEach(function (d) {
+    if (flat && state.hideNear && d.near) return;
+    var k = legendKey(d), t = tally[k] = tally[k] || { all: 0, on: 0, n: 0 };
+    t.all++; if (!d.off) t.on++; if (!d.err) t.n++;
+  });
+  function named(key, text, color, shape) { var t = own(state.names, key) ? state.names[key] : text; legendTexts.push([key, t, color, shape]); return t; }
+  function item(key, color, shape, cls, text, of) {
+    var t = named(key, text || key, of && state.colorBy !== "__color" ? color : "", shape), n = of && tally[of];
+    h += (n ? '<button type="button" class="lgb ' + (cls || "") + (n.on ? "" : " off") + '" data-key="' + esc(of) + '" aria-pressed="' + !!n.on + '" title="'
+        + (n.on ? "Click to hide these points, double-click to show only these" : "Hidden; click to show these points") + '">' : '<span' + (cls ? ' class="' + cls + '"' : "") + '>')
+      + '<span class="sw" data-shape="' + shape + '" style="background:' + esc(color) + '"></span>'
+      + esc(t) + (count && n && n.n ? " (n = " + n.n + ")" : "") + (n ? '</button>' : '</span>');
   }
   legendTexts = [];
-  if (count) state.dataRes.forEach(function (d) { if (!d.err) { var c = dataColor(d); count[c] = (count[c] || 0) + 1; } });
   if (state.sRep) item("Sample", "var(--sample)", 0);
   if (state.dataRes.length) {
     var sc = colorScale();
@@ -1056,30 +1086,66 @@ function legendHTML(flat) {                  // flat: the diagram, where points 
       if (title) h += '<span class="lgtitle">' + esc(title) + ':</span>';
       var short = shortNames(sc.entries.map(function (e) { return e.label; }));
       sc.entries.forEach(function (e) {
-        if (!shown || shown[e.color]) item(e.label, e.color, symbolsOn() && e.shape || 0, "lgin", short(e.label)); });
+        if (!(flat && state.hideNear) || tally[e.label]) item(e.label, e.color, symbolsOn() && e.shape || 0, "lgin", short(e.label), e.label); });
     } else if (state.colorBy === "__color") {
       var seen = {};
-      state.dataRes.forEach(function (d) { var c = dataColor(d); if (!seen[c]) { seen[c] = 1; item(d.group || "Dataset", c, 0); } });
-    } else {
-      if (count) count["var(--data)"] = count[dataColor(state.dataRes[0])];
-      item("Dataset", "var(--data)", 0);
-    }
+      state.dataRes.forEach(function (d) { var c = dataColor(d); if (!seen[c]) { seen[c] = 1; item(d.group || "Dataset", c, 0, "", "", c); } });
+    } else item("Dataset", (state.looks.Dataset || {}).c || "var(--data)", dataShape(state.dataRes[0]), "", "", "Dataset");
   }
   item("Reference phases", "var(--ref)", 0);
+  if (hiddenRows()) h += '<button type="button" class="lgb" data-showall title="Show the hidden points again">Show all (' + hiddenRows() + ' hidden)</button>';
   return h;
 }
+/* Hidden rows are marked in the records of the file, so they stay out when the colours or a setting change. */
+function showRows(shown) {
+  state.dataset.forEach(function (d) { d.rec.off = !shown(d) || undefined; });
+  keepOff();
+  if (state.pin >= 0 && state.pin !== null && state.dataset[state.pin].rec.off) state.pin = null;
+  runProjection(); renderInspector();
+}
+function keepOff() { keepView("off", state.raw.records.map(function (r, i) { return r.off ? i : -1; }).filter(function (i) { return i >= 0; })); }
+function everyRow() { return true; }
+var alone = false;                           // the entry clicked was the only one on view (before the first click of two)
+["legend2d", "legend3d"].forEach(function (id) { $(id).addEventListener("click", function (e) {
+  if (e.target.closest("[data-showall]")) { showRows(everyRow); var first = $(id).querySelector("[data-key]"); if (first) first.focus(); return; }
+  var b = e.target.closest("[data-key]"); if (!b || e.detail > 2) return;
+  var k = b.dataset.key, mine = function (d) { return legendKey(d) === k; }, hide = b.getAttribute("aria-pressed") === "true";
+  if (e.detail < 2) alone = hide && state.dataset.every(function (d) { return d.rec.off || mine(d); });
+  showRows(e.detail === 2 || e.shiftKey ? (alone ? everyRow : mine) : function (d) { return mine(d) ? !hide : !d.rec.off; });
+  [].forEach.call($(id).querySelectorAll("[data-key]"), function (x) { if (x.dataset.key === k) x.focus(); });
+}); });
+$("tabout").addEventListener("click", function (e) { if (e.target.closest("[data-showall]")) showRows(everyRow); });
+var SYMBOLS = ["\u25cf", "\u25a0", "\u25b2", "\u25c6", "\u25bc"];      // the shapes of path() in colors.js
 function fillLegendTexts() {
   $("expNames").innerHTML = legendTexts.map(function (x) {
-    return '<input type="text" data-key="' + esc(x[0]) + '" value="' + esc(x[1]) + '" aria-label="' + esc(/^title:/.test(x[0]) ? "Heading of the groups" : "Legend text for " + x[0]) + '">'; }).join("");
+    var k = ' data-key="' + esc(x[0]) + '"', of = esc(x[0]);
+    return '<div class="lgrow">' + (x[2] ? '<input type="color"' + k + ' data-look="c" value="' + esc(/^#/.test(x[2]) ? x[2] : cssVar("--data")) + '" aria-label="Colour of ' + of + '">'
+      + (symbolsOn() ? '<select' + k + ' data-look="s" aria-label="Symbol of ' + of + '">' + SYMBOLS.map(function (s, i) {
+        return '<option value="' + i + '"' + (i === x[3] ? " selected" : "") + '>' + s + '</option>'; }).join("") + '</select>' : "") : "")
+      + '<input type="text"' + k + ' value="' + esc(x[1]) + '" aria-label="' + (/^title:/.test(x[0]) ? "Heading of the groups" : "Legend text for " + of) + '"></div>'; }).join("")
+    + (Object.keys(state.looks).length || Object.keys(state.names).length ? '<button type="button" class="btn ghost sm" id="looksReset">Back to the original legend</button>' : "");
 }
 $("expNamesBox").addEventListener("toggle", function () { if (this.open) fillLegendTexts(); });
+$("expNames").addEventListener("click", function (e) {
+  if (e.target.id !== "looksReset") return;
+  state.names = {}; state.looks = {}; scaleCache = null; keepView("names", {}); keepView("looks", {}); renderAll(); fillLegendTexts();
+});
 $("expNames").addEventListener("change", function (e) {
-  var k = e.target.dataset.key, v = e.target.value.trim();
+  var k = e.target.dataset.key, v = e.target.value.trim(), look = e.target.dataset.look;
+  if (look) {
+    if (!own(state.looks, k)) state.looks[k] = {};
+    state.looks[k][look] = look === "c" ? v : Number(v);
+    scaleCache = null; keepView("looks", state.looks); renderAll(); return;
+  }
   if (v || /^title:/.test(k)) state.names[k] = v; else delete state.names[k];       // an empty field: the text of the file again
   keepView("names", state.names); renderAll();
   if (!v) fillLegendTexts();
 });
 $("expCount").addEventListener("change", function () { renderAll(); });
+document.addEventListener("click", function (e) {      // a click elsewhere closes the figure options, except on the buttons that use them (isTrusted: not the link of a download)
+  var box = document.querySelector("details.expopts[open]");
+  if (box && e.isTrusted && !e.target.closest("details.expopts, #dlsvg, #dlpng, #dl3d")) box.open = false;
+}, true);                                    // before the legend makes its buttons again
 function fillColorBy(columns, hasColor, groupKey) {
   var sel = $("colorBy"), opts = [["", "One colour"]];
   if (hasColor) opts.push(["__color", "Colour column of the file"]);
@@ -1115,7 +1181,7 @@ function ring2D() {
   var pt = svg.querySelector('[data-i="' + i + '"]'); if (!pt) return;
   var c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
   c.id = "hlring"; c.setAttribute("cx", pt.getAttribute("cx") || pt.dataset.x); c.setAttribute("cy", pt.getAttribute("cy") || pt.dataset.y);
-  c.setAttribute("r", i === -1 ? 11 : 9); c.setAttribute("fill", "none"); c.setAttribute("stroke", cssVar("--ink"));
+  c.setAttribute("r", i === -1 ? 11 : dotR() + 4.5); c.setAttribute("fill", "none"); c.setAttribute("stroke", cssVar("--ink"));
   c.setAttribute("stroke-width", "2"); c.setAttribute("pointer-events", "none");
   svg.appendChild(c);
 }
@@ -1141,7 +1207,8 @@ function renderInspector() {
     (row.res.projectionLine || []).forEach(function (l) { h += '<div class="muted">' + esc(l) + '</div>'; });
   } else h += '<div class="warn">Not in this projection' + (row.err ? ": " + esc(row.err) : "") + '</div>';
   h += '<div class="muted insp-ox">' + oxs + ' <span class="muted">(wt %, as used)</span></div>'
-    + (row.sample ? "" : '<button type="button" class="btn ghost sm" id="inspOpen" style="margin-top:6px" title="Full norm, classification, fractionation paths and uncertainty of this analysis">Open as single sample</button>');
+    + (row.sample ? "" : '<button type="button" class="btn ghost sm" id="inspOpen" style="margin-top:6px" title="Full norm, classification, fractionation paths and uncertainty of this analysis">Open as single sample</button>'
+      + ' <button type="button" class="btn ghost sm" id="inspHide" style="margin-top:6px" title="Leave this point out of the diagrams, the table and the CSV files">Hide this point</button>');
   el.innerHTML = h; el.classList.remove("hidden");
 }
 /* a row of the dataset into the form, with the settings of the form; total iron stays total iron, so that the
@@ -1169,6 +1236,11 @@ function applyHL(pinChanged) {
 $("inspector").addEventListener("click", function (e) {
   if (e.target.closest("#inspClose")) togglePin(state.pin);
   else if (e.target.closest("#inspOpen")) openAsSample(state.dataset[state.pin]);
+  else if (e.target.closest("#inspHide")) {
+    var rec = state.dataset[state.pin].rec, name = state.dataset[state.pin].label;
+    showRows(function (d) { return d.rec !== rec && !d.rec.off; });
+    toast(name + " is hidden", 6000, "Undo", function () { showRows(function (d) { return d.rec === rec || !d.rec.off; }); });
+  }
 });
 document.addEventListener("keydown", function (e) {
   if (e.key === "Escape" && state.pin !== null && !document.querySelector("dialog[open]")) togglePin(state.pin);
@@ -1206,7 +1278,7 @@ var R2D = window.OharaRender2D({
   FX_COLORS: FX_COLORS, MIX_COLOR: MIX_COLOR, fxMax: fxMax, fxStep: fxStep, mixTip: mixTip,
   LIQ_COLORS: LIQ_COLORS, CURVE_STYLE: CURVE_STYLE, curvePressures: curvePressures, curveFigs: curveFigs,
   mixLegend: mixLegend, liqLegend: liqLegend, resultRows: resultRows, dataTag: dataTag,
-  dataColor: dataColor, dataShape: dataShape, dataOrder: dataOrder, legendHTML: legendHTML, ring2D: ring2D, diagramName: diagramName, phaseName: phaseName, subs: subs
+  dataColor: dataColor, dataShape: dataShape, dataOrder: dataOrder, dataGroup: dataGroup, dotR: dotR, legendHTML: legendHTML, ring2D: ring2D, diagramName: diagramName, phaseName: phaseName, subs: subs
 });
 var draw2D = R2D.draw2D, shortLabel = R2D.shortLabel;
 
@@ -1214,7 +1286,7 @@ var draw2D = R2D.draw2D, shortLabel = R2D.shortLabel;
 var R3D = window.OharaRender3D({
   O: O, LABELS: LABELS, state: state, $: $, cssVar: cssVar, FX_COLORS: FX_COLORS, MIX_COLOR: MIX_COLOR,
   mixTip: mixTip, LIQ_COLORS: LIQ_COLORS, mixLegend: mixLegend, liqLegend: liqLegend, dataTag: dataTag,
-  dataColor: dataColor, dataShape: dataShape, dataOrder: dataOrder, legendHTML: legendHTML, hlIndex: hlIndex, setHover: setHover,
+  dataColor: dataColor, dataShape: dataShape, dataOrder: dataOrder, dotR: dotR, legendHTML: legendHTML, hlIndex: hlIndex, setHover: setHover,
   togglePin: togglePin, download: download, exportOptions: R2D.exportOptions, phaseName: phaseName, subs: subs
 });
 var draw3D = R3D.draw3D, resize = R3D.resize;
@@ -1364,14 +1436,17 @@ function loadRecords(records, name, lenient, kept) {
   if (lenient === undefined) lenient = $("csvLenient").checked;
   var cols = columnsOf(records);
   state.raw = { records: records, name: name, lenient: lenient, columns: cols };
-  state.pin = null; state.hover = null;
-  if (!kept) keepDataset({ name: name, records: records, columns: cols, hasColor: !!records.hasColor, groupKey: records.groupKey || "", turned: !!records.turned, note: records.note || "", lenient: lenient });
+  state.pin = null; state.hover = null; $("find").value = "";
+  if (!kept) keepDataset(datasetParts());
   if (!kept && records.whole) keepView("whole", true);
   if (!kept && records.once) keepView("once", true);
   if (!kept && state.hideNear) keepView("hideNear", true);
   if (!kept && records.totals) keepView("totals", records.totals);
-  if (!kept) { if (records.sameNames) keepView("names", state.names); else state.names = {};
-    if (state.showSample !== undefined) keepView("sample", state.showSample); }
+  if (!kept) {
+    if (records.sameNames) { keepView("names", state.names); keepView("looks", state.looks); } else { state.names = {}; state.looks = {}; }
+    if (state.showSample !== undefined) keepView("sample", state.showSample);
+    keepSwitches(); keepOff();
+  }
   buildDataset();
   fillColorBy(cols, !!records.hasColor, records.groupKey || "");
   runProjection();
@@ -1485,9 +1560,13 @@ function recordsFromCSV(table, map) {
 /* a reload (F5, or a phone dropping the page) brings the dataset and the open tab back; sessionStorage, so
    nothing is left on the device once the tab is closed. A few thousand analyses exceed what a tab may store
    (5 MB): those are kept compressed, about a fifth of the size. */
-var KEY_DATA = "tetrascope.dataset", KEY_VIEW = "tetrascope.view", KEY_TAB = "tetrascope.tab";
+var KEY_DATA = "tetrascope.dataset", KEY_VIEW = "tetrascope.view", KEY_TAB = "tetrascope.tab", views = {};     // views: as in KEY_VIEW
+function datasetParts() {
+  var raw = state.raw, r = raw.records;
+  return { name: raw.name, records: r, columns: raw.columns, hasColor: !!r.hasColor, groupKey: r.groupKey || "", turned: !!r.turned, note: r.note || "", lenient: raw.lenient };
+}
 function keepDataset(d) {
-  var raw = state.raw, text = JSON.stringify(d);
+  var raw = state.raw, text = JSON.stringify(d); views = {};
   try { sessionStorage.removeItem(KEY_DATA); sessionStorage.removeItem(KEY_VIEW); if (d) sessionStorage.setItem(KEY_DATA, text); return; } catch (e) {}
   if (!d) return;
   new Promise(function (done) { done(new Response(new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"))).blob()); })
@@ -1504,20 +1583,37 @@ function keptDataset() {
   return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).json();
 }
 function keepView(name, value) {
-  try { var v = JSON.parse(sessionStorage.getItem(KEY_VIEW)) || {}; v[name] = value; sessionStorage.setItem(KEY_VIEW, JSON.stringify(v)); } catch (e) {}
+  views[name] = value;
+  try { sessionStorage.setItem(KEY_VIEW, JSON.stringify(views)); } catch (e) {}
+}
+/* a dataset and its view as they were kept, in this tab or in a file (which may have been edited) */
+function reopen(d, view) {
+  var r = d.records, two = view.totals, off = {}, looks = {}, names = {}, old = view.names || {}, pick = view.looks || {};
+  Object.keys(old).forEach(function (k) { names[k] = String(old[k]); });
+  Object.keys(pick).forEach(function (k) { var c = (pick[k] || {}).c, s = (pick[k] || {}).s; looks[k] = {};
+    if (/^#[0-9a-f]{6}$/i.test(c)) looks[k].c = c; if (typeof s === "number" && SYMBOLS[s]) looks[k].s = s; });
+  if (Array.isArray(view.off)) view.off.forEach(function (i) { off[i] = 1; });
+  r.forEach(function (x, i) { x.off = !!off[i] || undefined; if (!COLOR_RE.test(x.color)) x.color = ""; });
+  r.columns = d.columns.map(String); r.hasColor = !!d.hasColor; r.groupKey = d.groupKey; r.turned = !!d.turned; r.note = d.note; r.whole = !!view.whole; r.once = !!view.once;
+  r.totals = Array.isArray(two) && two[0] >= 0 && two[1] > two[0] ? [Number(two[0]), Number(two[1])] : undefined;
+  view.names = names; view.looks = looks; views = view; state.names = names; state.looks = looks; state.showSample = view.sample; state.hideNear = !!view.hideNear;
+  $("symbols").checked = !view.plain; $("showDataLabels").checked = !!view.labels;
+  $("dotSize").value = view.size; if ($("dotSize").selectedIndex < 0) $("dotSize").value = "4.5";
+  loadRecords(r, d.name, !!d.lenient, true);
+  var by = $("colorBy"), first = by.value;
+  if (view.colorBy !== undefined && view.colorBy !== first) {
+    by.value = view.colorBy; if (by.selectedIndex < 0) by.value = first;
+    state.colorBy = by.value; renderAll();
+  }
 }
 function restoreAfterReload() {
   var nav = performance.getEntriesByType && performance.getEntriesByType("navigation")[0], tab;
   if (!nav || (nav.type !== "reload" && nav.type !== "back_forward")) return;
-  try { tab = sessionStorage.getItem(KEY_TAB); } catch (e) {}
+  var view = null;                           // read at once: a large dataset takes a moment to unpack
+  try { tab = sessionStorage.getItem(KEY_TAB); view = JSON.parse(sessionStorage.getItem(KEY_VIEW)); } catch (e) {}
   new Promise(function (done) { done(keptDataset()); }).then(function (d) {
     if (!d || !Array.isArray(d.records) || state.raw) return;      // or a file was opened in the meantime
-    var r = d.records, view = JSON.parse(sessionStorage.getItem(KEY_VIEW)) || {};
-    r.columns = d.columns; r.hasColor = d.hasColor; r.groupKey = d.groupKey; r.turned = d.turned; r.note = d.note; r.whole = !!view.whole; r.once = !!view.once; r.totals = view.totals;
-    state.names = view.names || {}; state.showSample = view.sample; state.hideNear = !!view.hideNear;
-    loadRecords(r, d.name, !!d.lenient, true);
-    if (view.plain) { $("symbols").checked = false; $("symbols").dispatchEvent(new Event("change")); }
-    if (view.colorBy !== undefined) { $("colorBy").value = view.colorBy; $("colorBy").dispatchEvent(new Event("change")); }
+    reopen(d, view || {});
   }).catch(function (e) { if (window.console) console.warn("dataset not restored", e); });
   var b = tab && [].filter.call(document.querySelectorAll("[data-tab]"), function (x) { return x.dataset.tab === tab; })[0];
   if (b) b.click();
@@ -1530,6 +1626,7 @@ document.addEventListener("click", function (e) {
    several sets of oxides, is shown in the column check, once for all files with the same header line; other unknown columns
    are descriptive. Plotted together at the end. again: the last import, with the column check for each table. */
 var importing = false, lastImport = null;
+function openFiles(files) { if (files.length === 1 && WORK_RE.test(files[0].name) && !importing) openWork(files[0]); else importAll(files); }
 function importAll(sources, again) {
   sources = [].slice.call(sources);
   if (!sources.length) return;
@@ -1567,6 +1664,7 @@ function importAll(sources, again) {
   });
 }
 function readFile(f) {
+  if (WORK_RE.test(f.name)) return Promise.reject(new Error("open a file of saved work on its own, without other files"));
   if (/\.(xls|xlsb|ods|numbers)$/i.test(f.name)) return Promise.reject(new Error("save the table as .xlsx or CSV and use that file"));
   return f.arrayBuffer().then(function (buf) {
     if (/^PK\u0003\u0004/.test(String.fromCharCode.apply(null, new Uint8Array(buf, 0, Math.min(4, buf.byteLength)))))    // a zip archive: .xlsx
@@ -1712,7 +1810,7 @@ $("loadcsv").addEventListener("click", function () {
   if (!text.trim()) { toast("Paste CSV text first"); return; }
   importAll([{ csv: text, name: "pasted CSV" }]);
 });
-$("csvFile").addEventListener("change", function () { importAll(this.files); this.value = ""; });
+$("csvFile").addEventListener("change", function () { openFiles(this.files); this.value = ""; });
 (function () {
   var dz = $("dropzone");
   ["dragenter", "dragover"].forEach(function (ev) {
@@ -1736,7 +1834,7 @@ $("csvFile").addEventListener("change", function () { importAll(this.files); thi
   document.addEventListener("drop", function (e) {
     if (!hasFiles(e)) return;
     e.preventDefault(); hide();
-    importAll(e.dataTransfer.files);
+    openFiles(e.dataTransfer.files);
   });
 })();
 $("dropcsv").addEventListener("click", function () {
@@ -1758,9 +1856,8 @@ $("cap2d").addEventListener("click", function (e) {
   if (e.target.id !== "nearOut") return;
   state.hideNear = !state.hideNear; keepView("hideNear", state.hideNear); runProjection(); renderInspector(); if ($("nearOut")) $("nearOut").focus();
 });
-$("symbols").addEventListener("change", function () {
-  renderAll(); keepView("plain", !this.checked);
-});
+function keepSwitches() { keepView("plain", !$("symbols").checked); keepView("labels", $("showDataLabels").checked); keepView("size", $("dotSize").value); }
+["symbols", "dotSize"].forEach(function (id) { $(id).addEventListener("change", function () { renderAll(); keepSwitches(); }); });
 $("colorBy").addEventListener("change", function () {
   state.colorBy = this.value; renderAll(); keepView("colorBy", this.value);
 });
@@ -1768,7 +1865,7 @@ $("loadYT").addEventListener("click", function () {
   openRecords(DATA.yoder_tilley_1962.rows.map(function (r) { return { label: r.label, oxides: r.oxides }; }),
               "Yoder & Tilley (1962) Table 2", $("csvAdd").checked);
 });
-$("showDataLabels").addEventListener("change", draw2D);
+$("showDataLabels").addEventListener("change", function () { draw2D(); keepSwitches(); });
 $("csvGuideToggle").addEventListener("click", function () {
   var open = $("csvGuide").classList.toggle("hidden") === false;
   this.setAttribute("aria-expanded", open ? "true" : "false");
@@ -2057,6 +2154,7 @@ function overlaySnapshot() {
   MINERALS.forEach(function (m) { if (m.param) ov.fc[m.key] = mineralPct(m); });
   if ($("stOn").checked) ov.st = { s: stages, a: $("stAsm").value, r: Number($("stR").value) };
   if ($("mixOn").checked) ov.mx = [$("mixA").value, $("mixB").value];
+  if (R3D.turned()) ov.v3 = R3D.turned();
   var V = state.view2d;
   if (V.z > 1 && V.c) ov.z = [Math.round(V.z * 1000) / 1000, Math.round(V.c[0] * 10) / 10, Math.round(V.c[1] * 10) / 10];
   return ov;
@@ -2094,11 +2192,12 @@ function applyOverlays(ov, spec) {
   }
   $("mixOn").checked = !!ov.mx;
   if (Array.isArray(ov.mx)) { pendingSelect.mixA = String(ov.mx[0]); pendingSelect.mixB = String(ov.mx[1]); }
+  R3D.turn(ov.v3);
   if (Array.isArray(ov.z) && spec) {
     var z = num(ov.z[0], 1, 8), cx = num(ov.z[1], -1e4, 1e4), cy = num(ov.z[2], -1e4, 1e4);
     if (z && cx !== null && cy !== null)
       state.view2d = { z: z, c: [cx, cy], key: spec.space + spec.points.join() + "|" + spec.basis.join() };
-  }
+  } else state.view2d = { z: 1, c: null, key: "" };
 }
 var KEY_LAST = "tetrascope.lastSession";
 // leaving the page (Back, closing the tab) before Calculate still keeps what was typed
@@ -2114,6 +2213,9 @@ function readHash() {
   if (!m) return false;
   var snap;
   try { snap = JSON.parse(b64urlDecode(m[1])); } catch (e) { toast("The shared link could not be read"); return false; }
+  return applySnapshot(snap);
+}
+function applySnapshot(snap) {
   if (!snap || snap.v !== 1) return false;
   if (snap.sp === "cmas" || snap.sp === "basalt") { state.space = snap.sp; $("space").value = snap.sp; }
   fillProjections();
@@ -2139,6 +2241,44 @@ function readHash() {
   }
   return "diagram-only";
 }
+/* The work as a file: what a link holds (composition, overlays, diagram), the dataset with its legend, and the
+   figure options. It is opened like a data file. Above 5 MB of text it is compressed. */
+var WORK_RE = /\.json(\.gz)?$/i;
+function workNow() {
+  return { tetrascope: TOOL_VERSION, saved: new Date().toISOString(), state: stateSnapshot(true), dataset: state.raw ? datasetParts() : null,
+           view: JSON.parse(JSON.stringify(views)), figure: R2D.exportOptions() };
+}
+function saveWork() {
+  var text = JSON.stringify(workNow(), null, 1), name = (state.raw ? state.raw.name.replace(/(, sheet .*|\.\w+| and \d+ more)$/, "") : $("label").value || "sample");
+  name = "tetrascope_" + name.replace(/[^\w\u00c0-\u024f-]+/g, "_").slice(0, 60) + "_" + new Date().toISOString().slice(0, 10) + ".json";
+  if (text.length < 5e6 || !window.CompressionStream) { download(name, "application/json", text); return; }
+  new Response(new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"))).blob().then(function (b) { download(name + ".gz", "application/gzip", b); });
+}
+function openWork(f) {
+  f.arrayBuffer().then(function (buf) {
+    var b = new Uint8Array(buf, 0, Math.min(2, buf.byteLength)), body = new Blob([buf]);
+    return new Response(b[0] === 0x1f && b[1] === 0x8b ? body.stream().pipeThrough(new DecompressionStream("gzip")) : body).json();
+  }).then(function (w) {
+    var d = w && w.dataset, ok = w && w.tetrascope && w.state && w.state.v === 1;
+    if (!ok || d && !(Array.isArray(d.records) && Array.isArray(d.columns) && d.records.every(function (r) { return r && typeof r.oxides === "object" && r.oxides; }))) throw new Error("not a file of saved work");
+    var was = workNow();
+    try { resumeWork(w); } catch (e) { resumeWork(was); throw e; }
+    toast(f.name + " is open, in place of what was here", 8000, "Undo", function () { resumeWork(was); });
+  }).catch(function (e) { if (window.console) console.warn(e); toast(f.name + ": not a file saved by TetraScope, or damaged", 6000); });
+}
+function resumeWork(w) {
+  var d = w.dataset;
+  applySnapshot(w.state);
+  state.dataset = []; state.raw = null;
+  if (d) {
+    d.name = String(d.name); reopen(d, w.view || {});
+    var v = views; keepDataset(datasetParts()); views = v; keepSwitches();      // for a reload
+  } else $("dropcsv").click();
+  R2D.setExportOptions(w.figure);
+  setMode(d ? "dataset" : "sample");
+  if (w.state.o && Object.keys(w.state.o).length) calculate(); else $("clear").click();
+}
+["saveWork", "saveWork2"].forEach(function (id) { $(id).addEventListener("click", saveWork); });
 function shareBase() {
   var base = CONFIG.appUrl || (location.origin + location.pathname);
   if (location.protocol === "file:") base = location.href.split("#")[0];
@@ -2169,7 +2309,7 @@ function refreshShare() {
     ? "This copy is running on your own computer, so the link only opens here. Publish the app folder (or set appUrl in config.js) to share it with others."
     : "Anyone with the link sees the same composition, options and diagram; nothing is stored on a server.";
   if (state.dataset.length) $("shareNote").textContent += " The " + state.dataset.length
-    + " dataset compositions are not in the link: send their CSV file with it.";
+    + " dataset compositions are not in the link: save the work to a file and send that.";
   $("nativeShare").classList.toggle("hidden", !navigator.share);
   $("qr").innerHTML = "";
 }
@@ -2389,8 +2529,10 @@ function ownColumns(head) {
   return { names: cols.map(function (c) { return low.indexOf(c.toLowerCase()) < 0 ? c : c + " (file)"; }),
            of: function (d) { return cols.map(function (c) { var v = d && d.meta && d.meta[c]; return v === undefined || v === null ? "" : v; }); } };
 }
+function sayHidden() { var n = hiddenRows(); if (n) toast(n + " hidden row" + (n > 1 ? "s are" : " is") + " not in the file", 4000); }
 $("dlcsv").addEventListener("click", function () {
   var rows = resultRows(); if (!rows.length) return;
+  sayHidden();
   var keys = Object.keys(rows[0].res.components);
   var head = ["label"].concat(keys, ["x", "y", "condition_number", "left_percent", "yoder_tilley_group", "projection"]), own = ownColumns(head);
   var out = [head.concat(own.names).map(csvCell).join(",")];
@@ -2404,8 +2546,9 @@ $("dlcsv").addEventListener("click", function () {
 /* components, norm and Mg# of every composition, whatever the projection; the columns of `ohara --table`
    without a projection (_print_components in ohara/cli.py) */
 $("dlnorm").addEventListener("click", function () {
-  var rows = (state.sRep ? [{ label: state.comp.label, comp: state.comp, rep: state.rep }] : []).concat(state.dataset);
+  var rows = (state.sRep ? [{ label: state.comp.label, comp: state.comp, rep: state.rep }] : []).concat(state.dataset.filter(function (d) { return !d.rec.off; }));
   if (!rows.length) { toast("Nothing calculated yet"); return; }
+  sayHidden();
   var norm = FELSIC.concat(MAFIC), cm = ["C", "M", "A", "S"], bt = ["Di", "Ol", "Ne", "Qz"], n4 = function (v) { return ((v || 0) + 0).toFixed(4); };
   var head = ["label", "yoder_tilley_group", "cmas_subvolume"].concat(cm.map(function (k) { return "CMAS_" + k; }), bt.map(function (k) { return "tetra_" + k; }), norm, ["mg_number"]), own = ownColumns(head);
   var out = [head.concat(own.names).map(csvCell).join(",")];

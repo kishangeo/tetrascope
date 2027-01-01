@@ -5,7 +5,7 @@
  * renderer shares with the rest of the workbench, and returns {draw3D, resize}.
  * U carries:
  *   O, LABELS, state, $, cssVar, FX_COLORS, MIX_COLOR, mixTip, LIQ_COLORS, mixLegend,
- *   liqLegend, dataTag, dataColor, dataShape, dataOrder, legendHTML, hlIndex, setHover, togglePin, download, exportOptions, phaseName, subs */
+ *   liqLegend, dataTag, dataColor, dataShape, dataOrder, dotR, legendHTML, hlIndex, setHover, togglePin, download, exportOptions, phaseName, subs */
 (function (root) {
 "use strict";
 root.OharaRender3D = function (U) {
@@ -20,6 +20,7 @@ var DEFAULT_ROT = { x: -0.45, y: 0.7 }, CENTRE = [0.5, 0.29, 0.2], EYE = 3.2;
 state.zoom = 1;
 var side = 0;                               // where the sample's label sits: an index into SIDES
 var SIDES = [[9, -8], [9, 19], [-9, -8], [-9, 19]];      // right or left of the point, above or below it
+var legend3 = "";
 var pivot = null;                           // after Fit: { p, space }, the point the view turns and zooms about
 /* while a figure is saved: { w, h, labels } of the drawing, which then goes to another canvas */
 var fig = null;
@@ -128,7 +129,7 @@ function draw3D() {
     var sw = ctx.measureText(state.comp.label).width, at = SIDES.map(function (o) {      // kept inside the left and right edges
       return [Math.max(4, Math.min(w - 4 - sw, o[0] > 0 ? s0[0] + o[0] : s0[0] + o[0] - sw)), s0[1] + o[1]]; });
     if (!drag && !$("spin").checked) {       // over as few points as possible; it stays put while the view turns
-      var dots3 = state.dataRes.map(function (d) { var x = space === "cmas" ? d.rep.xyzCmas : d.rep.xyzBasalt; return x && proj3(x); }).filter(Boolean);
+      var dots3 = state.dataRes.filter(function (d) { return !d.off; }).map(function (d) { var x = space === "cmas" ? d.rep.xyzCmas : d.rep.xyzBasalt; return x && proj3(x); }).filter(Boolean);
       var phases = Object.keys(space === "cmas" ? O.CMAS_ENDMEMBERS : O.BASALT_ENDMEMBERS).map(function (k) { return O.tetraXYZ(O.vec(space, k)); }).filter(Boolean).map(proj3);
       var cost = at.map(function (a) {
         var b = { x0: a[0] - 8, y0: a[1] - 17, x1: a[0] + sw + 8, y1: a[1] + 9 };
@@ -171,13 +172,13 @@ function draw3D() {
   });
   var cSample = cssVar("--sample");
   var hl = fig ? null : hlIndex(), ringAt = null;
-  var marks = [0, 1, 2, 3, 4].map(function (k) { return new Path2D(window.OharaColors.path(k, 0, 0, 4)); });
+  var marks = [0, 1, 2, 3, 4].map(function (k) { return new Path2D(window.OharaColors.path(k, 0, 0, U.dotR() * 8 / 9)); });
   U.dataOrder().forEach(function (di) {
     var d = state.dataRes[di], xyz = space === "cmas" ? d.rep.xyzCmas : d.rep.xyzBasalt; if (!xyz) return;
     var p = proj3(xyz), tag = dataTag(d); ctx.fillStyle = dataColor(d); ctx.globalAlpha = 0.88;
     ctx.translate(p[0], p[1]); ctx.fill(marks[U.dataShape(d)]); ctx.translate(-p[0], -p[1]); ctx.globalAlpha = 1;
     hits3d.push({ x: p[0], y: p[1], i: di, text: d.label + (tag ? " [" + tag + "]" : "") });
-    if (di === hl) ringAt = [p, 9];
+    if (di === hl) ringAt = [p, U.dotR() + 4.5];
   });
   if (state.sRep) {
     var sx = space === "cmas" ? state.rep.xyzCmas : state.rep.xyzBasalt;
@@ -258,9 +259,9 @@ function draw3D() {
     ? "CMAS tetrahedron C-M-A-S with the critical plane of silica undersaturation (Di-Ol-An) and the plane of silica saturation (Di-Hy-An)."
     : "Yoder & Tilley basalt tetrahedron Di-Ol-Ne-Qz with the critical plane of silica undersaturation (Cpx-Ol-Pl) and the plane of silica saturation (Cpx-Opx-Pl).")
     + " Hidden edges are dashed. Drag or use the arrow keys to rotate, + and − to zoom, F to fit the points, R to reset; hover or tap a point for its name, click it to inspect.";
-  $("legend3d").innerHTML =
-    '<span><span class="sw" style="background:' + rgba(planeCols[0], 0.7) + '"></span>Critical plane of undersaturation</span>'
+  var legend = '<span><span class="sw" style="background:' + rgba(planeCols[0], 0.7) + '"></span>Critical plane of undersaturation</span>'
     + '<span><span class="sw" style="background:' + rgba(planeCols[1], 0.7) + '"></span>Plane of silica saturation</span>' + legendHTML() + liqLegend() + mixLegend();
+  if (legend !== legend3) $("legend3d").innerHTML = legend3 = legend;      // drawn at every turn: a click needs its button to stay
   if (state.spec) $("viewProjKey").textContent = subs(state.spec.points[0]);
 }
 /* One pointer rotates (a press that does not move pins the point under it);
@@ -320,7 +321,7 @@ cv.addEventListener("pointerleave", function () { $("tip3d").classList.add("hidd
 function zoom3d(f) { state.zoom = Math.min(10, Math.max(0.5, state.zoom * f)); draw3D(); }
 /* turn and zoom about the middle of the sample and the dataset, close enough that they fill the view */
 function fit3d() {
-  var q = [state.sRep].concat(state.dataRes.map(function (d) { return d.rep; })).filter(Boolean)
+  var q = [state.sRep].concat(state.dataRes.filter(function (d) { return !d.off; }).map(function (d) { return d.rep; })).filter(Boolean)
     .map(function (r) { return state.space === "cmas" ? r.xyzCmas : r.xyzBasalt; }).filter(Boolean);
   if (!q.length) return;
   var mid = [0, 1, 2].map(function (i) { var c = q.map(function (p) { return p[i]; }); return (Math.min.apply(null, c) + Math.max.apply(null, c)) / 2; });
@@ -376,7 +377,7 @@ $("dl3d").addEventListener("click", function () {
     ctx.font = "11px " + FONT;
     if (o.legend) { // measured first: the canvas needs its height
       var x = 14;
-      $("legend3d").querySelectorAll(".sw, .lgtitle").forEach(function (el) {
+      $("legend3d").querySelectorAll(":not(.off) > .sw, .lgtitle").forEach(function (el) {
         var title = el.classList.contains("lgtitle"), t = (title ? el : el.parentNode).textContent.trim(), tw = ctx.measureText(t).width + (title ? 6 : 28);
         if (!rows || x + tw > w - 6) { rows++; x = 14; }
         items.push({ x: x, y: rows, t: t, el: title ? null : el }); x += tw;
@@ -388,7 +389,7 @@ $("dl3d").addEventListener("click", function () {
     ctx.setTransform(k, 0, 0, k, 0, 0);
     fig = { w: w, h: h, labels: o.labels };
     draw3D();
-    var sws = $("legend3d").querySelectorAll(".sw, .lgtitle");      // drawn again in the light colours
+    var sws = $("legend3d").querySelectorAll(":not(.off) > .sw, .lgtitle");      // drawn again in the light colours
     ctx.font = "11px " + FONT; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
     items.forEach(function (it, i) {
       var y = h + it.y * 17 - 4;
@@ -410,6 +411,16 @@ $("dl3d").addEventListener("click", function () {
   }, "image/png");
 });
 
-return { draw3D: draw3D, resize: resize };
+/* the view for a link or a file: [rotX, rotY, zoom] and, after Fit, the three coordinates of the pivot; null where nothing was turned */
+function turned() {
+  if (state.rotX === DEFAULT_ROT.x && state.rotY === DEFAULT_ROT.y && state.zoom === 1 && !pivot) return null;
+  return [state.rotX, state.rotY, state.zoom].concat(pivot ? pivot.p : []).map(function (v) { return Math.round(v * 1000) / 1000; });
+}
+function turn(v) {
+  var ok = Array.isArray(v) && v.length >= 3 && v.every(function (x) { return typeof x === "number" && isFinite(x); });
+  state.rotX = ok ? v[0] : DEFAULT_ROT.x; state.rotY = ok ? v[1] : DEFAULT_ROT.y; state.zoom = ok ? Math.min(10, Math.max(0.5, v[2])) : 1;
+  pivot = ok && v.length === 6 && v.slice(3).every(function (x) { return Math.abs(x) < 3; }) ? { p: v.slice(3), space: state.space } : null;
+}
+return { draw3D: draw3D, resize: resize, turned: turned, turn: turn };
 };
 })(this);

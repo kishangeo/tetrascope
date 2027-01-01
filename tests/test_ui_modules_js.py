@@ -47,6 +47,12 @@ check(many.shapeOf('s14') === 0 && cat.shapeOf('') === 0 && cat.shapeOf(' Kilaue
   check(new Set(g.map(i => all[i].shape)).size === g.length, 'alike colours share a shape: ' + g); });
 check(K.path(1, 10, 10, 10) === 'M1.1 1.1L18.9 1.1L18.9 18.9L1.1 18.9Z' && [0, 1, 2, 3, 4].every(i => /^M.*Z$/.test(K.path(i, 1, 2, 3))), 'path data');
 
+// the author's own colours and symbols, by legend entry; entryOf gives the entry of a value
+const own = K.scale(['Etna', 'Kilauea', '', 'hasOwnProperty'], false, { Kilauea: { c: '#123456', s: 4 }, Etna: { s: 3 }, 'no value': { c: '#abcdef' } });
+check(own.colorOf('Kilauea') === '#123456' && own.shapeOf(' Kilauea') === 4 && own.shapeOf('Etna') === 3 && own.colorOf('Etna') === cat.colorOf('Etna') && own.colorOf('') === '#abcdef', 'own looks');
+check(own.entryOf('Etna').label === 'Etna' && own.entryOf(null).label === 'no value' && many.entryOf('s14').label === many.entries[11].label && own.shapeOf('hasOwnProperty') === 2, 'entry of a value');
+check(K.scale([1, 2], false, { '1.00\u20131.17': { c: '#000000' } }).colorOf(1) === '#000000', 'bands: ' + K.scale([1, 2], false).entries[0].label);
+
 // numeric bands
 const num = K.scale(['40', 46, '52', 58, '64', '70', 'x'.slice(1)], false);
 check(num.type === 'num' && num.min === 40 && num.max === 70, 'numeric column: range');

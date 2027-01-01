@@ -509,9 +509,14 @@ collection, offline use) are tested in Chromium.</p>
       that a figure can be read in greyscale and by colour-blind readers; up to five groups all have different symbols. Groups with similar colours never
       share a symbol. The switch under <i>Colour points by</i> makes every point a circle.
       With more than 12 groups the 11 largest are coloured and the rest are grey, behind them; names in levels, as in GEOROC (<code>HAWAIIAN ISLANDS / HAWAII / &hellip;</code>),
-      are then grouped by the first level.</li>
+      are then grouped by the first level. <i>Point size</i> sets how large the points are, on the page and in figures.</li>
+  <li><b>Hiding groups and points.</b> The groups in the legend are switches: a click hides the points of a group, another click brings them back,
+      and a double-click (or Shift with the click) shows only that group, or all of them again. <i>Hide this point</i> in the inspector leaves out a single analysis.
+      Hidden rows are left out of both diagrams, the results table, the figures and the CSV files, and <i>Show all</i> beside the legend brings them back.
+      They stay hidden when the points are coloured by another column, so a suite can be picked first and then coloured by Mg#.
+      Colours and bands are worked out from the whole dataset and do not change when a group is hidden.</li>
   <li><b>Results table</b>: click a heading to sort by it, again to reverse, and once more for the order of the file. The CSV keeps the order of the file.
-    With more than 1000 rows the first 1000 are shown; <i>Show all</i> brings the rest.
+    With more than 1000 rows the first 1000 are shown; <i>Show all</i> brings the rest. The field above the table finds samples and groups by any part of their name; a click on the line then marks the point in the diagrams. The CSV files hold all rows, whatever is in this field.
       <b>Norms and components (CSV)</b> writes the CIPW norm, the CMAS and Di-Ol-Ne-Qz components, the groups and Mg# of the sample and every dataset row, whatever the projection. Both CSV files end with the descriptive columns of your own file (suite, locality and so on).</li>
   <li><b>Linked selection</b>: hovering a point in the 3-D view or the projected diagram, or a row of the results table,
       highlights the same composition in all three. Clicking it (or Enter on a table row) pins it and opens an inspector
@@ -532,17 +537,22 @@ collection, offline use) are tested in Chromium.</p>
       Undo there. Signing in is optional; see Docs &rarr; Privacy for what it shares.</li>
   <li><b>Share</b> creates a link containing the composition, options and diagram after the <code>#</code>, which browsers do not send to
       servers. It also holds the overlays (uncertainty, fractionation vectors and mineral compositions, the multi-stage path,
-      the mixing curve, experimental liquids and O'Hara's boundaries) and the 2-D zoom, so the link opens on the same view. Dataset
+      the mixing curve, experimental liquids and O'Hara's boundaries), the 2-D zoom and the turn of the 3-D view, so the link opens on the same view. Dataset
       rows are not in a link: a mixing end or assimilant taken from a dataset falls back to the default. Untick "include the
       composition" to share only the diagram choice.</li>
+  <li><b>Save work to a file</b> (Batch CSV, or in <i>Share</i>) writes one file with everything on view: the dataset with its column choices, limits and hidden rows,
+      the legend with its texts, colours and symbols, the single sample, the overlays, the diagram with its zoom, and the figure options. Drop it on the page, or open it like a data
+      file, to go on with the work later, on another computer, or to let a co-author remake a figure. It takes the place of what is on the page, with an Undo.
+      The file is plain JSON text (compressed above about 5&nbsp;MB) and is only written to your own device. The collection is not part of it; it has its own CSV export.</li>
   <li><b>Export</b>: SVG and PNG of the diagram; <b>Save PNG</b> in the 3-D view for the tetrahedron as it is turned and zoomed; CSV of coordinates, condition numbers and groups. <b>Figure&hellip;</b> sets the
       width (as on screen, or 85, 120 or 175&nbsp;mm for journal columns), the PNG resolution (300, 600 or 1200&nbsp;dpi, recorded in the file),
-      a white or transparent background, and whether point labels, the legend and the number of analyses in each group are included. <i>Legend texts</i> there changes any text of the legend,
-      for example a file name to the name of a suite; an empty heading is left out, and an empty group name gives the original again. Text is enlarged where needed so that
+      a white or transparent background, and whether point labels, the legend and the number of analyses in each group are included. <i>Legend texts, colours and symbols</i> there changes any text of the legend,
+      for example a file name to the name of a suite (an empty heading is left out, and an empty group name gives the original again), and gives a group
+      the colour and the symbol it has in your other figures. Text is enlarged where needed so that
       none is smaller than 6&nbsp;pt in print. Exports always use the light palette,
       even in dark mode. The choices are remembered in this browser. The SVG is organised in named layers (frame, reference phases,
       data, O'Hara boundaries, experimental liquids, uncertainty, mixing, fractionation, sample, labels, legend) that Inkscape and
-      Illustrator open as layers, so each can be restyled or hidden in one step.</li>
+      Illustrator open as layers, so each can be restyled or hidden in one step; within the data, each group of points is an object with the group's name.</li>
   <li><b>Zoom the diagram</b> with the + and &minus; buttons under it, Ctrl (&#8984; on a Mac) and the mouse wheel, a trackpad pinch,
       a two-finger pinch on a touch screen, or the + and &minus; keys once the diagram has keyboard focus. When zoomed, drag (one finger on a touch screen) or use the arrow keys to pan; at full view one finger still scrolls the page; Reset or 0 shows the
       whole diagram. <b>Fit</b> (or F) zooms to the sample and the dataset, leaving out points beyond the edge of the diagram. From &times;1.5 the grid lines carry the name and per cent of their vertex where they

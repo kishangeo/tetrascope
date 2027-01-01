@@ -177,7 +177,9 @@
     border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.18)}
   .expopts-panel select{margin-bottom:6px}
   #expNamesBox{margin:6px 0} #expNamesBox summary{list-style:revert;font-size:12px}
-  #expNames{display:grid;gap:4px;margin-top:4px;max-height:220px;overflow:auto}
+  #expNames{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;margin-top:4px;max-height:220px;overflow:auto}
+  .lgrow{display:flex;gap:4px;align-items:center} .expopts-panel .lgrow>*{margin:0;height:32px;box-sizing:border-box} .lgrow input[type=text]{flex:1;min-width:0;width:auto}
+  .lgrow input[type=color]{flex:0 0 30px;width:30px;height:30px;padding:2px} .lgrow select{flex:0 0 52px;width:52px;padding-left:8px;padding-right:20px}
   /* figure options open as a sheet along the bottom of the screen, never off the edge */
   @media (max-width:600px){ .expopts-panel{position:fixed;left:16px;right:16px;top:auto;bottom:16px;width:auto;max-height:70vh;overflow:auto} }
   .viewbar .seg{max-width:100%;overflow-x:auto;scrollbar-width:none}
@@ -198,10 +200,11 @@
        white-space:nowrap;transform:translate(10px,-120%);z-index:2}
   #svgwrap{margin-top:10px;border:1px solid var(--line);border-radius:10px;overflow:hidden}
   #svgwrap svg{width:100%;height:auto;display:block;max-height:76vh}
-  .legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:8px}
+  .legend{display:flex;gap:12px;flex-wrap:wrap;align-items:center;font-size:12px;color:var(--muted);margin-top:8px}
   .sw{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
   .caption{color:var(--muted);font-size:12px;margin-top:4px}
   .tablewrap{overflow-x:auto;margin-top:10px}
+  .tabtools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0 8px} #find{width:220px;margin:0} #dlnorm{margin-left:auto}
   table{border-collapse:collapse;width:100%;font-size:12.5px}
   td,th{padding:4px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
   th{color:var(--muted);font-weight:600;font-size:12px}
@@ -242,6 +245,8 @@
   #tabout tr[aria-selected="true"] td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
   #tabout .sw{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:middle}
   .legend .lgtitle{font-weight:600}
+  .lgb{background:none;border:0;padding:0;margin:0;font:inherit;color:inherit;cursor:pointer;text-align:left;touch-action:manipulation}
+  .lgb:hover{color:var(--ink);text-decoration:underline} .lgb.off{text-decoration:line-through} .lgb.off .sw{opacity:.3}
   #svgwrap [data-i]{cursor:pointer}
   .stage2d{position:relative}
   /* the zoom controls sit under the diagram: over it they hid long titles or, zoomed, data points */
@@ -458,8 +463,8 @@
       <h2 class="sec">Dataset</h2>
       <button class="btn ghost" id="loadYT" style="width:100%">Load Yoder &amp; Tilley (1962) Table 2</button>
       <label class="drop" id="dropzone" for="csvFile">
-        <b>Drop Excel, CSV or TSV files here (or anywhere on the page)</b><span>or click to browse; several files are plotted together</span>
-        <input type="file" id="csvFile" multiple accept=".csv,.tsv,.txt,.xlsx,.xlsm,text/csv" class="sr-only">
+        <b>Drop Excel, CSV or TSV files here (or anywhere on the page)</b><span>or click to browse; several files are plotted together. Saved work opens here too.</span>
+        <input type="file" id="csvFile" multiple accept=".csv,.tsv,.txt,.xlsx,.xlsm,text/csv,.json,.gz" class="sr-only">
       </label>
       <details class="paste" id="pasteBox"><summary>Paste raw CSV</summary>
         <textarea id="csv" spellcheck="false" placeholder="label,SiO2,TiO2,Al2O3,Fe2O3,FeO,MgO,CaO,Na2O,K2O" aria-label="CSV data" style="margin-top:6px"></textarea>
@@ -474,6 +479,7 @@
         <select id="colorBy"></select>
         <div class="muted" style="font-size:12px;margin-top:2px">Text columns (suite, locality) get one colour each; numeric columns are split into six equal bands.</div>
         <label class="check"><input type="checkbox" id="symbols" checked> Different symbol for each group</label>
+        <div class="totals"><label for="dotSize" style="margin:0;color:inherit;font-size:inherit">Point size</label><select id="dotSize" style="width:auto"><option value="3">Small</option><option value="4.5" selected>Medium</option><option value="6">Large</option></select></div>
         <label class="check"><input type="checkbox" id="withSample"> Plot the single sample too</label>
         <div class="totals" role="group" aria-label="Oxide total of the rows that are plotted"><span>Oxide total from</span><input id="totMin" type="number" min="0" step="1" value="50" aria-label="Lowest oxide total, wt%"><span>to</span><input id="totMax" type="number" min="1" step="1" value="110" aria-label="Highest oxide total, wt%"><span>wt%</span></div>
         <div class="muted" style="font-size:12px;margin-top:2px">Without H<sub>2</sub>O and CO<sub>2</sub>. Rows outside are left out and named above.</div>
@@ -482,6 +488,9 @@
         <a class="btn ghost sm" id="dlTemplate" href="tetrascope_template.csv" download="tetrascope_template.csv">CSV template</a>
         <button class="btn ghost sm" id="csvGuideToggle" aria-expanded="false" aria-controls="csvGuide">Column guide</button>
         <button class="btn ghost sm" id="dropcsv">Remove dataset</button>
+      </div>
+      <div class="row">
+        <button class="btn ghost sm" id="saveWork" title="Dataset, sample, diagram, legend and figure options in one file, to open here again or to send to a co-author">Save work to a file</button>
       </div>
       <div id="csvGuide" class="hidden muted" style="margin-top:8px">
         <ul style="padding-left:18px;margin:4px 0">
@@ -566,7 +575,7 @@
             <label class="check"><input type="checkbox" id="expLabels" checked> Point labels</label>
             <label class="check"><input type="checkbox" id="expLegend" checked> Legend</label>
             <label class="check"><input type="checkbox" id="expCount"> Number of analyses in the legend</label>
-            <details id="expNamesBox"><summary>Legend texts</summary><div id="expNames"></div></details>
+            <details id="expNamesBox"><summary>Legend texts, colours and symbols</summary><div id="expNames"></div></details>
             <div class="hint">Exports always use the light palette. PNG files record their resolution.</div>
           </div>
         </details>
@@ -592,7 +601,7 @@
         </div>
         <div class="tip hidden" id="tip3d"></div>
       </div>
-      <div class="legend" id="legend3d"></div>
+      <div class="legend" id="legend3d" role="group" aria-label="Legend"></div>
       <div class="caption" id="cap3d"></div>
     </div>
 
@@ -607,12 +616,12 @@
           <button id="z2reset" title="Show the whole diagram (0)">Reset</button>
         </div>
       </div>
-      <div class="legend" id="legend2d"></div>
+      <div class="legend" id="legend2d" role="group" aria-label="Legend"></div>
       <div class="caption" id="cap2d"></div>
     </div>
 
     <div id="ttab" role="tabpanel" class="hidden">
-      <div style="margin:10px 0 8px"><button class="btn ghost sm" id="dlnorm" title="Download the CIPW norm, CMAS and Di-Ol-Ne-Qz components, groups and Mg# of the sample and every dataset row as CSV">Norms and components (CSV)</button></div>
+      <div class="tabtools"><input type="search" id="find" class="hidden" placeholder="Find a sample or group" aria-label="Find a sample or group in the table" autocomplete="off" spellcheck="false"><span id="findN" class="muted" role="status"></span><button class="btn ghost sm" id="dlnorm" title="Download the CIPW norm, CMAS and Di-Ol-Ne-Qz components, groups and Mg# of the sample and every dataset row as CSV">Norms and components (CSV)</button></div>
       <div class="tablewrap" id="tabout"></div></div>
 
     <div id="tval" role="tabpanel" class="hidden">
@@ -657,6 +666,8 @@
     <label for="shareLink">Link to this exact result (composition, options and diagram)</label>
     <div class="linkbox"><input id="shareLink" readonly><button class="btn" id="copyLink">Copy</button></div>
     <label class="check" style="margin-top:6px"><input type="checkbox" id="shareWithData" checked> include the composition in the link</label>
+    <div class="row" style="margin-top:12px"><button class="btn ghost" id="saveWork2">Save work to a file</button></div>
+    <div class="muted" style="font-size:12px;margin-top:4px">A link does not hold a dataset. The file does, with its colours, hidden rows, diagram and figure options; drop it on this page to open it.</div>
     <label style="margin-top:12px" for="shareText">Result summary</label>
     <textarea id="shareText" readonly style="min-height:110px"></textarea>
     <div class="row"><button class="btn ghost" id="copyText">Copy summary</button>
@@ -778,7 +789,8 @@
         flagged as ill-conditioned.</p>
       <h4>4. Plot datasets</h4>
       <p>Load Yoder &amp; Tilley's Table 2, paste or upload a CSV, or plot your saved collection. Export the
-        diagram as SVG/PNG and the coordinates as CSV.</p>
+        diagram as SVG/PNG and the coordinates as CSV. Click a group in the legend to hide it, double-click to show it alone;
+        give groups your own texts, colours and symbols under <i>Figure&hellip;</i>; <i>Save work to a file</i> keeps all of it.</p>
       <h4>Units</h4>
       <p>Plotted coordinates are weight per cent of the target vertices, as in O'Hara's figures. The
         "formula units" column gives the same point in molecular units; the projection-point coefficient
@@ -811,7 +823,7 @@ Yoder, H. S. & Tilley, C. E. (1962). Origin of basalt magmas: an experimental st
       <p><b>Your compositions stay on your device unless you share or sync them.</b> Every calculation runs in this page; nothing is uploaded unless you sign in to sync, send feedback or post a share link.</p>
       <ul>
         <li><b>Saved collection, your last session, theme and feedback history</b> are stored in this browser's local storage. Clearing site data removes them.</li>
-        <li><b>A loaded dataset</b> is kept in this browser tab, so a reload brings it back; closing the tab removes it.</li>
+        <li><b>A loaded dataset</b> is kept in this browser tab, so a reload brings it back; closing the tab removes it. <i>Save work to a file</i> writes the dataset to a file on your own device; nothing is sent.</li>
         <li><b>The address bar</b> holds the current composition after <code>#</code>, so a reload keeps your work; that address is kept in this browser's history like any page. Browsers do not send the part after <code>#</code> to servers.</li>
         <li><b>Share links</b> carry the composition the same way. Untick "include the composition" to share only the diagram choice.</li>
         <li><b>Signing in is optional.</b> If you sign in with Google, the site operator's Firebase project (the same one RockMin ID

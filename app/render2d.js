@@ -7,7 +7,7 @@
  * U carries:
  *   O, LABELS, state, $, esc, cssVar, download, FX_COLORS, MIX_COLOR, fxMax, fxStep, mixTip,
  *   LIQ_COLORS, CURVE_STYLE, curvePressures, curveFigs, mixLegend, liqLegend, resultRows,
- *   dataTag, dataColor, dataShape, dataOrder, legendHTML, ring2D, diagramName, phaseName, subs */
+ *   dataTag, dataColor, dataShape, dataOrder, dataGroup, dotR, legendHTML, ring2D, diagramName, phaseName, subs */
 (function (root) {
 "use strict";
 root.OharaRender2D = function (U) {
@@ -341,23 +341,27 @@ function draw2D() {
   var wanted = $("showDataLabels").checked, showDataLabels = wanted && state.dataRes.filter(function (d) {
     return d.res && inView(binary ? P(d.res.xy[0], 0) : P(d.res.xy[0], d.res.xy[1])); }).length <= MAX_LABELLED;
   layer("data", "Data");
+  var R = U.dotR(), inGroup = null;         // each group of a text column is an object of its own in the figure
   U.dataOrder().forEach(function (di) {
     var d = state.dataRes[di];
     if (!d.res) return;
     var p = binary ? P(d.res.xy[0], 0) : P(d.res.xy[0], d.res.xy[1]);
     if (!inView(p)) { offDiagram.push(d.label); return; }
     var col = dataColor(d);
-    markers.push({ x: p[0], y: p[1], r: 4.5 });
+    var g = U.dataGroup(d);
+    if (g !== inGroup) { s.push((inGroup === null ? "" : "</g>") + (g === null ? "" : '<g id="data-' + esc(g.replace(/[^\wÀ-ɏ-]+/g, "_")) + '" inkscape:label="' + esc(g) + '">')); inGroup = g; }
+    markers.push({ x: p[0], y: p[1], r: R });
     var tag = dataTag(d), out = negative(d.res);
     if (out) beyond.push(d.label);
     var shape = U.dataShape(d), tagName = shape ? "path" : "circle";
-    s.push('<' + tagName + ' data-i="' + di + (shape ? '" data-x="' + p[0].toFixed(1) + '" data-y="' + p[1].toFixed(1) + '" stroke-linejoin="round" d="' + window.OharaColors.path(shape, p[0], p[1], 4.5)
-      : '" cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="4.5') + '" fill="' + (out ? panel : esc(col))
+    s.push('<' + tagName + ' data-i="' + di + (shape ? '" data-x="' + p[0].toFixed(1) + '" data-y="' + p[1].toFixed(1) + '" stroke-linejoin="round" d="' + window.OharaColors.path(shape, p[0], p[1], R)
+      : '" cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="' + R) + '" fill="' + (out ? panel : esc(col))
       + '" fill-opacity="0.85" stroke="' + (out ? esc(col) : panel) + '" stroke-width="' + (out ? 1.8 : 0.8) + '"><title>' + esc(d.label + (tag ? " [" + tag + "]" : "") + ": "
       + Object.keys(d.res.components).map(function (k) { return k + " " + d.res.components[k].toFixed(1); }).join(", ")) + '</title></' + tagName + '>');
-    if (showDataLabels) items.push({ x: p[0], y: p[1], text: shortLabel(d.label), size: 10, r: 4.5, priority: 2, fill: col });
-    else reserved.push({ x0: p[0] - 5.5, y0: p[1] - 5.5, x1: p[0] + 5.5, y1: p[1] + 5.5 });
+    if (showDataLabels) items.push({ x: p[0], y: p[1], text: shortLabel(d.label), size: 10, r: R, priority: 2, fill: col });
+    else reserved.push({ x0: p[0] - R - 1, y0: p[1] - R - 1, x1: p[0] + R + 1, y1: p[1] + R + 1 });
   });
+  if (inGroup !== null) s.push("</g>");
   layer("boundaries", "O'Hara 1968 boundaries");
   if (state.curves) state.curves.match.forEach(function (c) {
     var pts = c.vertices.map(function (v) { var xy = O.ternaryXY(v); return P(xy[0], xy[1]); });
@@ -564,21 +568,22 @@ function exportOptions() {
   return { width: $("expWidth").value, dpi: Number($("expDpi").value), bg: $("expBg").value,
            labels: $("expLabels").checked, legend: $("expLegend").checked, count: $("expCount").checked };
 }
+function setExportOptions(saved) {
+  if (!saved) return;
+  [["expWidth", saved.width], ["expDpi", saved.dpi], ["expBg", saved.bg]].forEach(function (x) {
+    var el = $(x[0]), was = el.value; if (x[1]) el.value = String(x[1]); if (el.selectedIndex < 0) el.value = was; });
+  if (typeof saved.labels === "boolean") $("expLabels").checked = saved.labels;
+  if (typeof saved.legend === "boolean") $("expLegend").checked = saved.legend;
+  $("expCount").checked = saved.count === true;
+  storeExportOptions();
+}
+function storeExportOptions() { try { localStorage.setItem(EXPORT_KEY, JSON.stringify(exportOptions())); } catch (e) { /* private mode */ } }
 (function () {
   var saved = null;
   try { saved = JSON.parse(localStorage.getItem(EXPORT_KEY) || "null"); } catch (e) { saved = null; }
-  if (saved) {
-    if (saved.width) $("expWidth").value = saved.width;
-    if (saved.dpi) $("expDpi").value = String(saved.dpi);
-    if (saved.bg) $("expBg").value = saved.bg;
-    if (typeof saved.labels === "boolean") $("expLabels").checked = saved.labels;
-    if (typeof saved.legend === "boolean") $("expLegend").checked = saved.legend;
-    $("expCount").checked = saved.count === true;
-  }
+  setExportOptions(saved);
   ["expWidth", "expDpi", "expBg", "expLabels", "expLegend", "expCount"].forEach(function (id) {
-    $(id).addEventListener("change", function () {
-      try { localStorage.setItem(EXPORT_KEY, JSON.stringify(exportOptions())); } catch (e) { /* private mode */ }
-    });
+    $(id).addEventListener("change", storeExportOptions);
   });
 })();
 /* Returns {svg: string, w, h (viewBox units), mm (width or null)} or null. */
@@ -593,7 +598,7 @@ function exportFigure(o) {
   exportFS = mm ? Math.min(2.2, Math.max(1, MIN_PT / (9.5 * ptPerUnit))) : 1;
   try {
     exporting = true; draw2D();
-    if (o.legend) Array.prototype.forEach.call($("legend2d").querySelectorAll(".sw, .lgtitle"), function (sw) {
+    if (o.legend) Array.prototype.forEach.call($("legend2d").querySelectorAll(":not(.off) > .sw, .lgtitle"), function (sw) {
       if (sw.classList.contains("lgtitle")) legend.push({ c: null, t: sw.textContent.trim() });
       else legend.push({ c: getComputedStyle(sw).backgroundColor, shape: sw.dataset.shape, t: sw.parentNode.textContent.trim(), grouped: sw.parentNode.classList.contains("lgin") });
     });
@@ -699,6 +704,6 @@ $("dlpng").addEventListener("click", function () {
   img.src = url;
 });
 
-return { draw2D: draw2D, shortLabel: shortLabel, exportOptions: exportOptions };
+return { draw2D: draw2D, shortLabel: shortLabel, exportOptions: exportOptions, setExportOptions: setExportOptions };
 };
 })(this);
