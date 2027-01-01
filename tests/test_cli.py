@@ -341,6 +341,11 @@ def test_summary_below_a_table_total_iron_beside_feo_and_no_oxides():
     rc, out, err = cli("--csv", path, "--table")
     assert rc == 0 and [r.split(",")[0] for r in out.splitlines()[1:]] == ["a", "b"], out + err
     assert "1 analysis(es) with total iron beside FeO or Fe2O3 alone" in err, err
+    assert "another table, from line 9 down, is not read" in err and "name" not in out, err
+    # two tables side by side: a line with an oxide of each is no header
+    rc, out, err = cli("--csv", _csv(",a,,\nSiO2,50,,\nAl2O3,14,,\nFeO,10,,\nMgO,9,Al2O3,14\nCaO,11,FeO,10\nNa2O,2,MgO,8\n"), "--table")
+    want = cli("--csv", _csv("label,SiO2,Al2O3,FeO,MgO,CaO,Na2O\na,50,14,10,9,11,2\n"), "--table")[1]
+    assert rc == 0 and out == want and "another table" not in err, out + err
     rc, _, err = cli("--csv", _csv("x,t,T,t,T\n1,2,3,4,5\n"))
     assert rc == 2 and "no oxide column" in err, err
 

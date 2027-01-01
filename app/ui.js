@@ -1459,6 +1459,7 @@ function recordsFromCSV(table, map) {
   out.note = [out.turned ? "one sample per column" : "", sets.length ? "of " + sets.length + " sets of oxides, " + sets[table.set].name + " is read" : "",
     (table.moved || []).length ? "the header comes again with other columns in line" + (table.moved.length > 1 ? "s " : " ") + firstOf(table.moved) + ", and the rows below follow it" : "",
     table.copies ? table.copies + " column(s) that come again further down with the same oxide values are read once" : "",
+    table.below ? "another table, from line " + table.below + " down, is not read" : "",
     table.headed ? table.headed + " section headings are read as the column group" : "",
     besides ? "the uncertainty in " + besides + " value(s) such as " + beside + " is not used" : "",
     table.errors ? table.errors + (out.turned ? " column(s)" : " row(s)") + " of uncertainties or statistics left out" : "",

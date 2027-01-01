@@ -117,7 +117,8 @@
       var names = {}; rows[i].forEach(function (c) { if (isOxide(plain(c))) names[plain(c).toLowerCase()] = 1; });
       var n = Object.keys(names).length;
       if (n < 2 || rows[i].filter(isNumber).length > n) continue;
-      for (j = 0; j < 3; j++) if (namesIn(rows.slice(0, i), j, isOxide) > Math.max(n, 2)) return { col: j };      // a summary below the table
+      for (j = 0; j < 3; j++) if (namesIn(rows.slice(0, i), j, isOxide) > Math.max(n, 2))
+        return { col: j, below: namesIn(rows.slice(i), j, isOxide) ? undefined : i };      // a summary below, or one beside it
       return { row: i };
     }
     for (j = 0; j < 3; j++) if (namesIn(rows, j, isOxide) > 2) return { col: j };
@@ -335,7 +336,7 @@
         out[0] = h0;
       }
     } else {
-      t = turn(rows, at.col, isOxide, isLabel);
+      t = turn(rows.slice(0, at.below), at.col, isOxide, isLabel);
       if (!t) return { rows: rows, turned: false, errors: 0, sets: [] };
       turned = true; out = t.rows; errors = t.errors; blocks = t.blocks;
     }
@@ -371,7 +372,7 @@
       seen[name.toLowerCase()] = 1; return name;
     });
     head.line = out[0].line; out[0] = head;
-    return { rows: out, turned: turned, errors: errors, blocks: blocks, sets: sets, set: set, moved: moved, headed: headed ? headed.used : 0, copies: t.copies, named: t.named };
+    return { rows: out, turned: turned, errors: errors, blocks: blocks, sets: sets, set: set, moved: moved, headed: headed ? headed.used : 0, copies: t.copies, named: t.named, below: at.below && rows[at.below].line };
   }
 
   /* Rows as objects keyed by the (trimmed) header. With isOxide(name) and isLabel(name), the table is
@@ -379,7 +380,7 @@
   function parseObjects(text, delimiter, isOxide, isLabel, set) {
     if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
     var sc = stripComments(text), offset = sc[1];
-    var rows = parse(sc[0], delimiter), turned = false, errors = 0, blocks = 0, sets = [], moved = [], headed = 0, copies = 0, named = false;
+    var rows = parse(sc[0], delimiter), turned = false, errors = 0, blocks = 0, sets = [], moved = [], headed = 0, copies = 0, named = false, below = 0;
     if (!rows.length) return { header: [], records: [] };
     if (isOxide) {
       isOxide = once(isOxide);
@@ -388,7 +389,8 @@
         if (!layout(r, isOxide)) return false;
         rows = r; return true;
       });
-      var a = arrange(rows, isOxide, isLabel, set); rows = a.rows; turned = a.turned; errors = a.errors; blocks = a.blocks; sets = a.sets; set = a.set; moved = a.moved || []; headed = a.headed || 0; copies = a.copies || 0; named = !!a.named;
+      var a = arrange(rows, isOxide, isLabel, set); rows = a.rows; turned = a.turned; errors = a.errors; blocks = a.blocks; sets = a.sets; set = a.set; moved = a.moved || []; headed = a.headed || 0; copies = a.copies || 0; named = !!a.named; below = a.below || 0;
+      if (below) below += offset;
       if (turned) offset = 0;
     }
     // spreadsheets often export empty columns (no name, no values): leave them out
@@ -414,7 +416,7 @@
       if (r.length > header.length) o.__extra = r.length - header.length;
       return o;
     });
-    return { header: header, records: records, turned: turned, errors: errors, blocks: blocks, sets: sets, set: set, headed: headed, copies: copies, named: named, moved: moved.map(function (l) { return l + offset; }) };
+    return { header: header, records: records, turned: turned, errors: errors, blocks: blocks, sets: sets, set: set, headed: headed, copies: copies, named: named, below: below, moved: moved.map(function (l) { return l + offset; }) };
   }
 
   return { value: value, decode: decode, parse: parse, parseObjects: parseObjects, layout: layout, detectDelimiter: detectDelimiter };

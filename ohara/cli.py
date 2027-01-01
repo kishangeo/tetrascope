@@ -303,18 +303,18 @@ def _names_in(rows, j):
 
 
 def _layout(rows):
-    """("row", i) for a header row, ("col", j) for a table with one sample per
-    column, or None; as layout() in app/csv.js."""
+    """("row", i) for a header row, ("col", j, end) for a table with one sample
+    per column above row end, or None; as layout() in app/csv.js."""
     for i, (_, cells) in enumerate(rows[:60]):
         n = len({_plain(c).lower() for c in cells if _is_oxide(c)})
         if n > 1 and sum(map(_is_number, cells)) <= n:
-            for j in range(3):                  # a summary below the table
+            for j in range(3):  # a summary below the first, or one beside it
                 if _names_in(rows[:i], j) > max(n, 2):
-                    return "col", j
+                    return "col", j, None if _names_in(rows[i:], j) else i
             return "row", i
     for j in range(3):
         if _names_in(rows, j) > 2:
-            return "col", j
+            return "col", j, None
     return None
 
 
@@ -625,11 +625,14 @@ def _arrange(rows, choice=None):
     the same name, statistics, several sets of oxides (choice: the name or
     number of the one to read)."""
     at, notes, errors = _layout(rows), [], 0
-    turned = at and at[0] == "col" and _turn(rows, at[1])
+    turned = at and at[0] == "col" and _turn(rows[:at[2]], at[1])
     if not at or at[0] == "col" and not turned:
         return rows, []
     if turned:
         out, errors, blocks, copies = turned
+        if at[2]:
+            notes.append("another table, from line %s down, is not read"
+                         % rows[at[2]][0])
         if copies:
             notes.append("%d column(s) that come again further down with the "
                          "same oxide values are read once" % copies)
